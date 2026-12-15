@@ -5,7 +5,7 @@ const ComponentImportGuide: FC<{ name: string; subpath: string }> = ({ name, sub
   <section>
     <h2>导入方式</h2>
     <p>以下两种写法任选一种。</p>
-    <div className="not-prose grid gap-4 lg:grid-cols-2">
+    <div className="not-prose grid grid-cols-1 gap-4">
       <div className="min-w-0">
         <p className="mb-2 text-sm font-medium">从包根入口具名导入</p>
         <Code lang="tsx" code={`import { ${name} } from '@rue-js/design'`} />
