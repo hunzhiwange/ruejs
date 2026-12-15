@@ -35,7 +35,18 @@ export const _$compiledStaticRoot = (setup: BlockSetup): BlockRecord => {
       if (disposed || mounted) throw new Error('[rue] invalid static block mount')
       mounted = true
       ;[first, last] = setup(parent)
-      if (parent) {
+      // Keep a staged sibling range together so hydration can place freshly
+      // created bindings on either side of its live positions.
+      if (
+        parent &&
+        first &&
+        first !== last &&
+        first.parentNode?.nodeType === 11 &&
+        first.parentNode.firstChild === first &&
+        first.parentNode.lastChild === last
+      ) {
+        insertBefore(parent, first.parentNode, before)
+      } else if (parent) {
         let node = first
         while (node) {
           const next = node.nextSibling

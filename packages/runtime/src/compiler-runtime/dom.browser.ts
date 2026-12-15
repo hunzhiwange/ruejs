@@ -1,3 +1,4 @@
+import { place, takeWrapper } from './block-position'
 type BrowserDOMNode = Node & {
   namespaceURI?: string | null
   localName?: string | null
@@ -120,6 +121,8 @@ export const createElement = (tag: string, parent?: Node | null): Element => {
 }
 
 export const createTextWrapper = (parent: Node): Element => {
+  const claimed = takeWrapper(parent)
+  if (claimed) return claimed
   const element = parent as BrowserDOMNode
   if (element.namespaceURI !== SVG_NAMESPACE || element.localName === 'foreignObject') {
     return createElement('span')
@@ -131,12 +134,15 @@ export const createTextWrapper = (parent: Node): Element => {
 }
 
 export const settextContent = (node: Node, value: unknown): void => {
-  node.textContent = value == null || typeof value === 'boolean' ? '' : String(value)
+  const next = value == null || typeof value === 'boolean' ? '' : String(value)
+  if (node.firstChild?.nodeType === 3 && node.firstChild === node.lastChild)
+    node.firstChild.nodeValue = next
+  else if (node.textContent !== next) node.textContent = next
 }
 
 export const appendChild = (parent: Node, child: Node): void => {
   if (activeHydrationAppendChild) return activeHydrationAppendChild(parent, child)
-  parent.appendChild(child)
+  place(parent, child)
   formControlMutationSync?.(parent, child)
 }
 
@@ -148,7 +154,7 @@ export const insertBefore = (parent: Node, child: Node, reference: Node | null):
   if (activeHydrationInsertBefore) {
     return activeHydrationInsertBefore(parent, child, reference)
   }
-  parent.insertBefore(child, reference)
+  place(parent, child, reference)
   formControlMutationSync?.(parent, child)
 }
 

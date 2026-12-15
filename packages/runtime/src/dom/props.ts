@@ -1,3 +1,4 @@
+import { isClaiming } from '../compiler-runtime/block-position'
 import { CUSTOM_ELEMENT_SYNC_PROPS_KEY } from '../custom-elements.shared'
 import {
   setFormControlProperty,
@@ -147,7 +148,16 @@ export const patchDOMStyle = (element: Element, previous: unknown, value: unknow
 }
 
 export const setDOMInnerHTML = (element: Element, value: unknown): void => {
-  element.innerHTML = value == null ? '' : String(value)
+  const html = value == null ? '' : String(value)
+  if (isClaiming(element) && element.hasChildNodes()) return
+  if (element.innerHTML !== html) {
+    if (element.hasChildNodes()) {
+      const template = document.createElement('template')
+      template.innerHTML = html
+      if (template.innerHTML === element.innerHTML) return
+    }
+    element.innerHTML = html
+  }
 }
 
 export const setDOMValue = (element: Element, value: unknown): void => {
@@ -174,6 +184,12 @@ export const setDOMProperty = (element: Element, name: string, value: unknown): 
   if (setFormControlProperty(element, name, value)) return
 
   const target = element as unknown as Record<string, unknown>
+  if (
+    name === 'defaultValue' &&
+    element.localName === 'textarea' &&
+    target[name] === String(value ?? '')
+  )
+    return
   if (name === 'pattern' && typeof value === 'string') value = normalizeHTMLPattern(value)
   if (isCustomElement(element)) {
     if (value == null || value === false) {

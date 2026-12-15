@@ -1,3 +1,4 @@
+import { place } from './block-position'
 type Subscription = (() => void) & { dependencies: Set<Set<Subscription>> }
 type Subscriber = Subscription
 import { signal as kernelSignal, type SignalOptions } from '../runtime-core/compiled'
@@ -159,7 +160,7 @@ export const _$compiledScalarRoot = (setup: ScalarSetup) => {
       } finally {
         activeCleanups = saved
       }
-      if (parent && first) parent.insertBefore(first, before)
+      if (parent && first) place(parent, first, before)
       return first
     },
     dispose,

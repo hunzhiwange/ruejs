@@ -1,3 +1,4 @@
+import { resumeElement } from './block-hydration'
 import { _$compiledComponent, type CompiledComponentFactory } from './component'
 import { _$compiledRoot, type BlockRecord } from './block'
 import { getCurrentOwner, onOwnerCleanup } from '../runtime-core/compiled'
@@ -19,7 +20,7 @@ export const _$createDynamicElement = (
   readProps: () => Record<string, unknown>,
 ): BlockRecord =>
   _$compiledRoot(parent => {
-    const element = createElement(tag, parent)
+    const element = resumeElement('dynamic:' + tag, createElement, tag, parent ?? undefined)
     _$compiledSpreadAttributes(element, readProps, ['children', 'is', 'registry'])
     const props = readProps()
     const owner = getCurrentOwner()

@@ -1,3 +1,4 @@
+import { resolvePosition } from './block-position'
 import {
   adoptOwner,
   createOwner,
@@ -61,7 +62,9 @@ export const moveBlockRange = (
   while (node != null) {
     const next = node.nextSibling
     insertBefore(parent, node, before)
-    if (node === last) break
+    // A staged endpoint can stand for a connected node outside this fragment.
+    // Stop at its position before following siblings we just appended.
+    if (node === last || resolvePosition(node) === last) break
     node = next
   }
 }

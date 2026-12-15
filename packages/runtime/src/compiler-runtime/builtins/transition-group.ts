@@ -1,3 +1,4 @@
+import { resumeElement } from '../block-hydration'
 import { _$compiledRoot, type BlockRecord } from '../block'
 import {
   renderEffect as effect,
@@ -187,7 +188,12 @@ export const _$transitionGroup = (readProps: () => CompiledTransitionGroupProps)
     appendChild(parent, start)
     anchor = createComment('rue:compiled-transition-group')
     if (props.tag != null) {
-      const element = createElement(props.tag, parent)
+      const element = resumeElement(
+        'transition:' + props.tag,
+        createElement,
+        props.tag,
+        parent ?? undefined,
+      )
       appendChild(parent, element)
       appendChild(element, anchor)
       group = element
