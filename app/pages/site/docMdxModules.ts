@@ -63,4 +63,11 @@ const eagerDocMdxModules = import.meta.env.SSR
   : {}
 
 export const loadDocMdxComponent = createDocMdxResolver(docMdxModuleLoaders)
-export const readDocMdxComponent = createSyncDocMdxResolver(eagerDocMdxModules)
+const readEager = createSyncDocMdxResolver(eagerDocMdxModules)
+const prepared = new Map<string, FC>()
+export const prepareDocMdx = async (path: string) => {
+  const id = decodeURIComponent(path.replace(/^\/(guide|api|page)\//, '').replace(/\/$/, ''))
+  const component = await loadDocMdxComponent(id)
+  if (component) prepared.set(id, component)
+}
+export const readDocMdxComponent = (id: string) => prepared.get(id) ?? readEager(id)

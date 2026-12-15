@@ -1,3 +1,4 @@
+import { snapshotArticle } from '../../siteSnapshot'
 import type { FC } from '@rue-js/rue'
 import { mdToHtml } from './docMarkdown'
 import { loadDocMdxComponent, readDocMdxComponent } from './docMdxModules'
@@ -46,6 +47,17 @@ export const readStaticDocHtmlByRoute = (route: string) => {
     | undefined
   const html = staticDocHtmlByRoute?.[normalizeStaticDocRoute(route)]
   return typeof html === 'string' ? html : undefined
+}
+
+// Only the build-time Markdown branch marks its body. MDX needs a live component.
+export const takeSnapshotDoc = (route: string) => {
+  if (typeof document === 'undefined') return null
+  const body =
+    snapshotArticle() ??
+    document.querySelector<HTMLElement>('#app [data-site-route] #doc-body[data-site-markdown]')
+  if (!body || body.dataset.siteMarkdown !== route) return null
+  body.removeAttribute('data-site-markdown')
+  return body
 }
 
 export const readStaticDocContentByRoute = (route: string): DocDetailContent => {

@@ -222,7 +222,8 @@ const PageContentAnchor: FC<PageContentAnchorProps> = ({ containerRef }) => {
   }
 
   onMounted(() => {
-    scheduleCollect()
+    if (shellRef.current?.querySelector('[data-rue-anchor]')) collectItems()
+    else scheduleCollect()
 
     const container = containerRef.current
     if (!container || typeof MutationObserver === 'undefined') {

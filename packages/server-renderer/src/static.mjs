@@ -717,7 +717,7 @@ export const waitForStaticAppHtml = async (window, options = {}) => {
     const text = app?.textContent?.trim() || ''
     const hasContent = html && (app.children.length > 0 || text)
 
-    if (!hasContent) {
+    if (!hasContent || app.querySelector('[data-rue-async="pending"]')) {
       stableHtml = ''
       stableSince = 0
       contentSince = 0
@@ -737,6 +737,20 @@ export const waitForStaticAppHtml = async (window, options = {}) => {
     }
 
     if (Date.now() - stableSince >= settleMs || Date.now() - contentSince >= settleMs) {
+      if (app.querySelector('[data-rb]')) {
+        // Snapshot live defaults once, after reactive bindings have settled.
+        for (const input of app.querySelectorAll('input')) {
+          if (input.type === 'radio' || input.type === 'checkbox')
+            input.defaultChecked = input.checked
+          else if (!['file', 'password'].includes(input.type)) input.defaultValue = input.value
+        }
+        for (const area of app.querySelectorAll('textarea')) area.defaultValue = area.value
+        for (const select of app.querySelectorAll('select')) {
+          const chosen = new Set(select.selectedOptions)
+          for (const option of select.options) option.defaultSelected = chosen.has(option)
+        }
+        return app.innerHTML.trim()
+      }
       return html
     }
   }

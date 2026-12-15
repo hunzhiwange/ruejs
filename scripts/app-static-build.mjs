@@ -13,6 +13,7 @@ import {
   staticRouteToOutputFile,
   writeStaticRenderReport as writeCommonStaticRenderReport,
 } from '@rue-js/server-renderer/static'
+import { blockHydration } from '../packages/vite-plugin-rue/block-hydration.mjs'
 import { findDocSources } from './doc-source-utils.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -813,6 +814,7 @@ const runAppStaticBuild = async () => {
       // Route HTML shares one template at every depth, so assets must resolve from the site root.
       base: '/',
       plugins: [
+        blockHydration(root),
         createClientRuntimeAssetCollectorPlugin(
           { app: clientEntryFile, islands: islandClientEntryFile, docs: docsClientEntryFile },
           assets => {

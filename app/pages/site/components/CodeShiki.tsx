@@ -1,3 +1,4 @@
+import { isSiteHydrating } from '../../../siteSnapshot'
 import { type FC, onCleanup, ref, watchEffect } from '@rue-js/rue'
 
 import {
@@ -92,9 +93,15 @@ const CodeShiki: FC<CodeProps> = p => {
   const html = ref(getPlainCodeHtml(p.code || ''))
   const { copied, handleCopy } = useCodeCopy(() => p.code)
 
+  let initial = true
   watchEffect(() => {
     const code = p.code || ''
     const lang = normalizeCodeLang(p.lang)
+    // The server already rendered this version. Do not replace its <pre>
+    // or start a second highlighter just to reproduce the same HTML.
+    const reuse = initial && isSiteHydrating()
+    initial = false
+    if (reuse) return
     let disposed = false
     const highlightTimer = setTimeout(() => {
       void ensureHighlightContext()

@@ -20,9 +20,11 @@ try {
     templateFile: clientTemplateFile,
     settleMs: snapshotSettleMs,
     waitMs: snapshotWaitMs,
+    extraGlobals: { __RUE_RECORD_BLOCKS__: true },
     ...(docHtmlFile
       ? {
           extraGlobals: {
+            __RUE_RECORD_BLOCKS__: !route.startsWith('/page/'),
             __RUE_STATIC_DOC_HTML_BY_ROUTE__: {
               [route]: await readFile(docHtmlFile, 'utf-8'),
             },

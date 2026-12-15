@@ -250,7 +250,9 @@ const SiteLayout: FC<{ title?: string }> = props => {
     <div className="min-h-screen bg-base-100 text-base-content">
       <Header />
       <main className="min-h-[60vh] pt-24">
-        <div className="max-w-[1400px] mx-auto px-6 py-10">{props.children}</div>
+        <div className="max-w-[1400px] mx-auto px-6 py-10" data-site-route="">
+          {props.children}
+        </div>
       </main>
       <Footer />
     </div>

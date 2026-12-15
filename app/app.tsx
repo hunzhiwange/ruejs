@@ -7,6 +7,7 @@ import { type FC, useApp } from '@rue-js/rue'
 import { I18nProvider } from '@rue-js/i18n'
 import { RouterView, type HistoryLike, useRoute } from '@rue-js/router'
 import i18n from './i18n'
+import { withSiteSnapshot } from './siteSnapshot'
 import { createAppRouter } from './router'
 import SiteLayout from './pages/site/components/Layout'
 
@@ -31,26 +32,31 @@ export const RootApp: FC = () => {
 
 export const createRueSiteApp = (history?: HistoryLike) => {
   const router = createAppRouter(history)
-  const app = useApp(RootApp).use(router).use(i18n)
-
+  const app = useApp(RootApp)
+  app.use(router).use(i18n)
   return { app, router }
 }
 
-export const mountRueSiteApp = (history?: HistoryLike) => {
+export const mountRueSiteApp = async (history?: HistoryLike) => {
   const target = document.querySelector('#app')
-  if (!target) {
-    throw new Error('[rue] site app target #app was not found')
-  }
+  if (!target) throw new Error('[rue] site app target #app was not found')
 
-  // Static snapshots contain the build-time DOM. Rue currently mounts rather than hydrates,
-  // so remove that snapshot before the client app takes ownership of the container.
-  target.replaceChildren()
   const site = createRueSiteApp(history)
-  site.app.mount(target)
+  // Both passes must allocate repeated blocks in the same order, including
+  // shared links in the header, current route and footer.
+  await site.router.isReady()
+  if (!target.hasChildNodes()) {
+    site.app.mount(target)
+    return site
+  }
+  if (target.querySelector('#doc-body:not([data-site-markdown])')) {
+    const { prepareDocMdx } = await import('./pages/site/docMdxModules')
+    await prepareDocMdx(location.pathname)
+  }
+  withSiteSnapshot(target, () => site.app.mount(target))
   return site
 }
 
-// 创建并挂载应用，安装路由
 if (!import.meta.env.SSR) {
-  mountRueSiteApp()
+  void mountRueSiteApp()
 }

@@ -51,6 +51,38 @@ describe('GuideDocDetail actual page', () => {
     }
   })
 
+  it('adopts the matching snapshot body once and loads subsequent routes normally', async () => {
+    const path = '/guide/guide/snapshot-test'
+    document.body.innerHTML = `<div id="app"><main data-site-route>
+      <div id="doc-body" data-site-markdown="${path}"><h1>Existing</h1></div>
+    </main></div>`
+    const original = document.querySelector('#doc-body')
+    const title = original?.firstElementChild
+    const fetchMock = vi.fn(async () => ({ ok: true, text: async () => '# Next' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const router = createRouter({
+      history: createMemoryHistory(path),
+      routes: [{ path: '/guide/:path(.*)', component: GuideDocDetail as any }],
+    })
+    attachRouter(router)
+    const container = mountContainer()
+    const mounted = createMountedCompiledTestComponent(RouterView as any, container)
+    try {
+      await waitForContent(() => expect(container.querySelector('#doc-body')).toBe(original))
+      expect(container.querySelector('h1')).toBe(title)
+      expect(original?.hasAttribute('data-site-markdown')).toBe(false)
+      expect(fetchMock).not.toHaveBeenCalled()
+      await router.push('/guide/guide/snapshot-next')
+      await waitForContent(() =>
+        expect(container.querySelector('#doc-body h1')?.textContent).toBe('Next'),
+      )
+      expect(container.querySelectorAll('#doc-body')).toHaveLength(1)
+      expect(fetchMock).toHaveBeenCalledOnce()
+    } finally {
+      mounted.dispose()
+    }
+  })
+
   it('retains layout search, section toggles, and document code copying', async () => {
     const writeText = vi.fn(async () => undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })

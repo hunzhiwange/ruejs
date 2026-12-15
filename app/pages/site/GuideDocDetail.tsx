@@ -6,6 +6,8 @@ import {
   type DocDetailContent,
   loadCachedDocContent,
   readStaticDocContentByRoute,
+  readStaticDocHtmlByRoute,
+  takeSnapshotDoc,
 } from './docDetailCache'
 import { readDocRouteSegment } from './docRouteSegment'
 
@@ -58,14 +60,22 @@ const GuideDocDetail: FC<GuideDocDetailProps> = props => {
     const seg = routeSegment.get()
     return seg ? `${context.uiBase}/${seg}` : ''
   })
+  const snapshot = takeSnapshotDoc(currentPath.get())
+  const [showSnapshot, setShowSnapshot] = useState(!!snapshot && !snapshot.hasAttribute('data-rb'))
+  const attachSnapshot = (host: HTMLElement | null) => {
+    if (host && snapshot) host.appendChild(snapshot)
+  }
   const initialContent = readStaticDocContentByRoute(currentPath.get())
   const initialMdxComponent = initialContent.type === 'mdx' ? initialContent.Component : null
   const mdxComponentRef = useRef<FC | null>(initialMdxComponent)
   const [docContentType, setDocContentType] = useState<DocDetailContent['type']>(
     initialContent.type,
   )
-  const [html, setHtml] = useState(initialContent.type === 'html' ? initialContent.html : '')
+  const [html, setHtml] = useState(
+    snapshot?.innerHTML ?? (initialContent.type === 'html' ? initialContent.html : ''),
+  )
   const setRenderedDocContent = (content: DocDetailContent) => {
+    setShowSnapshot(false)
     if (content.type === 'mdx') {
       mdxComponentRef.current = content.Component
       setHtml('')
@@ -120,7 +130,8 @@ const GuideDocDetail: FC<GuideDocDetailProps> = props => {
         })
       }
     }
-    void loadRouteContent(String((route.get() as any)?.params?.path || props.params?.path || ''))
+    if (!snapshot)
+      void loadRouteContent(String((route.get() as any)?.params?.path || props.params?.path || ''))
     const removeAfterEach = router.afterEach(to => {
       void loadRouteContent(String((to as any)?.params?.path || props.params?.path || ''))
     })
@@ -151,7 +162,9 @@ const GuideDocDetail: FC<GuideDocDetailProps> = props => {
 
   return (
     <div data-rue-client-mode="app">
-      {readMdxComponent() ? (
+      {showSnapshot ? (
+        <div className="contents" ref={attachSnapshot} />
+      ) : readMdxComponent() ? (
         <div className="max-w-none prose prose-sm md:prose-base" id="doc-body">
           <Component is={readMdxComponent()} />
         </div>
@@ -159,6 +172,11 @@ const GuideDocDetail: FC<GuideDocDetailProps> = props => {
         <div
           className="max-w-none prose prose-sm md:prose-base"
           id="doc-body"
+          data-site-markdown={
+            readStaticDocHtmlByRoute(currentPath.get()) !== undefined
+              ? currentPath.get()
+              : undefined
+          }
           dangerouslySetInnerHTML={{ __html: html }}
         ></div>
       )}

@@ -33,6 +33,7 @@ export const CodeTabs: FC<CodeTabsProps> = props => {
       <div
         className="tabs tabs-boxed w-fit"
         role="tablist"
+        data-rue-preserve-children=""
         aria-label={props.ariaLabel ?? 'Code'}
       />
       {props.children}
