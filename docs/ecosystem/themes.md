@@ -1,9 +1,5 @@
----
-page: true
----
+# 站点主题
 
-<script setup>
-import ThemePage from './themes/ThemePage.vue'
-</script>
+在[站点设置](/settings)中选择主题。可以先试试亮色（light）、暗色（dark）和站点默认的奢华（luxury）。下方的订单表格会随主题变化，方便对比按钮、文字和表格的配色。
 
-<ThemePage />
+设置保存在当前浏览器中。直接打开不运行 JavaScript 的静态文档时，页面使用默认主题。

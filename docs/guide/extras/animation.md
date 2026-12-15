@@ -1,10 +1,3 @@
-<script setup>
-import ElasticHeader from './demos/ElasticHeader.vue'
-import DisabledButton from './demos/DisabledButton.vue'
-import Colors from './demos/Colors.vue'
-import AnimateWatcher from './demos/AnimateWatcher.vue'
-</script>
-
 # 动画技巧 {#animation-techniques}
 
 Rue 提供了 [`<Transition>`](/guide/guide/built-ins/transition) 和 [`<TransitionGroup>`](/guide/guide/built-ins/transition-group) 组件用于处理进入/离开和列表过渡。然而，还有许多其他在 Web 上使用动画的方式，即使在 Rue 应用中也是如此。这里我们将讨论一些额外的技术。
@@ -70,8 +63,6 @@ const App: FC = () => {
 }
 ```
 
-<DisabledButton />
-
 ## 状态驱动的动画 {#state-driven-animations}
 
 一些过渡效果可以通过插值值来应用，例如在交互发生时将样式绑定到元素。以这个例子为例：
@@ -110,11 +101,7 @@ const App: FC = () => {
 }
 ```
 
-<Colors />
-
-除了颜色，你还可以使用样式绑定来动画化 transform、width 或 height。你甚至可以使用弹簧物理来动画化 SVG 路径——毕竟，它们都是属性数据绑定：
-
-<ElasticHeader />
+除了颜色，你还可以使用样式绑定来动画化 transform、width 或 height。你甚至可以使用弹簧物理来动画化 SVG 路径——毕竟，它们都是属性数据绑定。
 
 ## 使用 Watchers 进行动画 {#animating-with-watchers}
 
@@ -159,8 +146,6 @@ const App: FC = () => {
 ```
 
 </div>
-
-<AnimateWatcher />
 
 <div class="composition-api">
 

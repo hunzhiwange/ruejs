@@ -9698,122 +9698,111 @@
       "id": "ecosystem/themes:0",
       "docId": "ecosystem/themes",
       "route": "/page/ecosystem/themes",
-      "href": "/page/ecosystem/themes",
-      "title": "themes",
-      "sectionTitle": "themes",
-      "type": "paragraph",
-      "text": "--- page: true ---",
-      "searchText": "themes themes --- page: true --- ecosystem/themes"
+      "href": "/page/ecosystem/themes#-站点主题",
+      "title": "站点主题",
+      "sectionTitle": "站点主题",
+      "type": "heading",
+      "text": "站点主题",
+      "searchText": "站点主题 站点主题 站点主题 ecosystem/themes"
     },
     {
       "id": "ecosystem/themes:1",
       "docId": "ecosystem/themes",
       "route": "/page/ecosystem/themes",
-      "href": "/page/ecosystem/themes",
-      "title": "themes",
-      "sectionTitle": "themes",
+      "href": "/page/ecosystem/themes#-站点主题",
+      "title": "站点主题",
+      "sectionTitle": "站点主题",
       "type": "paragraph",
-      "text": "import ThemePage from './themes/ThemePage.vue'",
-      "searchText": "themes themes import themepage from './themes/themepage.vue' ecosystem/themes"
+      "text": "在站点设置中选择主题。可以先试试亮色（light）、暗色（dark）和站点默认的奢华（luxury）。下方的订单表格会随主题变化，方便对比按钮、文字和表格的配色。",
+      "searchText": "站点主题 站点主题 在站点设置中选择主题。可以先试试亮色（light）、暗色（dark）和站点默认的奢华（luxury）。下方的订单表格会随主题变化，方便对比按钮、文字和表格的配色。 ecosystem/themes"
+    },
+    {
+      "id": "ecosystem/themes:2",
+      "docId": "ecosystem/themes",
+      "route": "/page/ecosystem/themes",
+      "href": "/page/ecosystem/themes#-站点主题",
+      "title": "站点主题",
+      "sectionTitle": "站点主题",
+      "type": "paragraph",
+      "text": "设置保存在当前浏览器中。直接打开不运行 JavaScript 的静态文档时，页面使用默认主题。",
+      "searchText": "站点主题 站点主题 设置保存在当前浏览器中。直接打开不运行 javascript 的静态文档时，页面使用默认主题。 ecosystem/themes"
     },
     {
       "id": "error-reference/index:0",
       "docId": "error-reference/index",
       "route": "/page/error-reference/index",
-      "href": "/page/error-reference/index",
-      "title": "生产错误代码参考",
-      "sectionTitle": "生产错误代码参考",
-      "type": "paragraph",
-      "text": "import { ref, onMounted } from '@rue-js/rue' import { data } from './errors.data.ts' import ErrorsTable from './ErrorsTable.vue'",
-      "searchText": "生产错误代码参考 生产错误代码参考 import { ref, onmounted } from '@rue-js/rue' import { data } from './errors.data.ts' import errorstable from './errorstable.vue' error-reference/index"
+      "href": "/page/error-reference/index#-错误参考",
+      "title": "错误参考",
+      "sectionTitle": "错误参考",
+      "type": "heading",
+      "text": "错误参考",
+      "searchText": "错误参考 错误参考 错误参考 error-reference/index"
     },
     {
       "id": "error-reference/index:1",
       "docId": "error-reference/index",
       "route": "/page/error-reference/index",
-      "href": "/page/error-reference/index",
-      "title": "生产错误代码参考",
-      "sectionTitle": "生产错误代码参考",
+      "href": "/page/error-reference/index#-错误参考",
+      "title": "错误参考",
+      "sectionTitle": "错误参考",
       "type": "paragraph",
-      "text": "const highlight = ref() onMounted(() => { highlight.value = location.hash.slice(1) })",
-      "searchText": "生产错误代码参考 生产错误代码参考 const highlight = ref() onmounted(() => { highlight.value = location.hash.slice(1) }) error-reference/index"
+      "text": "排查问题时，请保留控制台中第一条报错和对应的组件路径。后续报错可能是同一个问题引起的。",
+      "searchText": "错误参考 错误参考 排查问题时，请保留控制台中第一条报错和对应的组件路径。后续报错可能是同一个问题引起的。 error-reference/index"
     },
     {
       "id": "error-reference/index:2",
       "docId": "error-reference/index",
       "route": "/page/error-reference/index",
-      "href": "/page/error-reference/index#error-reference",
-      "title": "生产错误代码参考",
-      "sectionTitle": "生产错误代码参考",
+      "href": "/page/error-reference/index#runtime-errors",
+      "title": "错误参考",
+      "sectionTitle": "运行时错误",
       "type": "heading",
-      "text": "生产错误代码参考",
-      "searchText": "生产错误代码参考 生产错误代码参考 生产错误代码参考 error-reference/index"
+      "text": "运行时错误",
+      "searchText": "错误参考 运行时错误 运行时错误 error-reference/index"
     },
     {
       "id": "error-reference/index:3",
       "docId": "error-reference/index",
       "route": "/page/error-reference/index",
       "href": "/page/error-reference/index#runtime-errors",
-      "title": "生产错误代码参考",
+      "title": "错误参考",
       "sectionTitle": "运行时错误",
-      "type": "heading",
-      "text": "运行时错误",
-      "searchText": "生产错误代码参考 运行时错误 运行时错误 error-reference/index"
+      "type": "table",
+      "text": "| 错误信息 | 排查方法 | | --- | --- | | mountApp target was not found | 检查挂载选择器是否匹配页面中的容器，以及挂载时容器是否已存在。 | | mountApp target already has an app | 检查入口是否执行了两次。要更换应用，先卸载原实例。 | | Rue duplicate list key | 检查同一列表内的每一项是否有唯一且稳定的键。 | | Rue teleport target missing | 确认目标选择器和目标节点的创建时机。 | | Rue hydration mismatch | 按错误路径对照构建产物和浏览器中的节点，检查首屏条件、列表顺序及水合前的 DOM 修改。 |",
+      "searchText": "错误参考 运行时错误 | 错误信息 | 排查方法 | | --- | --- | | mountapp target was not found | 检查挂载选择器是否匹配页面中的容器，以及挂载时容器是否已存在。 | | mountapp target already has an app | 检查入口是否执行了两次。要更换应用，先卸载原实例。 | | rue duplicate list key | 检查同一列表内的每一项是否有唯一且稳定的键。 | | rue teleport target missing | 确认目标选择器和目标节点的创建时机。 | | rue hydration mismatch | 按错误路径对照构建产物和浏览器中的节点，检查首屏条件、列表顺序及水合前的 dom 修改。 | error-reference/index"
     },
     {
       "id": "error-reference/index:4",
       "docId": "error-reference/index",
       "route": "/page/error-reference/index",
       "href": "/page/error-reference/index#runtime-errors",
-      "title": "生产错误代码参考",
+      "title": "错误参考",
       "sectionTitle": "运行时错误",
       "type": "paragraph",
-      "text": "在生产构建中，传递给以下错误处理器 API 的第三个参数将是一个短代码而不是完整的信息字符串：",
-      "searchText": "生产错误代码参考 运行时错误 在生产构建中，传递给以下错误处理器 api 的第三个参数将是一个短代码而不是完整的信息字符串： error-reference/index"
+      "text": "有关组件错误处理，参见 onErrorCaptured。",
+      "searchText": "错误参考 运行时错误 有关组件错误处理，参见 onerrorcaptured。 error-reference/index"
     },
     {
       "id": "error-reference/index:5",
       "docId": "error-reference/index",
       "route": "/page/error-reference/index",
-      "href": "/page/error-reference/index#runtime-errors",
-      "title": "生产错误代码参考",
-      "sectionTitle": "运行时错误",
-      "type": "list",
-      "text": "app.config.errorHandler onErrorCaptured (组合式 API)",
-      "searchText": "生产错误代码参考 运行时错误 app.config.errorhandler onerrorcaptured (组合式 api) error-reference/index"
+      "href": "/page/error-reference/index#compiler-errors",
+      "title": "错误参考",
+      "sectionTitle": "编译器错误",
+      "type": "heading",
+      "text": "编译器错误",
+      "searchText": "错误参考 编译器错误 编译器错误 error-reference/index"
     },
     {
       "id": "error-reference/index:6",
       "docId": "error-reference/index",
       "route": "/page/error-reference/index",
-      "href": "/page/error-reference/index#runtime-errors",
-      "title": "生产错误代码参考",
-      "sectionTitle": "运行时错误",
-      "type": "paragraph",
-      "text": "下表将代码映射到其原始完整信息字符串。",
-      "searchText": "生产错误代码参考 运行时错误 下表将代码映射到其原始完整信息字符串。 error-reference/index"
-    },
-    {
-      "id": "error-reference/index:8",
-      "docId": "error-reference/index",
-      "route": "/page/error-reference/index",
       "href": "/page/error-reference/index#compiler-errors",
-      "title": "生产错误代码参考",
+      "title": "错误参考",
       "sectionTitle": "编译器错误",
-      "type": "heading",
-      "text": "编译器错误",
-      "searchText": "生产错误代码参考 编译器错误 编译器错误 error-reference/index"
-    },
-    {
-      "id": "error-reference/index:9",
-      "docId": "error-reference/index",
-      "route": "/page/error-reference/index",
-      "href": "/page/error-reference/index#compiler-errors",
-      "title": "生产错误代码参考",
-      "sectionTitle": "编译器错误",
-      "type": "paragraph",
-      "text": "下表提供了生产编译器错误代码到其原始消息的映射。",
-      "searchText": "生产错误代码参考 编译器错误 下表提供了生产编译器错误代码到其原始消息的映射。 error-reference/index"
+      "type": "table",
+      "text": "| 错误信息 | 排查方法 | | --- | --- | | Rue SSR/claim requires shallow destructured props | 将嵌套解构改为先读取顶层属性，再在组件内部读取子属性。 | | Rue compiler left residual JSX | 根据报错位置找到未转换的 JSX，检查它所在的表达式，将复杂的子树提取为独立组件。 |",
+      "searchText": "错误参考 编译器错误 | 错误信息 | 排查方法 | | --- | --- | | rue ssr/claim requires shallow destructured props | 将嵌套解构改为先读取顶层属性，再在组件内部读取子属性。 | | rue compiler left residual jsx | 根据报错位置找到未转换的 jsx，检查它所在的表达式，将复杂的子树提取为独立组件。 | error-reference/index"
     },
     {
       "id": "getting-started:0",
@@ -30444,17 +30433,6 @@
       "id": "guide/extras/animation:0",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
-      "href": "/guide/guide/extras/animation",
-      "title": "动画技巧",
-      "sectionTitle": "动画技巧",
-      "type": "paragraph",
-      "text": "import ElasticHeader from './demos/ElasticHeader.vue' import DisabledButton from './demos/DisabledButton.vue' import Colors from './demos/Colors.vue' import AnimateWatcher from './demos/AnimateWatcher.vue'",
-      "searchText": "动画技巧 动画技巧 import elasticheader from './demos/elasticheader.vue' import disabledbutton from './demos/disabledbutton.vue' import colors from './demos/colors.vue' import animatewatcher from './demos/animatewatcher.vue' guide/extras/animation"
-    },
-    {
-      "id": "guide/extras/animation:1",
-      "docId": "guide/extras/animation",
-      "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#animation-techniques",
       "title": "动画技巧",
       "sectionTitle": "动画技巧",
@@ -30463,7 +30441,7 @@
       "searchText": "动画技巧 动画技巧 动画技巧 guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:2",
+      "id": "guide/extras/animation:1",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#animation-techniques",
@@ -30474,7 +30452,7 @@
       "searchText": "动画技巧 动画技巧 rue 提供了 和 组件用于处理进入/离开和列表过渡。然而，还有许多其他在 web 上使用动画的方式，即使在 rue 应用中也是如此。这里我们将讨论一些额外的技术。 guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:3",
+      "id": "guide/extras/animation:2",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#class-based-animations",
@@ -30485,7 +30463,7 @@
       "searchText": "动画技巧 基于类的动画 基于类的动画 guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:4",
+      "id": "guide/extras/animation:3",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#class-based-animations",
@@ -30496,7 +30474,7 @@
       "searchText": "动画技巧 基于类的动画 对于不进入/离开 dom 的元素，我们可以通过动态添加 css 类来触发动画： guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:6",
+      "id": "guide/extras/animation:5",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#class-based-animations",
@@ -30507,7 +30485,7 @@
       "searchText": "动画技巧 基于类的动画 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const app: fc = () => { const disabled = ref(false) const warndisabled = () => { disabled.value = true settimeout(() => { disabled.value = false }, 1500) } return ( <div class={disabled.value ? 'shake' : ''}> <button onclick={warndisabled}>点击我</button> {disabled.value && <span>此功能已禁用！</span>} </div> ) } guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:8",
+      "id": "guide/extras/animation:7",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#class-based-animations",
@@ -30518,7 +30496,7 @@
       "searchText": "动画技巧 基于类的动画 .shake { animation: shake 0.82s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; transform: translate3d(0, 0, 0); } @keyframes shake { 10%, 90% { transform: translate3d(-1px, 0, 0); } 20%, 80% { transform: translate3d(2px, 0, 0); } 30%, 50%, 70% { transform: translate3d(-4px, 0, 0); } 40%, 60% { transform: translate3d(4px, 0, 0); } } guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:10",
+      "id": "guide/extras/animation:8",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#state-driven-animations",
@@ -30529,7 +30507,7 @@
       "searchText": "动画技巧 状态驱动的动画 状态驱动的动画 guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:11",
+      "id": "guide/extras/animation:9",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#state-driven-animations",
@@ -30540,7 +30518,7 @@
       "searchText": "动画技巧 状态驱动的动画 一些过渡效果可以通过插值值来应用，例如在交互发生时将样式绑定到元素。以这个例子为例： guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:13",
+      "id": "guide/extras/animation:11",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#state-driven-animations",
@@ -30551,7 +30529,7 @@
       "searchText": "动画技巧 状态驱动的动画 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const app: fc = () => { const x = ref(0) const onmousemove = (e: mouseevent) => { x.value = e.clientx } return ( <div onmousemove={onmousemove} style={{ backgroundcolor: `hsl(${x.value}, 80%, 50%)` }} class=\"movearea\" > <p>在此 div 上移动鼠标...</p> <p>x: {x.value}</p> </div> ) } guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:15",
+      "id": "guide/extras/animation:13",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#state-driven-animations",
@@ -30562,18 +30540,18 @@
       "searchText": "动画技巧 状态驱动的动画 .movearea { transition: 0.3s background-color ease; } guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:17",
+      "id": "guide/extras/animation:14",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#state-driven-animations",
       "title": "动画技巧",
       "sectionTitle": "状态驱动的动画",
       "type": "paragraph",
-      "text": "除了颜色，你还可以使用样式绑定来动画化 transform、width 或 height。你甚至可以使用弹簧物理来动画化 SVG 路径——毕竟，它们都是属性数据绑定：",
-      "searchText": "动画技巧 状态驱动的动画 除了颜色，你还可以使用样式绑定来动画化 transform、width 或 height。你甚至可以使用弹簧物理来动画化 svg 路径——毕竟，它们都是属性数据绑定： guide/extras/animation"
+      "text": "除了颜色，你还可以使用样式绑定来动画化 transform、width 或 height。你甚至可以使用弹簧物理来动画化 SVG 路径——毕竟，它们都是属性数据绑定。",
+      "searchText": "动画技巧 状态驱动的动画 除了颜色，你还可以使用样式绑定来动画化 transform、width 或 height。你甚至可以使用弹簧物理来动画化 svg 路径——毕竟，它们都是属性数据绑定。 guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:19",
+      "id": "guide/extras/animation:15",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#animating-with-watchers",
@@ -30584,7 +30562,7 @@
       "searchText": "动画技巧 使用 watchers 进行动画 使用 watchers 进行动画 guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:20",
+      "id": "guide/extras/animation:16",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#animating-with-watchers",
@@ -30595,7 +30573,7 @@
       "searchText": "动画技巧 使用 watchers 进行动画 通过一些创意，我们可以使用 watchers 来基于某些数值状态动画化任何内容。例如，我们可以动画化数字本身： guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:22",
+      "id": "guide/extras/animation:18",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#animating-with-watchers",
@@ -30606,7 +30584,7 @@
       "searchText": "动画技巧 使用 watchers 进行动画 import { ref, watch } from '@rue-js/rue' import gsap from 'gsap' import type { fc } from '@rue-js/rue' const app: fc = () => { const number = ref(0) const tweened = ref(0) // 注意：对于大于 number.max_safe_integer (9007199254740991) 的输入， // 由于 javascript 数字精度限制，结果可能不准确。 watch(number, n => { const frame = { number: tweened.value } gsap.to(frame, { duration: 0.5, number: number(n) || 0, onupdate: () => { tweened.value = frame.number }, }) }) return ( <div> 输入数字： <input type=\"number\" value={number.value} onchange={e => (number.value = number((e.target as htmlinputelement).value))} /> <p>{tweened.value.tofixed(0)}</p> </div> ) } guide/extras/animation"
     },
     {
-      "id": "guide/extras/animation:26",
+      "id": "guide/extras/animation:21",
       "docId": "guide/extras/animation",
       "route": "/guide/guide/extras/animation",
       "href": "/guide/guide/extras/animation#animating-with-watchers",
