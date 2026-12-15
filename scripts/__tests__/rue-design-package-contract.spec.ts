@@ -103,7 +103,11 @@ describe('Rue Design package contract', () => {
     )
     expect(packedFiles.some(file => file.startsWith('dist/components/esm/_chunks/'))).toBe(false)
     expect(packedFiles.some(file => file.startsWith('dist/components/cjs/'))).toBe(false)
-    expect(packedFiles.some(file => file.startsWith('src/'))).toBe(false)
+    expect(packedFiles.filter(file => file.startsWith('src/')).sort()).toEqual([
+      'src/themes/dhb.css',
+      'src/themes/dhb.d.ts',
+      'src/themes/dhb.js',
+    ])
     expect(packedFiles.some(file => /(?:^|\/)__tests__(?:\/|$)|\.(?:spec|test)\./.test(file))).toBe(
       false,
     )

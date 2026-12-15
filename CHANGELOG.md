@@ -1,3 +1,18 @@
+## [0.9.15](https://github.com/hunzhiwange/ruejs/compare/v0.9.14...v0.9.15) (2026-12-15)
+
+
+### Bug Fixes
+
+* **release:** 修复远端提交和 CI 检查的仓库地址 ([1d7c2d3](https://github.com/hunzhiwange/ruejs/commit/1d7c2d38dd5211779deb843aa94f06bc8c3ac29b))
+* **select:** 修复内联列表选中值同步与布尔属性编译 ([e1f8298](https://github.com/hunzhiwange/ruejs/commit/e1f82985a364dd3f4a99111f22a830b3bb79b37b))
+* **site:** 保留静态文档页面的完整布局和交互 ([c16e760](https://github.com/hunzhiwange/ruejs/commit/c16e760f3a120e56e237228a9c54b16ff9286f09))
+
+
+### Features
+
+* **design:** 新增订货宝主题与订单列表示例 ([7e77fd4](https://github.com/hunzhiwange/ruejs/commit/7e77fd41405b2278c272c73b6e6e5f36ce0fa74d))
+* **examples:** 添加内联列表下拉框演示页面 ([14fe287](https://github.com/hunzhiwange/ruejs/commit/14fe287b13549f5183d42fbc45b28e1498ffae1c))
+
 ## [0.9.7](https://github.com/hunzhiwange/ruejs/compare/v0.9.6...v0.9.7) (2026-09-06)
 
 
