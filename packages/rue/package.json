@@ -1,6 +1,6 @@
 {
   "name": "@rue-js/rue",
-  "version": "v0.9.17",
+  "version": "0.9.18",
   "description": "后悔药 Rue.js - The Compiler Framework For Native DOM.",
   "keywords": [
     "rue"

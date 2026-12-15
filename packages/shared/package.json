@@ -1,6 +1,6 @@
 {
   "name": "@rue-js/shared",
-  "version": "v0.9.17",
+  "version": "0.9.18",
   "description": "internal utils shared across rue packages",
   "keywords": [
     "rue"

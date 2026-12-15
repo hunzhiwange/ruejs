@@ -1,6 +1,6 @@
 {
   "name": "@rue-js/rsc",
-  "version": "v0.9.17",
+  "version": "0.9.18",
   "description": "Rue-owned RSC runtime and Vite integration.",
   "keywords": [
     "rsc",
