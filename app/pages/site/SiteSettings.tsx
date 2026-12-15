@@ -1,4 +1,5 @@
 import { type FC, useState, watch } from '@rue-js/rue'
+import { Button, Card, Table } from '@rue-js/design'
 import { useI18n } from '@rue-js/i18n'
 import {
   applyBrowserTheme,
@@ -7,6 +8,19 @@ import {
   type SiteTheme,
   themes,
 } from './themePreferences'
+
+const orders = [
+  { key: 'DHB-1028', customer: '山间便利店', amount: '¥1,280.00', status: '待发货' },
+  { key: 'DHB-1027', customer: '青禾商行', amount: '¥864.00', status: '已发货' },
+  { key: 'DHB-1026', customer: '南街食集', amount: '¥2,416.00', status: '待发货' },
+]
+
+const columns = [
+  { title: '订单号', dataIndex: 'key' },
+  { title: '客户', dataIndex: 'customer' },
+  { title: '订单金额', dataIndex: 'amount' },
+  { title: '状态', dataIndex: 'status' },
+]
 
 const SiteSettings: FC = () => {
   const { _ } = useI18n()
@@ -20,7 +34,10 @@ const SiteSettings: FC = () => {
     { immediate: true },
   )
 
+  const [pendingOnly, setPendingOnly] = useState(false)
+
   const labels: Record<SiteTheme, string> = {
+    dhb: _('订货宝'),
     light: _('亮色'),
     dark: _('暗色'),
     cupcake: _('纸杯蛋糕'),
@@ -87,6 +104,27 @@ const SiteSettings: FC = () => {
           <span className="badge badge-neutral badge-lg">{theme}</span>
         </div>
       </section>
+
+      <Card bordered>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <h2 className="text-xl font-semibold">订单列表示例</h2>
+          <Button
+            color="primary"
+            size="sm"
+            aria-pressed={pendingOnly}
+            onClick={() => setPendingOnly(!pendingOnly)}
+          >
+            {pendingOnly ? '显示全部订单' : '只看待发货'}
+          </Button>
+        </div>
+        <div className="overflow-x-auto">
+          <Table
+            columns={columns}
+            dataSource={pendingOnly ? orders.filter(order => order.status === '待发货') : orders}
+            rowSelection={{}}
+          />
+        </div>
+      </Card>
 
       <section className="space-y-4 border-t border-base-300 pt-8">
         <div>

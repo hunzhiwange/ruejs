@@ -1,6 +1,7 @@
 export const DEFAULT_THEME = 'luxury'
 
 export const themes = [
+  'dhb',
   'light',
   'dark',
   'cupcake',

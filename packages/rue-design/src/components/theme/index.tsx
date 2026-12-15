@@ -4,6 +4,7 @@ Theme 组件概述
 - 额外挂载 Provider、主题算法、token 计算工具。
 - Provider 通过 data-theme 与 CSS 变量做“作用域主题岛”，不依赖运行时 context，也能支持嵌套继承。
 */
+import { dhbTheme } from '../../themes/dhb.js'
 import { provideContext } from '@rue-js/rue/internal/app'
 import { computed, createContext, untrack, useContext, type FC } from '@rue-js/rue'
 
@@ -395,6 +396,7 @@ const defaultSeed: ThemeDesignToken = {
 
 const themePresets: Readonly<Record<string, ThemeTokenOverride>> = {
   default: {},
+  dhb: dhbTheme.token,
   garden: {
     colors: {
       primary: '#2f855a',

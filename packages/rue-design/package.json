@@ -23,10 +23,13 @@
     "dist/components",
     "dist/__types/src/index.d.ts",
     "dist/__types/src/components/*/index.d.ts",
-    "dist/__types/src/components/qr-code/encoder.d.ts"
+    "dist/__types/src/components/qr-code/encoder.d.ts",
+    "src/themes"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "index.js",
   "module": "dist/rue-design.esm-bundler.js",
   "types": "dist/rue-design.d.ts",
@@ -42,7 +45,12 @@
       "types": "./dist/__types/src/components/*/index.d.ts",
       "import": "./dist/components/esm/*.js",
       "default": "./dist/components/esm/*.js"
-    }
+    },
+    "./themes/dhb": {
+      "types": "./src/themes/dhb.d.ts",
+      "import": "./src/themes/dhb.js"
+    },
+    "./themes/dhb.css": "./src/themes/dhb.css"
   },
   "dependencies": {
     "@rue-js/router": "workspace:*",
