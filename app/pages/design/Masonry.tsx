@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -633,6 +634,7 @@ const MasonryPage: FC = () => {
           组织成更紧凑的瀑布流；同时把固定列数、响应式列数、基于最小列宽的 auto-fit，以及 items /
           renderItem 这几条常见使用路径一次覆盖。
         </p>
+        <ComponentImportGuide name="Masonry" subpath="masonry" />
 
         <h2>何时使用</h2>
         <ul>

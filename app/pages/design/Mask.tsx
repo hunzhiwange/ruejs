@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Mask, Tabs } from '@rue-js/design'
@@ -196,6 +197,7 @@ const MaskPage: FC = () => {
           Mask 现在不只是基础 class 的薄封装。它使用 Rue
           的轻量视觉路线，同时补上尺寸、fit、tone、ring 与交互态这些更适合实际页面搭建的语义化能力。
         </p>
+        <ComponentImportGuide name="Mask" subpath="mask" />
 
         <ExampleBlock
           title="Core shapes"

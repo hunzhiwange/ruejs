@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -211,6 +212,7 @@ const AlertDemo: FC = () => {
       <div className="max-w-none prose prose-sm md:prose-base">
         <h1>Alert 警告</h1>
         <p className="text-sm mt-3 mb-3">Alert 用于向用户传达重要状态、操作结果与系统提醒。</p>
+        <ComponentImportGuide name="Alert" subpath="alert" />
         <p className="text-sm opacity-75">
           组件保持了 Rue 当前的 alert、语义色、soft、outline、dash 与响应式组合方式，同时提供了
           type、color、title、description、icon、action、closable、banner 等常用能力。

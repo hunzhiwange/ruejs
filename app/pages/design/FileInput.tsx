@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -237,6 +238,7 @@ const FileInputDemo: FC = () => {
           Rue File Input 展示基础 <code>file-input</code> 样式入口，同时补充更常用的
           文件列表、拖拽、图片卡片、受控/非受控和选择前校验能力。
         </p>
+        <ComponentImportGuide name="FileInput" subpath="file-input" />
 
         <div className="not-prose mt-6 grid gap-4 md:grid-cols-3">
           <div className="rounded-box border border-base-300 bg-base-100 p-4 shadow-sm">

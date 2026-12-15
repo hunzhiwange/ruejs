@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -190,6 +191,7 @@ const KbdDemo: FC = () => {
           <code>{` <Kbd>K</Kbd> `}</code>，也可以直接用 <code>items</code> 或 <code>Kbd.Group</code>
           组织快捷键序列。
         </p>
+        <ComponentImportGuide name="Kbd" subpath="kbd" />
 
         <h2>何时使用</h2>
         <ul>

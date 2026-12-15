@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -252,6 +253,7 @@ const LinkDemo: FC = () => {
           Link 仍然以 Rue 的 link 视觉类为基底，同时补充更像 Typography.Link 的文本链接能力：
           安全外链、路由跳转、省略、复制、编辑、禁用与内联文本修饰。
         </p>
+        <ComponentImportGuide name="Link" subpath="link" />
 
         <h2>何时使用</h2>
         <ul>

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -307,6 +308,7 @@ const DockDemo: FC = () => {
           自己的视觉基底，同时补上更顺手的导航 API：可以用 <code>activeIndex</code>
           ，也可以切到更语义化的 <code>activeKey</code> /<code>onSelect</code> 模式。
         </p>
+        <ComponentImportGuide name="Dock" subpath="dock" />
 
         <h2>何时使用</h2>
         <ul>

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -350,6 +351,7 @@ const GridDemo: FC = () => {
         <p className="mt-3 mb-3 text-sm">
           Grid 提供接近成熟组件库的 24 栅格 API，用来组织页面骨架、卡片矩阵和左右混排布局。
         </p>
+        <ComponentImportGuide name="Grid" subpath="grid" />
         <p className="my-3 text-sm opacity-75">
           视觉上使用 Rue 当前的轻量表面体系，能力覆盖 Row / Col、响应式断点、gutter、偏移、 顺序和
           flex 混排。

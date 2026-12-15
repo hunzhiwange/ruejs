@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Breadcrumbs } from '@rue-js/design'
@@ -378,6 +379,7 @@ const BreadcrumbsDemo: FC = () => {
         <p className="text-sm mt-3 mb-3">
           Breadcrumbs 用来表达当前位置、可回退层级和相邻页面的快速切换。
         </p>
+        <ComponentImportGuide name="Breadcrumbs" subpath="breadcrumbs" />
 
         <div className="not-prose my-6 rounded-box border border-base-300 bg-base-100 p-5">
           <div className="flex flex-wrap gap-2">

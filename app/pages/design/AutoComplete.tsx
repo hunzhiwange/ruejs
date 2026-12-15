@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { onUnmounted, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -713,6 +714,7 @@ const AutoCompletePage: FC = () => {
           能力：基础建议、本地过滤、分组查找、受控 open、远程搜索、键盘
           backfill、状态/变体、allowClear，以及 popup 的语义化样式扩展。
         </p>
+        <ComponentImportGuide name="AutoComplete" subpath="auto-complete" />
 
         <PreviewBlock
           title="基础用法"

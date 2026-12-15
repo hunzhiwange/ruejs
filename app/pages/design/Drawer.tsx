@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -316,6 +317,7 @@ const DrawerPage: FC = () => {
           受控能力：四向打开、预设尺寸、标题栏扩展、底部操作区、Skeleton loading、mask
           配置与当前容器内联渲染。
         </p>
+        <ComponentImportGuide name="DrawerSidebar" subpath="drawer-sidebar" />
 
         <div className="alert alert-soft alert-info not-prose mt-6">
           <span>

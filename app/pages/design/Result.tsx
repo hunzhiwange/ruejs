@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -288,6 +289,7 @@ const ResultDemo: FC = () => {
           Result 用于承载关键操作后的反馈、异常页与阶段完成态。它比 Alert
           更完整，也比空状态更适合承接下一步动作。
         </p>
+        <ComponentImportGuide name="Result" subpath="result" />
         <p className="text-sm opacity-75">
           Result 参考成熟结果页组件的能力面，视觉保持 Rue
           自己的圆角面板、柔和光晕和较轻的插画结构；除了 success、info、warning、error

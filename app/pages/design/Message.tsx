@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Message } from '@rue-js/design'
@@ -474,6 +475,7 @@ const MessagePage: FC = () => {
           open、语义快捷方法、useMessage、局部 holder、按 key 更新、maxCount、Promise-like close
           handle 和全局 config。
         </p>
+        <ComponentImportGuide name="Message" subpath="message" />
 
         <div className="not-prose mt-6 grid gap-3 md:grid-cols-3">
           <div className="rounded-[1.4rem] border border-base-300 bg-gradient-to-br from-base-100 to-base-200/45 p-4 shadow-sm">

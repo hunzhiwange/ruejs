@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -625,6 +626,7 @@ const CardDemo: FC = () => {
         <p className="text-sm mt-3 mb-3">
           Card 用于把内容、媒体、操作和状态浓缩进一块易读的表面里。
         </p>
+        <ComponentImportGuide name="Card" subpath="card" />
         <p className="text-sm my-3 opacity-75">
           组件使用 Rue 当前的视觉语气和 daisyUI class
           直连能力，同时提供头部、封面、操作栏、Meta、Grid、loading 和 tabs API。

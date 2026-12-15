@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import { TimePickerRangePicker } from '@rue-js/design'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
@@ -618,6 +619,7 @@ const TimePickerPage: FC = () => {
           视觉仍然使用 Rue 的输入气质，但能力面扩展到步进、12 小时制、禁用时间、确认式提交与
           RangePicker。
         </p>
+        <ComponentImportGuide name="TimePicker" subpath="time-picker" />
         <div className="not-prose mb-4 flex flex-wrap gap-2">
           <span className="badge badge-outline">12h / 24h</span>
           <span className="badge badge-outline">Step</span>

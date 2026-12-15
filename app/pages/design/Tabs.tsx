@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -577,6 +578,7 @@ const TabsDemo: FC = () => {
           视觉，还提供了内容面板、默认激活项、额外操作区、居中、垂直摆放和 editable-card 等更完整的
           API。
         </p>
+        <ComponentImportGuide name="Tabs" subpath="tabs" />
 
         <h2>何时使用</h2>
         <ul>

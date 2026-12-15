@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -379,6 +380,7 @@ const InputPage: FC = () => {
           <code>Input.Password</code> 负责常见业务形态，<code>Input.TextArea</code> 则直接复用 Rue
           的多行输入能力。
         </p>
+        <ComponentImportGuide name="Input" subpath="input" />
 
         <h2>何时使用</h2>
         <ul>

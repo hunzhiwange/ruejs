@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Transfer } from '@rue-js/design'
@@ -589,6 +590,7 @@ const TransferDesign: FC = () => {
           现在它支持受控与默认值两套写法、搜索过滤、分页、单向模式、render props
           自定义列表体，以及更细的标题、操作按钮和底部扩展位。
         </p>
+        <ComponentImportGuide name="Transfer" subpath="transfer" />
 
         <div className="not-prose mt-6 grid gap-3 md:grid-cols-3">
           <div className="rounded-[1.4rem] border border-base-300 bg-gradient-to-br from-base-100 to-base-200/40 p-4 shadow-sm">

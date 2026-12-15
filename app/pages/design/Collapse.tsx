@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -176,6 +177,7 @@ const CollapseDemo: FC = () => {
           使用 Rue 基础基于 daisyUI 的视觉语言，并在此基础上补充 `items`、accordion、
           `activeKey`、`extra`、`description`、尺寸与图标位置等增强能力。
         </p>
+        <ComponentImportGuide name="Collapse" subpath="collapse" />
 
         <h2>语义 API</h2>
         <p className="text-sm opacity-80">

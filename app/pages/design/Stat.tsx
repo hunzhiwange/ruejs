@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -528,6 +529,7 @@ const StatDemo: FC = () => {
           Stat 用于在一个块中展示数字与数据。组件保持 Rue 当前的 daisyUI
           视觉语气，同时提供数值格式化、前后缀、loading 与 timer 能力。
         </p>
+        <ComponentImportGuide name="Stat" subpath="stat" />
 
         <h2>功能概览</h2>
         <ul>

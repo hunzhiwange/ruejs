@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -267,6 +268,7 @@ const DiffDemo: FC = () => {
           Diff 现在除了保持组合式结构，还补上一套更顺手的快捷 API。可以直接传内容和位置值，也可以用
           <code>Diff.Item1</code>、<code>Diff.Item2</code>、<code>Diff.Resizer</code> 自己拼装。
         </p>
+        <ComponentImportGuide name="Diff" subpath="diff" />
 
         <h2>何时使用</h2>
         <ul>

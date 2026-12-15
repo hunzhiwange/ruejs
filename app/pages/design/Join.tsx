@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -207,6 +208,7 @@ const JoinPage: FC = () => {
           <code>children + Join.Item</code> 组合写法，同时补充了 <code>items</code>{' '}
           数据驱动入口、根节点自定义和基础状态语义，让工具条、筛选器和紧凑表单更容易组织。
         </p>
+        <ComponentImportGuide name="Join" subpath="join" />
 
         <h2>何时使用</h2>
         <ul>

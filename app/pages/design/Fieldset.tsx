@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Button, Fieldset, Input, Tabs } from '@rue-js/design'
@@ -238,6 +239,7 @@ const FieldsetPage: FC = () => {
           <code>Fieldset.Label</code> 组合写法，也补上更适合表单场景的结构化 props 与{' '}
           <code>Fieldset.Item</code>。
         </p>
+        <ComponentImportGuide name="Fieldset" subpath="fieldset" />
 
         <h2>何时使用</h2>
         <ul>

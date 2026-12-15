@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Label, Tabs } from '@rue-js/design'
@@ -299,6 +300,7 @@ const LabelPage: FC = () => {
           的轻量包装，也可以直接承载字段标题、说明、反馈状态、尺寸和前后缀。 floating-label
           模式展示，并补上字段级说明能力。
         </p>
+        <ComponentImportGuide name="Label" subpath="label" />
 
         <h2>何时使用</h2>
         <ul>

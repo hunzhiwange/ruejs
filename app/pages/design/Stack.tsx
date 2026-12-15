@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Stack, Tabs } from '@rue-js/design'
@@ -144,6 +145,7 @@ const StackPage: FC = () => {
           组合定位，以及
           <code>reverse</code> 反向层级。
         </p>
+        <ComponentImportGuide name="Stack" subpath="stack" />
 
         <h2>何时使用</h2>
         <ul>

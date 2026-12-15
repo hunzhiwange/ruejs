@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Popconfirm } from '@rue-js/design'
@@ -389,6 +390,7 @@ const PopconfirmPage: FC = () => {
           同时提供了和成熟组件库一致的核心心智：受控开合、异步确认、危险操作语义、单按钮确认、
           多触发方式与角落定位。
         </p>
+        <ComponentImportGuide name="Popconfirm" subpath="popconfirm" />
 
         <div className="not-prose mt-6 grid gap-3 md:grid-cols-3">
           <div className="rounded-[1.4rem] border border-base-300 bg-gradient-to-br from-base-100 to-base-200/40 p-4 shadow-sm">

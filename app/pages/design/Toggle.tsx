@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Toggle } from '@rue-js/design'
@@ -358,6 +359,7 @@ const TogglePage: FC = () => {
           Toggle 适合立即生效的双态切换。和 Checkbox 更偏向“标记后统一提交”不同，Toggle
           更适合通知、同步、权限和偏好设置。
         </p>
+        <ComponentImportGuide name="Toggle" subpath="toggle" />
         <p className="text-sm text-base-content/70">
           Rue 使用当前 toggle 视觉类，并提供了 Switch 常见的受控/非受控、状态文案、loading
           和设置项布局能力。

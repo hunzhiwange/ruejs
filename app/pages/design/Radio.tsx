@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Tabs } from '@rue-js/design'
@@ -615,6 +616,7 @@ const RadioPage: FC = () => {
           Radio 现在不再只是一个带颜色和尺寸的原生 input。它同时支持带说明内容的单选项、配置驱动的
           Radio.Group、按钮化选项，以及更清晰的受控 / 非受控 API。
         </p>
+        <ComponentImportGuide name="Radio" subpath="radio" />
 
         <h2>何时使用</h2>
         <ul>

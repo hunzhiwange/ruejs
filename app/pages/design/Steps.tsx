@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Steps } from '@rue-js/design'
@@ -301,6 +302,7 @@ const StepsPage: FC = () => {
           <code>onChange</code>，以及单步级别的 <code>title</code>、<code>description</code>、
           <code>subTitle</code> 和 <code>icon</code>。
         </p>
+        <ComponentImportGuide name="Steps" subpath="steps" />
 
         <div className="not-prose mt-6 grid gap-4 md:grid-cols-3">
           <div className="rounded-box border border-base-300 bg-base-100 p-4 shadow-sm">

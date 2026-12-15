@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Chat, Tabs } from '@rue-js/design'
@@ -678,6 +679,7 @@ const ChatDemo: FC = () => {
           <code> message </code>、<code>author</code>、<code>timestamp</code>、<code>avatar</code>与{' '}
           <code>items</code> 组织整条消息流。
         </p>
+        <ComponentImportGuide name="Chat" subpath="chat" />
 
         <div className="not-prose my-6 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {capabilityCards.map(card => (

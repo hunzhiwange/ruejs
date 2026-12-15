@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -332,6 +333,7 @@ const AvatarDemo: FC = () => {
           <code>src / icon / text / size / shape / onError</code>
           这类语义 API，也展示基础基于 daisyUI 的自由组合方式。
         </p>
+        <ComponentImportGuide name="Avatar" subpath="avatar" />
 
         <div className="not-prose mt-4 rounded-box border border-base-300 bg-base-100 p-4 text-sm leading-6 text-base-content">
           <div className="font-semibold">组件补了什么</div>

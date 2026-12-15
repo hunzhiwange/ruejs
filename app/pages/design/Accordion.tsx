@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -440,6 +441,7 @@ const AccordionDemo: FC = () => {
           <code> items </code>
           走数据驱动，接入受控 key、多开、禁用和富标题信息。
         </p>
+        <ComponentImportGuide name="Accordion" subpath="accordion" />
 
         <h2>何时使用</h2>
         <ul>

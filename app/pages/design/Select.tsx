@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -563,6 +564,7 @@ const SelectPage: FC = () => {
           数据源、fieldNames、allowClear、status、variant、语义回调与前后缀 shell 等更接近业务开发的
           API。
         </p>
+        <ComponentImportGuide name="Select" subpath="select" />
 
         <div className="not-prose mt-8 space-y-2">
           <h2 className="text-2xl font-semibold">基础能力</h2>

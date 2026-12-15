@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -608,6 +609,7 @@ const SkeletonPage: FC = () => {
           Skeleton 用于展示加载中的占位内容。组件使用 Rue 当前的原子骨架视觉，同时补充更接近
           成熟业务骨架屏的组合 API、元素级用法和更细的语义定制入口。
         </p>
+        <ComponentImportGuide name="Skeleton" subpath="skeleton" />
 
         <h2>何时使用</h2>
         <ul>

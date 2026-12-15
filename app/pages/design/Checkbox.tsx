@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Checkbox } from '@rue-js/design'
@@ -645,6 +646,7 @@ const CheckboxPage: FC = () => {
         <p className="mt-3 mb-3 text-sm">
           Checkbox 用于从多个候选项中选择零个、一个或多个值，也适合表达“确认某项设置”的状态。
         </p>
+        <ComponentImportGuide name="Checkbox" subpath="checkbox" />
 
         <div className="alert alert-soft mt-6 text-sm">
           <span>

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref, useRef } from '@rue-js/rue'
 import { Anchor } from '@rue-js/design'
@@ -504,6 +505,7 @@ const AnchorPage: FC = () => {
           Rue 版 Anchor 保持锚点导航的核心能力：items、滚动激活、局部容器、受控高亮与横向模式；
           视觉上换成更适合 Rue 站点的卡片式导航，不直接复制细线目录样式。
         </p>
+        <ComponentImportGuide name="Anchor" subpath="anchor" />
 
         <div role="alert" className="alert alert-soft alert-info not-prose my-6">
           <span>

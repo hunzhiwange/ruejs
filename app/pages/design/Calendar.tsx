@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { onMounted, onUnmounted, ref, useRef } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -1127,6 +1128,7 @@ const CalendarDemo: FC = () => {
           Calendar 现在同时覆盖 Rue 原生月历面板、事项渲染、卡片式日历，以及 Cally、Pikaday
           两条基础接入链路。
         </p>
+        <ComponentImportGuide name="Calendar" subpath="calendar" />
         <div className="not-prose grid gap-3 rounded-[1.75rem] border border-base-300 bg-gradient-to-br from-base-100 via-base-100 to-base-200/75 p-4 shadow-sm md:grid-cols-3">
           <HeroCard
             badge="Native Panel"

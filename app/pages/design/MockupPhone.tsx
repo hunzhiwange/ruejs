@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -195,6 +196,7 @@ const MockupPhonePage: FC = () => {
           <code>display</code>、<code>size</code>、<code>color</code> 和 <code>camera</code>
           ，在快速搭示例 时不用每次都手写完整骨架。
         </p>
+        <ComponentImportGuide name="MockupPhone" subpath="mockup-phone" />
 
         <h2>何时使用</h2>
         <ul>

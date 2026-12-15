@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -529,6 +530,7 @@ const SplitterPage: FC = () => {
           Design 当前的柔和卡片气质和 3px 分隔条视觉，同时补上可拖拽、受控尺寸、垂直布局、lazy
           拖拽和双击重置这些常用能力。
         </p>
+        <ComponentImportGuide name="Splitter" subpath="splitter" />
 
         <h2>何时使用</h2>
         <ul>

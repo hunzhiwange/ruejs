@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { computed, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -242,6 +243,7 @@ const ProgressPage: FC = () => {
           <code>status</code>、<code>showInfo</code>、<code>format</code>、<code>success</code> 和{' '}
           <code>steps</code>。
         </p>
+        <ComponentImportGuide name="Progress" subpath="progress" />
 
         <div className="not-prose mt-6 grid gap-4 md:grid-cols-3">
           <div className="rounded-box border border-base-300 bg-base-100 p-4 shadow-sm">

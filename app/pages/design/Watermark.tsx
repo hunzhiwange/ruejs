@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { batch, onScopeDispose, ref } from '@rue-js/rue'
 import { Badge, Button, Card, Range, Watermark } from '@rue-js/design'
@@ -592,6 +593,7 @@ const WatermarkPage: FC = () => {
           Rue 的 Watermark 不照搬其他组件库的视觉，而是把能力落成更适合当前设计站点的轻量覆盖层。
           你可以直接给任意容器加文字或图片水印，同时保持按钮、卡片、统计区这些内容本身的交互。
         </p>
+        <ComponentImportGuide name="Watermark" subpath="watermark" />
 
         <h2>何时使用</h2>
         <ul>

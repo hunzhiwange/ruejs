@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Flex, Tabs } from '@rue-js/design'
@@ -568,6 +569,7 @@ const FlexPage = () => {
           <code>className</code> 与 <code>style</code> 的直接组合方式，同时补充更完整的
           的方向、对齐、换行、间距与伸缩能力。
         </p>
+        <ComponentImportGuide name="Flex" subpath="flex" />
         <p className="text-sm mt-0 mb-4 text-base-content/70">
           JSX 代码标签现在展示完整示例 源码，去掉内部变换标记，复制后可以直接作为 Rue 组件起步。
         </p>

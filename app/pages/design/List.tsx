@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { List, Tabs } from '@rue-js/design'
@@ -530,6 +531,7 @@ const ListDemo: FC = () => {
           列表用于以行或网格的形式展示同类信息。Rue 的 List 使用 daisyUI 的轻量视觉，并补充
           dataSource、renderItem、Meta、actions、extra、分页、加载和空态等能力。
         </p>
+        <ComponentImportGuide name="List" subpath="list" />
 
         <ExampleBlock
           title="List（第二列默认填充剩余空间）"

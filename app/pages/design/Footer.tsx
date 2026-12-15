@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Footer, Tabs } from '@rue-js/design'
@@ -307,6 +308,7 @@ const FooterDemo: FC = () => {
           <code>Footer.Section</code>
           这组结构化 API，把品牌区、链接列和表单区拆开表达。
         </p>
+        <ComponentImportGuide name="Footer" subpath="footer" />
 
         <h2>何时使用</h2>
         <ul>

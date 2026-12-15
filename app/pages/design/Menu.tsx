@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -339,6 +340,7 @@ const MenuDemo: FC = () => {
           Menu 用于垂直或水平展示导航链接。它同时支持组合静态结构，以及 `items / selectedKeys /
           openKeys / group / divider / extra` 等数据驱动 API。
         </p>
+        <ComponentImportGuide name="Menu" subpath="menu" />
 
         <div className="component-preview not-prose text-base-content my-6 lg:my-12">
           <h2 className="component-preview-title mt-2 mb-1 text-lg font-semibold">

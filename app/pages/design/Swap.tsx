@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Swap } from '@rue-js/design'
@@ -194,6 +195,7 @@ const SwapPage: FC = () => {
           你可以继续手写 checkbox，也可以直接用 <code>checked</code>、<code>defaultChecked</code>、
           <code>indeterminate</code> 和 <code>onCheckedChange</code> 让组件自己生成隐藏输入。
         </p>
+        <ComponentImportGuide name="Swap" subpath="swap" />
 
         <h2>何时使用</h2>
         <ul>

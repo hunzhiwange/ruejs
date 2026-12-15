@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -169,6 +170,7 @@ const PaginationPage: FC = () => {
           的数据驱动模式。 视觉仍基于 Rue 当前的 join 与 btn
           体系，但提供了页码计算、受控/非受控、简单模式、页容量切换、快捷跳转和自定义渲染。
         </p>
+        <ComponentImportGuide name="Pagination" subpath="pagination" />
 
         <h2>何时使用</h2>
         <ul>

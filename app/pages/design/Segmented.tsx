@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref, useRef } from '@rue-js/rue'
 import { Segmented } from '@rue-js/design'
@@ -855,6 +856,7 @@ const SegmentedDesign: FC = () => {
           的视觉，但把日常最常用的那组能力一次覆盖了： 受控与非受控、raw value 与对象
           options、icon、block、size、round、vertical，以及语义化的 class 和 style 定制。
         </p>
+        <ComponentImportGuide name="Segmented" subpath="segmented" />
 
         <div className="not-prose mt-6 grid gap-3 md:grid-cols-3">
           <div className="rounded-[1.4rem] border border-base-300 bg-gradient-to-br from-base-100 to-base-200/45 p-4 shadow-sm">

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Badge, Indicator, Input, Status, Tabs } from '@rue-js/design'
@@ -187,6 +188,7 @@ const IndicatorPage: FC = () => {
           <code> placement </code>、<code> offset </code>，以及 <code> item / items </code>
           这组三件套，方便快速搭角标而不必每次都手写一个 <code>Indicator.Item</code>。
         </p>
+        <ComponentImportGuide name="Indicator" subpath="indicator" />
         <div className="not-prose grid gap-3 rounded-box border border-base-300 bg-base-100 p-4 md:grid-cols-3">
           <div className="rounded-box bg-base-200/70 p-4">
             <div className="text-sm font-medium">支持基础用法</div>

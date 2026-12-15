@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -585,6 +586,7 @@ const LayoutPage: FC = () => {
           Layout 用于组织页面骨架、双栏工作台、可折叠侧栏和响应式 rail。API 覆盖 Layout / Sider
           这组核心能力，视觉仍然使用 Rue 当前的柔和面板、圆角和 utility class 组合方式。
         </p>
+        <ComponentImportGuide name="Layout" subpath="layout" />
 
         <h2>何时使用</h2>
         <ul>

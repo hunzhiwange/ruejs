@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { computed, onMounted, onUnmounted, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -237,6 +238,7 @@ const CountdownDemo: FC = () => {
           现在既能可以使用 `Countdown.Value` / `items` 进行静态拼装，也能直接传入目标时间并通过
           `format`、`onChange`、`onFinish` 驱动完整倒计时。
         </p>
+        <ComponentImportGuide name="Countdown" subpath="countdown" />
 
         <ExampleBlock
           title="Target Time Countdown"

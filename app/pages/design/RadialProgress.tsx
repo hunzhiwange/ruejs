@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -212,6 +213,7 @@ const RadialProgressPage: FC = () => {
           value / size / thickness 写法和 className 习惯，同时补上 percent、max、dashboard、
           success、steps、format 和 showInfo 等更接近 Progress 的能力。
         </p>
+        <ComponentImportGuide name="RadialProgress" subpath="radial-progress" />
 
         <h2>何时使用</h2>
         <ul>

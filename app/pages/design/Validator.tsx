@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -314,6 +315,7 @@ const ValidatorPage: FC = () => {
           <code>appearance</code>、<code>size</code>、<code>status</code> 和<code>Field</code>
           组合件来组织更完整的表单场景。
         </p>
+        <ComponentImportGuide name="Validator" subpath="validator" />
         <div className="not-prose grid gap-3 rounded-box border border-base-300 bg-base-200/70 p-4 text-sm sm:grid-cols-3">
           <div>
             <div className="font-medium text-base-content">原生校验优先</div>

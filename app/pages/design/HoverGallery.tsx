@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -286,6 +287,7 @@ const HoverGalleryDemo: FC = () => {
           <code>children</code>，也能切到 <code>items</code>{' '}
           数据驱动，并把导览遮罩和图片层样式统一收口到组件里。
         </p>
+        <ComponentImportGuide name="HoverGallery" subpath="hover-gallery" />
 
         <h2>何时使用</h2>
         <ul>

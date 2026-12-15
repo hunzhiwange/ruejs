@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Tabs } from '@rue-js/design'
@@ -378,6 +379,7 @@ const RangePage: FC = () => {
           Range 仍然坚持原生 <code>input type="range"</code>{' '}
           的语义，但不再只是一条裸滑杆。现在可以直接在组件层补充标题、提示、刻度、值展示和语义回调，设计页也按能力分层重新组织。
         </p>
+        <ComponentImportGuide name="Range" subpath="range" />
 
         <ExampleBlock
           title="Range"

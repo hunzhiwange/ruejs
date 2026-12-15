@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { computed, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -1903,6 +1904,7 @@ const FormPage: FC = () => {
           这个页面不再只给你一个“能跑”的表单，而是把表单最关键的使用思路补进 Rue
           当前稳定实现：基础提交、命令式实例、跨字段依赖、条件区域、动态列表、搜索表单，以及它们背后的使用约束。
         </p>
+        <ComponentImportGuide name="Form" subpath="form" />
 
         <h2>何时使用</h2>
         <ul>

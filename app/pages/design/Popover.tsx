@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Popover } from '@rue-js/design'
@@ -156,6 +157,7 @@ const PopoverPage: FC = () => {
           <code>title</code>、<code>content</code>、<code>overlay</code>、触发方式、
           定位、箭头和受控开合等核心能力。
         </p>
+        <ComponentImportGuide name="Popover" subpath="popover" />
         <p className="text-sm text-base-content/70">
           它更适合字段解释、快速状态卡、内联操作和轻量二次确认，而不是用 Modal 打断页面流程。
         </p>

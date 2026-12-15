@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Tabs, Textarea } from '@rue-js/design'
@@ -332,6 +333,7 @@ const TextareaPage: FC = () => {
           同时提供了更适合真实输入场景的语义 API，比如 <code>status</code>、<code>allowClear</code>
           、<code>showCount</code>、<code>autoSize</code> 和 <code>resize</code>。
         </p>
+        <ComponentImportGuide name="Textarea" subpath="textarea" />
 
         <h2>何时使用</h2>
         <ul>

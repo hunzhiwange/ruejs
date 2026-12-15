@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import { ref, type FC } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
 import Code from '../site/components/Code'
@@ -520,6 +521,7 @@ const BadgeDemo: FC = () => {
           风格标签写法，同时补充常见业务中的 count、dot、showZero、offset、status 与 Badge.Ribbon
           能力。
         </p>
+        <ComponentImportGuide name="Badge" subpath="badge" />
 
         <div className="not-prose mt-6 rounded-box border border-base-300 bg-base-200/40 p-4 text-sm leading-6">
           <div className="font-semibold">使用建议</div>

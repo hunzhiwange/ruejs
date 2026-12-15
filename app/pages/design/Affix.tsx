@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref, useRef } from '@rue-js/rue'
 import { Affix } from '@rue-js/design'
@@ -662,6 +663,7 @@ const AffixPage: FC = () => {
           target、状态回调，以及 root 与 fixed 两层样式钩子，API 尽量保持直观，视觉仍然交给 Rue
           自己的内容块来完成。
         </p>
+        <ComponentImportGuide name="Affix" subpath="affix" />
 
         <div className="not-prose mt-6 grid gap-3 md:grid-cols-3">
           <div className="rounded-[1.4rem] border border-base-300 bg-gradient-to-br from-base-100 to-base-200/40 p-4 shadow-sm">

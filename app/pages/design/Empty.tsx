@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Button, Empty } from '@rue-js/design'
@@ -409,6 +410,7 @@ const EmptyDemo: FC = () => {
           一贯的轻量卡片语言，同时提供了空状态组件最核心的 image、description、children
           和预设插画能力。
         </p>
+        <ComponentImportGuide name="Empty" subpath="empty" />
         <p className="text-sm opacity-75">
           组件提供可复用的空态表达：默认插画适合页面主体，simple
           插画适合嵌入式空态，语义插槽则方便你在卡片、筛选器、列表面板里继续细调样式。

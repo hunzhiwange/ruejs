@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -784,6 +785,7 @@ const ModalPage: FC = () => {
           Modal 现在保持 Rue 自己的视觉风格，同时提供了更完整的显隐控制、默认
           footer、异步确认、遮罩交互、挂载策略与 root/mask/wrapper 级别的语义化定制能力。
         </p>
+        <ComponentImportGuide name="Modal" subpath="modal" />
 
         <ExampleBlock
           title="Controlled modal"

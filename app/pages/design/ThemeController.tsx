@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import { ThemeProvider } from '@rue-js/design'
 import type { FC } from '@rue-js/rue'
 import { computed, ref } from '@rue-js/rue'
@@ -1823,6 +1824,7 @@ const ThemeControllerPage: FC = () => {
           <code>Provider</code> / <code>ConfigProvider</code>、<code>theme.useToken</code>、
           <code>getDesignToken</code> 和暗色 / 紧凑算法可以一起用于局部作用域、组合派生和场景覆盖。
         </p>
+        <ComponentImportGuide name="ThemeController" subpath="theme" />
         <p className="text-sm mt-3 mb-3">
           API 组织保持轻量，视觉仍然使用 Rue 当前偏轻盈、偏实验的气质：它更适合生成局部主题岛，
           而不是把整站配置强耦合到单一入口。

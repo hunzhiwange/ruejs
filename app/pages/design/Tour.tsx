@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref, useRef } from '@rue-js/rue'
 import { Tour } from '@rue-js/design'
@@ -925,6 +926,7 @@ const TourPage: FC = () => {
           的实现参考了成熟组件库的能力模型，但视觉仍然保持自己的 card、badge 和 button
           语言，不直接照搬现成面板样式。
         </p>
+        <ComponentImportGuide name="Tour" subpath="tour" />
         <p className="text-sm mt-3 mb-3">
           Tour 覆盖的不只是静态外观，也包含完整执行逻辑：围绕真实 DOM target
           做高亮、自动定位、切步滚动、非模态展示，以及自定义 indicator 和底部 actions。

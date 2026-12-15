@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -750,6 +751,7 @@ const RatingPage: FC = () => {
           defaultValue、allowClear、allowHalf、tooltips 和自定义字符；需要完全使用 daisyUI mask
           结构时，仍然可以使用 Rating.Item 复合写法。
         </p>
+        <ComponentImportGuide name="Rating" subpath="rating" />
 
         <PreviewBlock
           title="Semantic rating"

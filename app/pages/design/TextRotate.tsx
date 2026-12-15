@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -245,6 +246,7 @@ const TextRotateDemo: FC = () => {
           Text Rotate 继续专注于轮播结构本身：使用 Rue 当前的视觉和 daisyUI 的 text-rotate class
           用法。
         </p>
+        <ComponentImportGuide name="TextRotate" subpath="text-rotate" />
 
         <DemoBlock
           title="# Text Rotate"

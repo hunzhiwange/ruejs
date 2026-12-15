@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -258,6 +259,7 @@ const TypographyDemo: FC = () => {
           Typography 采用常见业务排版组件的组织方式，提供 <code>Text</code>、<code>Link</code>、
           <code>Title</code>、<code>Paragraph</code> 这组复合 API。
         </p>
+        <ComponentImportGuide name="Typography" subpath="typography" />
         <p className="text-sm mb-3 opacity-80">
           它使用 Rue 当前轻量、类名直连的风格，同时也成为 Text Rotate 等组件的语义文本底座。
         </p>

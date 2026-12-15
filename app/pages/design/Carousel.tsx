@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Button, Carousel, Tabs } from '@rue-js/design'
@@ -550,6 +551,7 @@ const CarouselDemo: FC = () => {
           的滚动式视觉布局，保持多宽度、垂直、full-bleed
           这些基础示例；另一类提供了成熟轮播组件常见的 arrows、dots、fade、dotPlacement 与方法控制。
         </p>
+        <ComponentImportGuide name="Carousel" subpath="carousel" />
 
         <div className="not-prose my-6 grid gap-4 md:grid-cols-3">
           <div className="rounded-box border border-base-300 bg-base-100 p-4">

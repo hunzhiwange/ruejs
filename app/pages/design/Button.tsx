@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Button } from '@rue-js/design'
@@ -472,6 +473,7 @@ const ButtonDemo: FC = () => {
           <code>color</code> 负责主题色，再用 <code>shape</code>、<code>icon</code>、
           <code>loading</code> 补足交互细节。
         </p>
+        <ComponentImportGuide name="Button" subpath="button" />
 
         <h2>何时使用</h2>
         <ul>

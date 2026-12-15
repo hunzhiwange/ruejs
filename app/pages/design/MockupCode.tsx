@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -359,6 +360,7 @@ const MockupCodePage: FC = () => {
           <code>items</code> 与 <code>MockupCode.Line</code> 语义
           API，适合终端日志、代码片段和差异对比。
         </p>
+        <ComponentImportGuide name="MockupCode" subpath="mockup-code" />
 
         <h2>何时使用</h2>
         <ul>

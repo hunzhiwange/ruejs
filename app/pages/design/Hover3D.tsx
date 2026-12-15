@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Card, Hover3D, Tabs } from '@rue-js/design'
@@ -273,6 +274,7 @@ const Hover3DDemo: FC = () => {
           Hover 3D 负责把第一层内容面板变成一个会随着鼠标位置倾斜的 3D surface。现在除了展示基础的 8
           个命中区，也提供了链接语义、surface wrapper 与根节点属性透传。
         </p>
+        <ComponentImportGuide name="Hover3D" subpath="hover-3d" />
 
         <div className="not-prose mt-6 grid gap-4 md:grid-cols-3">
           <div className="rounded-[1.5rem] border border-base-300 bg-base-100 p-5 shadow-sm">

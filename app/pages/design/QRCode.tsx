@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { onUnmounted, ref } from '@rue-js/rue'
 import { Badge, QRCode } from '@rue-js/design'
@@ -581,6 +582,7 @@ const QRCodeDesign: FC = () => {
           Rue QRCode 提供可用组件：保持 Rue 自己的表面语言，不照搬其他组件库 的视觉，但把 canvas /
           svg、纠错等级、中心 logo、状态遮罩、下载示例和语义化样式入口一次性补上。
         </p>
+        <ComponentImportGuide name="QRCode" subpath="qr-code" />
         <p className="text-sm opacity-75">
           组件源码保持 TSX 形态，不写预转换标记，让 Rue
           编译器继续参与后续优化路径；二维码编码逻辑也保持自包含，避免为了这个组件把额外依赖扩散到别处。

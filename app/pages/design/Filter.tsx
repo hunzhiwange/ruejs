@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -278,6 +279,7 @@ const FilterPage: FC = () => {
           API： 可以使用 <code>Filter.Item</code> / <code>Filter.Reset</code> 组合写法，也可以直接用
           <code>items</code>、<code>value</code>、<code>onChange</code> 组织整组筛选。
         </p>
+        <ComponentImportGuide name="Filter" subpath="filter" />
 
         <h2>何时使用</h2>
         <ul>

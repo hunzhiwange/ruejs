@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -217,6 +218,7 @@ const HeroPage: FC = () => {
           Hero 现在不只是一个样式壳。Root 负责背景、尺寸和遮罩，Content 负责布局，Title /
           Description / Actions 负责最常见的文案骨架，剩下的局部视觉继续交给 className 微调。
         </p>
+        <ComponentImportGuide name="Hero" subpath="hero" />
         <p className={'mt-0 mb-4 text-sm'}>
           没有可以直接对照的同名标准组件，所以组件重点覆盖组合能力和语义 API 上：使用 Rue
           自己的视觉语言，但把高频搭建动作从页面里收回到组件里。

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Tabs, Timeline } from '@rue-js/design'
@@ -896,6 +897,7 @@ const TimelineDemo: FC = () => {
           布局和更贴近业务组件心智的 items 数据 API；项目页面里的示例
           标题与排列也展示，避免增强时把基础示例吞掉。
         </p>
+        <ComponentImportGuide name="Timeline" subpath="timeline" />
 
         <div className="not-prose grid gap-4 md:grid-cols-3 my-6 lg:my-8">
           <div className="rounded-box border border-base-300 bg-base-100 p-4 shadow-sm">

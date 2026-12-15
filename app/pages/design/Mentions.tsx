@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { onUnmounted, ref, useRef } from '@rue-js/rue'
 import { Badge } from '@rue-js/design'
@@ -633,6 +634,7 @@ const MentionsPage: FC = () => {
           识别、候选面板、键盘选择、异步检索、placement、allowClear、autoSize、状态与变体，同时保持
           Rue 自己的表单视觉节奏。
         </p>
+        <ComponentImportGuide name="Mentions" subpath="mentions" />
 
         <div className="not-prose mt-8 space-y-2">
           <h2 className="text-2xl font-semibold">核心交互</h2>

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Badge, Button, Dropdown, Input, Space, Tooltip } from '@rue-js/design'
@@ -366,6 +367,7 @@ const SpacePage: FC = () => {
           自己干净直接的视觉，不抢内容本身的风头，同时把常用的水平/垂直编排、对齐、换行、分隔符和
           Compact 紧凑组合一次覆盖。
         </p>
+        <ComponentImportGuide name="Space" subpath="space" />
 
         <h2>何时使用</h2>
         <ul>

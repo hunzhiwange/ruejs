@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { computed, ref } from '@rue-js/rue'
 import { Tree } from '@rue-js/design'
@@ -1245,6 +1246,7 @@ const TreeDesign: FC = () => {
           树控件常用的展开、选中、勾选、简单模式、异步加载和自定义标题一次覆盖。 视觉上使用 Rue
           当前的卡片、badge 和 base 色阶体系，不照搬其他组件库的外观。
         </p>
+        <ComponentImportGuide name="Tree" subpath="tree" />
 
         <div className="not-prose mt-6 grid gap-3 md:grid-cols-3">
           <div className="rounded-[1.4rem] border border-base-300 bg-gradient-to-br from-base-100 to-base-200/40 p-4 shadow-sm">

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -349,6 +350,7 @@ const NavbarPage: FC = () => {
           Navbar 仍然保持 Rue 当前的视觉基础和 daisyUI
           的布局骨架，但提供了更适合真实项目的语义插槽、 数据驱动项和布局控制能力。
         </p>
+        <ComponentImportGuide name="Navbar" subpath="navbar" />
 
         <h2>何时使用</h2>
         <ul>

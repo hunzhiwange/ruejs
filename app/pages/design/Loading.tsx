@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -212,6 +213,7 @@ const LoadingPage: FC = () => {
           Loading 现在既可以作为轻量 daisyUI 动效使用，也可以像 Spin
           一样包裹内容、展示描述、进度和全屏遮罩。
         </p>
+        <ComponentImportGuide name="Loading" subpath="loading" />
 
         <ExampleBlock
           title="Basic spin"

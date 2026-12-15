@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import { ref, type FC } from '@rue-js/rue'
 import { Tabs, Toast } from '@rue-js/design'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -583,6 +584,7 @@ const ToastPage: FC = () => {
           <code>getContainer=&#123;false&#125;</code> 时才会留在当前 box 里，同时仍然使用 Rue
           自己更轻、更靠近页面内容的视觉语气。
         </p>
+        <ComponentImportGuide name="Toast" subpath="toast" />
 
         <h2>何时使用</h2>
         <ul>

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Divider, Tabs } from '@rue-js/design'
@@ -185,6 +186,7 @@ const DividerDemo: FC = () => {
           分隔线（Divider）用于在内容之间建立轻量层级。Rue
           使用当前视觉风格，并补充了更完整的文本位置、线型和垂直分隔能力。
         </p>
+        <ComponentImportGuide name="Divider" subpath="divider" />
 
         <ExampleBlock
           title="Divider"

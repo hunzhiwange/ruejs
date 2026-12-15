@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -255,6 +256,7 @@ const DropdownPage: FC = () => {
           <code>trigger</code>、<code>placement</code>、<code>open</code>、<code>popupRender</code>{' '}
           和右键菜单。
         </p>
+        <ComponentImportGuide name="Dropdown" subpath="dropdown" />
 
         <div className="not-prose mt-6 grid gap-4 md:grid-cols-3">
           <div className="rounded-box border border-base-300 bg-base-100 p-4 shadow-sm">

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import { ref, type FC } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
 import Code from '../site/components/Code'
@@ -452,6 +453,7 @@ const StatusDemo: FC = () => {
           dot、count、text、 overflowCount 和 offset。不传 children 时，它会自动切到独立的
           label/badge 模式；传入 children 后，则变成右上角角标。
         </p>
+        <ComponentImportGuide name="Status" subpath="status" />
 
         <h2>何时使用</h2>
         <ul>

@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Button, MockupWindow, Tabs } from '@rue-js/design'
@@ -169,6 +170,7 @@ const MockupWindowPage: FC = () => {
           既可以继续直接写 children，也可以用 title、toolbar、actions
           快速搭一个带头部和底部操作区的展示窗口。
         </p>
+        <ComponentImportGuide name="MockupWindow" subpath="mockup-window" />
 
         <h2>何时使用</h2>
         <ul>

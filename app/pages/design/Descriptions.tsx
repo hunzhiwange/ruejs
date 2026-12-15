@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { Descriptions } from '@rue-js/design'
@@ -283,6 +284,7 @@ const DescriptionsDesign: FC = () => {
           尽量贴近成熟组件库的详情清单心智。 现在它同时支持 items 和
           Descriptions.Item、水平与垂直布局、响应式列数、span 与 filled，以及语义化样式扩展。
         </p>
+        <ComponentImportGuide name="Descriptions" subpath="descriptions" />
 
         <div className="not-prose mt-6 grid gap-3 md:grid-cols-3">
           <div className="rounded-[1.4rem] border border-base-300 bg-gradient-to-br from-base-100 to-base-200/40 p-4 shadow-sm">

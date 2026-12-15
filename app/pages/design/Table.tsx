@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -1554,6 +1555,7 @@ const TableDemo: FC = () => {
           Rue Table 现在同时覆盖数据驱动表格和 daisyUI 风格的静态表格写法，使用 Rue
           当前视觉风格，并补充更完整的 排序、筛选、分页、选择、展开与分组表头能力。
         </p>
+        <ComponentImportGuide name="Table" subpath="table" />
         <p>
           可以先从基础用法进入，再根据场景查看筛选排序、选择模式、滚动布局与分组表头。静态样式写法仍然提供，可继续
           使用 <code>Table.Head</code>、<code>Table.Body</code> 等复合组件。

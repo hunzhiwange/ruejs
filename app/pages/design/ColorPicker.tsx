@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import { ColorPicker } from '@rue-js/design'
@@ -445,6 +446,7 @@ const ColorPickerDesign: FC = () => {
           Rue 的 ColorPicker 不照搬其他组件库的弹层视觉，但把核心能力补充到足够实用：
           受控与非受控、格式切换、透明度、预设色、自定义触发器和自定义面板都已经可以直接用。
         </p>
+        <ComponentImportGuide name="ColorPicker" subpath="color-picker" />
 
         <div className="not-prose mt-6 grid gap-3 md:grid-cols-3">
           <div className="rounded-[1.4rem] border border-base-300 bg-gradient-to-br from-base-100 to-base-200/40 p-4 shadow-sm">

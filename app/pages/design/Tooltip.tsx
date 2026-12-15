@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -138,6 +139,7 @@ const TooltipPage: FC = () => {
           <code>tip</code> 和 <code>Tooltip.Content</code>，也可以切到 <code>title</code>、
           <code>overlay</code>、受控显示、 自定义颜色和语义化样式扩展。
         </p>
+        <ComponentImportGuide name="Tooltip" subpath="tooltip" />
 
         <PreviewBlock
           title="Tooltip"

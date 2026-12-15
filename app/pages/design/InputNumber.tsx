@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -517,6 +518,7 @@ const InputNumberPage: FC = () => {
           prefix、suffix、addon、状态和变体都还是同一套审美，但把数值输入真正需要的
           formatter、parser、precision、步进按钮、键盘和滚轮能力一次覆盖。
         </p>
+        <ComponentImportGuide name="InputNumber" subpath="input-number" />
 
         <h2>何时使用</h2>
         <ul>

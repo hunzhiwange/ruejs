@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import { ref, type FC } from '@rue-js/rue'
 import { Notification, Stack } from '@rue-js/design'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -530,6 +531,7 @@ const NotificationPage: FC = () => {
           常用的执行逻辑一次覆盖：静态 open、语义快捷方法、按 key 更新、全局配置、局部 holder、六向
           placement、关闭按钮、自动关闭和进度条都已经可以直接使用。
         </p>
+        <ComponentImportGuide name="Notification" subpath="notification" />
 
         <div className="not-prose mt-6 grid gap-3 md:grid-cols-3">
           <div className="rounded-[1.4rem] border border-base-300 bg-gradient-to-br from-base-100 to-base-200/45 p-4 shadow-sm">

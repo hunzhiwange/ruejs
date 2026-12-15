@@ -1,3 +1,4 @@
+import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
 import { ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
@@ -263,6 +264,7 @@ const MockupBrowserPage: FC = () => {
           当前的浏览器外框视觉，同时补上推荐写法所需的地址栏、内容区和快捷工具栏 API。 基础 children
           组合方式依然可用，适合需要完全自定义结构的场景。
         </p>
+        <ComponentImportGuide name="MockupBrowser" subpath="mockup-browser" />
 
         <h2>何时使用</h2>
         <ul>
