@@ -1,3 +1,5 @@
+## [0.9.16](https://github.com/hunzhiwange/ruejs/compare/v0.9.15...v0.9.16) (2026-12-15)
+
 ## [0.9.15](https://github.com/hunzhiwange/ruejs/compare/v0.9.14...v0.9.15) (2026-12-15)
 
 
