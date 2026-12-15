@@ -190,6 +190,13 @@ const DocSearch: FC = () => {
   }
 
   useEffect(() => {
+    if (
+      /^\/page\/?$/.test(window.location.pathname) &&
+      new URLSearchParams(window.location.search).has('search')
+    ) {
+      openSearch()
+    }
+
     const onKeydown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()

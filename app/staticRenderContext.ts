@@ -4,6 +4,9 @@ export type StaticRenderContextValue = {
   url: string
 }
 
+export const isStaticMarkdownPage = () =>
+  (globalThis as Record<string, unknown>).__RUE_STATIC_MARKDOWN_PAGE__ === true
+
 export const staticRenderRouteKey = '__RUE_STATIC_RENDER_ROUTE__'
 export const StaticRenderContext = createContext<StaticRenderContextValue | null>(null)
 

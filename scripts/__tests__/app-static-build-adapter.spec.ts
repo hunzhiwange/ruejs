@@ -342,6 +342,41 @@ describe('app static build adapter', () => {
     ).rejects.toThrow('snapshot was empty')
   })
 
+  it('ships plain articles without bootstrap JS and only enhances code when needed', () => {
+    const template = `<html lang="zh-CN"><head>
+      <script data-rue-theme-init>initTheme()</script>
+      <link rel="stylesheet" href="/site.css">
+      <link rel="modulepreload" href="/runtime.js">
+      <script type="module" src="/app.js"></script>
+    </head><body><div id="app"></div></body></html>`
+    const render = (body: string) =>
+      createRouteHtml(template, body, 'static-snapshot', '/page/about/privacy', new Set(), {
+        app: { entry: '/app.js', assets: new Set(['/app.js', '/runtime.js']) },
+        copy: { entry: '/copy.js', assets: new Set(['/copy.js']) },
+        docs: { entry: '/tabs.js', assets: new Set(['/tabs.js']) },
+      })
+
+    const plain = render('<!--rue:component--><article>Policy</article><!--/rue:component-->')
+    expect(plain).toContain('<article>Policy</article>')
+    expect(plain).toContain('data-theme="luxury"')
+    expect(plain).toContain('/site.css')
+    expect(plain).not.toMatch(/<script|modulepreload|rue:component/)
+
+    const code = render('<button class="copy-code-btn absolute">Copy</button>')
+    expect(code).toContain('/copy.js')
+    expect(code).not.toMatch(/initTheme|app\.js|runtime\.js/)
+
+    expect(code).not.toContain('/tabs.js')
+    const both = render('<div data-rue-doc-code-tabs><button class="copy-code-btn"></button></div>')
+    expect(both).toContain('/copy.js')
+    expect(both).toContain('/tabs.js')
+
+    const interactive = render('<article data-rue-client-mode="app">MDX</article>')
+    expect(interactive).toContain('initTheme()')
+    expect(interactive).toContain('/app.js')
+    expect(interactive).not.toContain('/copy.js')
+  })
+
   it('injects exact none/islands/docs/app graphs while preserving user-owned head assets', () => {
     const clientEntries = {
       app: {

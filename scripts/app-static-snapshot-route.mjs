@@ -25,6 +25,9 @@ try {
       ? {
           extraGlobals: {
             __RUE_RECORD_BLOCKS__: !route.startsWith('/page/'),
+            // Only /page Markdown uses the plain article layout. Guides and APIs
+            // still need their interactive sidebars, and MDX has no docHtmlFile.
+            __RUE_STATIC_MARKDOWN_PAGE__: route.startsWith('/page/'),
             __RUE_STATIC_DOC_HTML_BY_ROUTE__: {
               [route]: await readFile(docHtmlFile, 'utf-8'),
             },

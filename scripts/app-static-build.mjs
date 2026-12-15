@@ -31,6 +31,7 @@ const viteConfigFile = path.resolve(root, 'vite.config.ts')
 const clientEntryFile = path.resolve(root, 'app/app.tsx')
 const islandClientEntryFile = path.resolve(root, 'app/entry-islands.ts')
 const docsClientEntryFile = path.resolve(root, 'app/entry-docs.ts')
+const copyClientEntryFile = path.resolve(root, 'app/entry-copy.ts')
 const serverEntryFile = path.resolve(root, 'app/entry-server.tsx')
 const routerSourceFile = path.resolve(root, 'app/router/index.ts')
 const serverBundleFile = path.resolve(ssrOutDir, 'entry-server.mjs')
@@ -603,6 +604,7 @@ const resolveRouteClientModes = (appHtml, route, appClientRoutes) => {
   const modes = []
   if (/<rue-island(?:\s|>)/i.test(appHtml)) modes.push('islands')
   if (/\sdata-rue-doc-code-tabs(?:\s|=|>)/i.test(appHtml)) modes.push('docs')
+  if (/<button\s[^>]*\bcopy-code-btn\b/i.test(appHtml)) modes.push('copy')
   return modes
 }
 
@@ -615,6 +617,15 @@ export const createRouteHtml = (
   clientEntries,
 ) => {
   const clientModes = resolveRouteClientModes(appHtml, route, appClientRoutes)
+  if (!clientModes.includes('app') && normalizeRoute(route).startsWith('/page/')) {
+    // A static page cannot read localStorage. Keep the site default without a boot script.
+    template = template
+      .replace(/<script data-rue-theme-init[^>]*>[\s\S]*?<\/script>/i, '')
+      .replace(/<html\b/i, '<html data-theme="luxury"')
+    if (!clientModes.includes('islands')) {
+      appHtml = appHtml.replace(/<!--\/?rue:[\w:-]+-->/g, '')
+    }
+  }
   return createStaticRouteHtml(template, appHtml, { clientModes, clientEntries })
 }
 
@@ -772,11 +783,17 @@ const renderRoutes = async (
         result.renderKind ||
         (kind === 'ssr' ? 'ssr-prerender' : kind === 'snapshot' ? 'static-snapshot' : kind)
 
-      if (resolveRouteClientModes(html, route, appClientRoutes).length === 0) {
-        zeroJs += 1
-      }
-
-      return createRouteHtml(template, html, renderKind, route, appClientRoutes, clientEntries)
+      const output = createRouteHtml(
+        template,
+        html,
+        renderKind,
+        route,
+        appClientRoutes,
+        clientEntries,
+      )
+      // Count the final document, including scripts authored in Markdown or the template.
+      if (!/<script\b|<link\s[^>]*\bmodulepreload\b/i.test(output)) zeroJs += 1
+      return output
     },
   })
 
@@ -816,7 +833,12 @@ const runAppStaticBuild = async () => {
       plugins: [
         blockHydration(root),
         createClientRuntimeAssetCollectorPlugin(
-          { app: clientEntryFile, islands: islandClientEntryFile, docs: docsClientEntryFile },
+          {
+            app: clientEntryFile,
+            islands: islandClientEntryFile,
+            docs: docsClientEntryFile,
+            copy: copyClientEntryFile,
+          },
           assets => {
             clientEntries = assets
           },
@@ -830,6 +852,7 @@ const runAppStaticBuild = async () => {
             main: path.resolve(root, 'index.html'),
             islands: islandClientEntryFile,
             docs: docsClientEntryFile,
+            copy: copyClientEntryFile,
           },
         },
       },

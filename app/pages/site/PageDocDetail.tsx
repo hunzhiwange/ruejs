@@ -1,6 +1,11 @@
 import { Component, type FC, computed, useState, useEffect, useRef } from '@rue-js/rue'
 import { useRoute, useRouter } from '@rue-js/router'
-import { readStaticRenderRoute, useStaticRenderContext } from '../../staticRenderContext'
+import { installDocCodeCopy } from './docCodeCopy'
+import {
+  isStaticMarkdownPage,
+  readStaticRenderRoute,
+  useStaticRenderContext,
+} from '../../staticRenderContext'
 import SidebarPlayground from './SidebarPlaygroundPage'
 import {
   type DocDetailContent,
@@ -95,24 +100,9 @@ const PageDocDetail: FC<PageDocDetailProps> = props => {
       void loadRouteContent(String((to as any)?.params?.path || props.params?.path || ''))
     })
 
-    const onClick = (e: Event) => {
-      const target = e.target as HTMLElement
-      const btn = target.closest('.copy-code-btn') as HTMLElement | null
-      if (!btn) return
-      const wrapper = btn.closest('.doc-code-wrapper') as HTMLElement | null
-      const pre = wrapper?.querySelector('pre.shiki') as HTMLElement | null
-      const codeText = pre?.textContent || ''
-      if (!codeText) return
-      navigator.clipboard.writeText(codeText)
-      const prevText = btn.textContent || '复制'
-      btn.textContent = '已复制'
-      setTimeout(() => {
-        btn.textContent = prevText
-      }, 1500)
-    }
-    document.addEventListener('click', onClick)
+    const removeCopy = installDocCodeCopy()
     return () => {
-      document.removeEventListener('click', onClick)
+      removeCopy()
       removeAfterEach()
     }
   }, [])
@@ -121,7 +111,7 @@ const PageDocDetail: FC<PageDocDetailProps> = props => {
 
   return (
     <SidebarPlayground currentPath={currentPath.get()}>
-      <div data-rue-client-mode="app">
+      <div data-rue-client-mode={isStaticMarkdownPage() ? undefined : 'app'}>
         {readMdxComponent() ? (
           <div className="max-w-none prose prose-sm md:prose-base" id="doc-body">
             <Component is="mdx" registry={{ mdx: readMdxComponent() }} />

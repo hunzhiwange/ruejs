@@ -18,6 +18,24 @@ afterEach(() => {
 })
 
 describe('PageDocDetail actual page', () => {
+  it('omits the app marker for a precompiled Markdown article', async () => {
+    const path = '/page/about/privacy'
+    vi.stubGlobal('__RUE_STATIC_MARKDOWN_PAGE__', true)
+    vi.stubGlobal('__RUE_STATIC_DOC_HTML_BY_ROUTE__', { [path]: '<h1>Policy</h1>' })
+    const router = createRouter({
+      history: createMemoryHistory(path),
+      routes: [{ path: '/page/:path(.*)', component: PageDocDetail as any }],
+    })
+    attachRouter(router)
+    const container = mountContainer()
+    const mounted = createMountedCompiledTestComponent(RouterView as any, container)
+    await waitForContent(() =>
+      expect(container.querySelector('#doc-body h1')?.textContent).toBe('Policy'),
+    )
+    expect(container.querySelector('[data-rue-client-mode]')).toBeNull()
+    mounted.dispose()
+  })
+
   it('renders, navigates, and reuses cached standalone pages', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => ({
       ok: true,

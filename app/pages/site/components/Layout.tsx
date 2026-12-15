@@ -1,6 +1,7 @@
 import { type FC } from '@rue-js/rue'
 import { useI18n } from '@rue-js/i18n'
 import { RouterLink } from '@rue-js/router'
+import { isStaticMarkdownPage } from '../../../staticRenderContext'
 import DocSearchBox from '../DocSearchBox'
 
 const shouldRenderClientWidgets = !import.meta.env.SSR
@@ -20,7 +21,15 @@ const Header: FC = () => {
               {_('后悔药 Rue.js')}
             </span>
           </RouterLink>
-          {shouldRenderClientWidgets ? <DocSearchBox /> : null}
+          {isStaticMarkdownPage() ? (
+            <a href="/page/?search" className="btn btn-ghost btn-sm">
+              {_('搜索文档')}
+            </a>
+          ) : shouldRenderClientWidgets ? (
+            <div className="contents" data-site-search="">
+              <DocSearchBox />
+            </div>
+          ) : null}
         </div>
         <nav className="navbar-center hidden md:flex" aria-label={_('主导航')}>
           <ul className="menu menu-horizontal px-1 text-sm">
