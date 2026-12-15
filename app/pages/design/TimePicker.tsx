@@ -620,7 +620,7 @@ const TimePickerPage: FC = () => {
           RangePicker。
         </p>
         <ComponentImportGuide name="TimePicker" subpath="time-picker" />
-        <div className="not-prose mb-4 flex flex-wrap gap-2">
+        <div className="not-prose mt-3 mb-4 flex flex-wrap gap-2">
           <span className="badge badge-outline">12h / 24h</span>
           <span className="badge badge-outline">Step</span>
           <span className="badge badge-outline">Disabled Time</span>
