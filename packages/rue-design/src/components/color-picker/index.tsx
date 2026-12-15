@@ -1562,19 +1562,21 @@ const PresetsSection = ({
             className="block h-7 w-7 rounded-[0.55rem]"
             style={renderPresetSwatchStyle(previewValue)}
           />
-          {isActive.get() ? (
-            <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-content shadow-[0_4px_10px_rgba(15,23,42,0.18)]">
-              <svg
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                className="h-2.5 w-2.5"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="m3.5 8 2.4 2.4L12.5 4.6" />
-              </svg>
-            </span>
-          ) : null}
+          <span
+            aria-hidden="true"
+            style={{ display: isActive.get() ? 'flex' : 'none' }}
+            className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-content shadow-[0_4px_10px_rgba(15,23,42,0.18)]"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              className="h-2.5 w-2.5"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="m3.5 8 2.4 2.4L12.5 4.6" />
+            </svg>
+          </span>
         </button>
       )
     }

@@ -611,17 +611,18 @@ const SplitterRoot: FC<SplitterProps> = ({
   }
 
   const rebuildHandles = () => {
-    clearHandles()
-
     const overlay = state.overlayElement
     const configs = state.panelConfigs
-    if (!overlay || configs.length <= 1) return
+    if (!overlay) return
+    while (overlay.children.length > Math.max(0, configs.length - 1))
+      overlay.lastElementChild?.remove()
 
     const records: HandleRecord[] = []
 
     configs.slice(0, -1).forEach((config, index) => {
       const nextConfig = configs[index + 1]
-      const root = document.createElement('div')
+      const existing = overlay.children[index] as HTMLDivElement | undefined
+      const root = existing ?? document.createElement('div')
       root.setAttribute('role', 'separator')
       root.setAttribute('aria-orientation', resolvedOrientation)
       root.setAttribute('aria-label', `调整面板 ${index + 1} 与 ${index + 2}`)
@@ -631,14 +632,14 @@ const SplitterRoot: FC<SplitterProps> = ({
           ? 'pointer-events-auto absolute z-10 h-[3px] w-full select-none cursor-row-resize bg-base-300/90 transition-colors hover:bg-primary/70'
           : 'pointer-events-auto absolute z-10 h-full w-[3px] select-none cursor-col-resize bg-base-300/90 transition-colors hover:bg-primary/70'
 
-      root.addEventListener('mousedown', event => {
+      root.onmousedown = event => {
         startDrag(event as MouseEvent, index)
-      })
-      root.addEventListener('dblclick', () => {
+      }
+      root.ondblclick = () => {
         if (onDraggerDoubleClick) {
           onDraggerDoubleClick(index)
         }
-      })
+      }
 
       const disabled = !config.resizable || !nextConfig?.resizable
       if (disabled) {
@@ -646,7 +647,7 @@ const SplitterRoot: FC<SplitterProps> = ({
         root.style.cursor = 'default'
       }
 
-      overlay.appendChild(root)
+      if (!existing) overlay.appendChild(root)
       records.push({
         root,
       })
