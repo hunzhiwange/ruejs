@@ -32,7 +32,7 @@ afterEach(async () => {
 })
 
 describe('app static build MDX documents', () => {
-  it('classifies Markdown docs as static docs and MDX docs as SSR documents', async () => {
+  it('classifies Markdown and MDX docs as static snapshots', async () => {
     const docsDir = await createTempDocsDir()
     await writeDoc(docsDir, 'guide/static-doc.md', '# Static Markdown\n')
     await writeDoc(docsDir, 'guide/interactive-doc.mdx', '# Interactive MDX\n')
@@ -43,14 +43,14 @@ describe('app static build MDX documents', () => {
       expect.objectContaining({
         docId: 'guide/static-doc',
         extension: '.md',
-        renderKind: 'static-doc',
+        renderKind: 'static-snapshot',
       }),
     )
     expect(classifyDocRoute('/guide/guide/interactive-doc?tab=pnpm#install', sourceMap)).toEqual(
       expect.objectContaining({
         docId: 'guide/interactive-doc',
         extension: '.mdx',
-        renderKind: 'ssr-prerender',
+        renderKind: 'static-snapshot',
       }),
     )
     expect(classifyDocRoute('/guide/guide/missing-doc', sourceMap)).toBeNull()
@@ -82,7 +82,7 @@ describe('app static build MDX documents', () => {
     const markdownHtml = createRouteHtml(
       template,
       '<main>Markdown content</main>',
-      'static-doc',
+      'static-snapshot',
       '/guide/guide/static-doc',
       new Set(),
       clientEntries,
@@ -90,7 +90,7 @@ describe('app static build MDX documents', () => {
     const mdxHtml = createRouteHtml(
       template,
       '<main>MDX content</main>',
-      'ssr-prerender',
+      'static-snapshot',
       '/guide/guide/interactive-doc',
       new Set(),
       clientEntries,
