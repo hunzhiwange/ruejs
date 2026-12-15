@@ -225,6 +225,9 @@ const bindProps = (
         continue
       }
       if (ignoredProp(key)) continue
+      // The select owns serialized option defaults. Removing these during
+      // child claim resets selectedness before the parent can preserve edits.
+      if (initial && node.localName === 'option' && key === 'selected' && !(key in props)) continue
       const name = attributeName(key)
       const preserveInput =
         initial &&
@@ -240,8 +243,19 @@ const bindProps = (
           name,
           booleanAttribute(name) ? '' : key === 'style' ? styleValue(value) : String(value),
         )
-      if (!preserveInput && (key === 'value' || key === 'checked' || key === 'selected'))
-        (node as any)[key] = value ?? (key === 'value' ? '' : false)
+      if (
+        !preserveInput &&
+        key === 'value' &&
+        node.localName === 'select' &&
+        Array.isArray(value)
+      ) {
+        const selected = new Set(value.map(String))
+        for (const option of (node as HTMLSelectElement).options) {
+          option.selected = selected.has(option.value)
+        }
+      } else if (!preserveInput && (key === 'value' || key === 'checked' || key === 'selected')) {
+        ;(node as any)[key] = value ?? (key === 'value' ? '' : false)
+      }
     }
     if (props.ref !== previousRef) {
       ref(previousRef, null)

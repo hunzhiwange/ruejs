@@ -207,6 +207,30 @@ describe('claim edge cases', () => {
     )
     handle.unmount()
   })
+  it('retains a multi-select and applies all subsequent selected values', async () => {
+    const source = `import { signal } from '@rue-js/rue'
+      export const selection = signal(['a'])
+      export const View = () => <select multiple value={selection.get()}>
+        <option value="a">A</option><option value="b">B</option><option value="c">C</option>
+      </select>`
+    const server = compileNodePlan(source, 'server')
+    const client = compileNodePlan(source, 'hydrate')
+    const host = document.createElement('div')
+    host.innerHTML = await server.renderToString(server.View)
+    const select = host.querySelector('select')!
+    const options = Array.from(select.options)
+    const handle = client.hydrateRoot(host, client.View)
+    client.selection.set(['b', 'c'])
+    await flush()
+    expect(host.querySelector('select')).toBe(select)
+    expect(select.selectedOptions[0]).toBe(options[1])
+    expect(select.selectedOptions[1]).toBe(options[2])
+    client.selection.set([])
+    await flush()
+    expect(select.selectedOptions).toHaveLength(0)
+    handle.unmount()
+  })
+
   it('diagnoses a server/client keyed order mismatch before rebinding a row', async () => {
     const source = `import { signal } from '@rue-js/rue'; export const rows = signal([1,2]); export const View = () => <ul>{rows.get().map(row => <li key={row}>{row}</li>)}</ul>;`
     const server = compileNodePlan(source, 'server'),
