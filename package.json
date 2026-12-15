@@ -18,6 +18,7 @@
     "app-dev": "vite",
     "app-build": "vite build",
     "app-static-build": "node scripts/app-static-build.mjs",
+    "test-app-static": "pnpm run app-static-build && node scripts/test-app-static-hydration.mjs",
     "app-static-preview": "node scripts/app-static-preview.mjs",
     "app-preview": "vite preview",
     "example:static-render:build": "node examples/static-render/build.mjs",
