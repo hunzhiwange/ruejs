@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { chromium, type Browser } from 'playwright-core'
 
+const hookTimeout = 180_000
 let browser: Browser
 beforeAll(async () => {
   const executablePath = [
@@ -13,8 +14,9 @@ beforeAll(async () => {
     '/usr/bin/chromium',
   ].find(path => path && existsSync(path))
   if (!executablePath) throw new Error('Set CHROME_PATH to a local Chromium executable')
-  browser = await chromium.launch({ executablePath, headless: true })
-})
+  // Give Playwright time to report launch errors before Vitest aborts the hook.
+  browser = await chromium.launch({ executablePath, headless: true, timeout: hookTimeout - 10_000 })
+}, hookTimeout)
 afterAll(async () => {
   await browser?.close()
 })
