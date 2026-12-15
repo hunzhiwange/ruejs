@@ -404,7 +404,7 @@ async function getCIResult() {
   try {
     const sha = await getSha()
     const res = await fetch(
-      `https://api.github.com/repos/ruejs/core/actions/runs?head_sha=${sha}` +
+      `https://api.github.com/repos/hunzhiwange/ruejs/actions/runs?head_sha=${sha}` +
         `&status=success&exclude_pull_requests=true`,
     )
     /** @type {{ workflow_runs: ({ name: string, conclusion: string })[] }} */
@@ -426,7 +426,9 @@ async function isInSyncWithRemote() {
 
   try {
     const branch = await getBranch()
-    const res = await fetch(`https://api.github.com/repos/ruejs/core/commits/${branch}?per_page=1`)
+    const res = await fetch(
+      `https://api.github.com/repos/hunzhiwange/ruejs/commits/${branch}?per_page=1`,
+    )
     const data = await res.json()
     if (data.sha === (await getSha())) {
       console.log(`${pico.green(`✓`)} commit is up-to-date with remote.\n`)
