@@ -1,6 +1,7 @@
 import { type FC, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundExample'
 import Code from '../site/components/Code'
+import ExampleTabs from './ExampleTabs'
 
 type ExamplePlaygroundProps = {
   title: string
@@ -17,26 +18,7 @@ const renderPlaygroundContent = (
   const content = (
     <>
       <h1 className="text-5xl font-semibold mb-4 md:mb-4">{props.title}</h1>
-      <div role="tablist" className="tabs tabs-box">
-        <button
-          role="tab"
-          className={`tab ${activeTab.value === 'preview' ? 'tab-active' : ''}`}
-          onClick={() => {
-            setActiveTab('preview')
-          }}
-        >
-          效果
-        </button>
-        <button
-          role="tab"
-          className={`tab ${activeTab.value === 'code' ? 'tab-active' : ''}`}
-          onClick={() => {
-            setActiveTab('code')
-          }}
-        >
-          代码
-        </button>
-      </div>
+      <ExampleTabs active={activeTab.value} onChange={setActiveTab} />
 
       <div className="mt-4 grid md:grid-cols-1 gap-6 items-start">
         {activeTab.value === 'code' && (

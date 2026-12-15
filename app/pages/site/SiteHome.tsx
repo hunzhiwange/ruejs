@@ -1,5 +1,5 @@
 import { computed, type FC, ref, useState } from '@rue-js/rue'
-import { RouterLink as Link } from '@rue-js/router'
+import Link from './components/SiteLink'
 import Code from './components/Code'
 import { useCodeCopy } from './components/CodeShared'
 
