@@ -31,7 +31,7 @@ afterEach(() => {
 })
 
 describe('Dropdown actual page', () => {
-  it('renders dropdown demos, opens the controlled dropdown, and keeps native demos clickable', async () => {
+  it('renders dropdown demos, toggles the controlled dropdown, and keeps native demos clickable', async () => {
     setEnabledPreviews(
       '受控开关与来源',
       '右键上下文菜单',
@@ -106,6 +106,27 @@ describe('Dropdown actual page', () => {
       )
       expect(nextState.textContent).toContain('open')
       expect(nextSource.textContent).toContain('trigger')
+    })
+
+    controlledTrigger.focus()
+    await click(controlledTrigger)
+    await waitForContent(() => {
+      expect(controlledTrigger.textContent).toContain('打开菜单')
+      expect(controlledState.textContent).toContain('closed')
+      expect(controlledTrigger.closest('[aria-expanded]')?.getAttribute('aria-expanded')).toBe(
+        'false',
+      )
+      expect(controlledTrigger.closest('.dropdown')?.classList.contains('dropdown-close')).toBe(
+        true,
+      )
+    })
+
+    await click(controlledTrigger)
+    await waitForContent(() => {
+      expect(controlledState.textContent).toContain('open')
+      expect(controlledTrigger.closest('.dropdown')?.classList.contains('dropdown-close')).toBe(
+        false,
+      )
     })
 
     const focusTrigger = focusDemo!.querySelector(

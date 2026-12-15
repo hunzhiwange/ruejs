@@ -817,8 +817,10 @@ const Dropdown: FC<DropdownProps> = (
     if (resolvedAlign) cls += ` dropdown-${resolvedAlign}`
     if (resolvedDirection) cls += ` dropdown-${resolvedDirection}`
     if (hover) cls += ' dropdown-hover'
-    if (currentOpen.value || forceOpen) cls += ' dropdown-open'
-    if (forceClose) cls += ' dropdown-close'
+    const visible = currentOpen.value || forceOpen
+    if (visible) cls += ' dropdown-open'
+    // 点击关闭后按钮仍有焦点，显式覆盖 daisyUI 的 :focus-within 展开规则。
+    if (forceClose || (allowClick && !visible && !hover)) cls += ' dropdown-close'
     if (classNames?.root) cls += ` ${classNames.root}`
     if (className) cls += ` ${className}`
     return cls
