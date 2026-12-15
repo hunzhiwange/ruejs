@@ -1,6 +1,6 @@
 import ComponentImportGuide from './ComponentImportGuide'
 import type { FC } from '@rue-js/rue'
-import { onUnmounted, ref, useRef } from '@rue-js/rue'
+import { onUnmounted, ref } from '@rue-js/rue'
 import { Badge } from '@rue-js/design'
 import SidebarPlayground from '../site/SidebarPlaygroundDesign'
 import PreviewBlock, { type PreviewTabMode } from './PreviewBlock'
@@ -531,8 +531,7 @@ const PlacementMentionsPreview: FC = () => {
 
 export const AutoSizeMentionsPreview: FC = () => {
   const value = ref('更新日志：\n@nano 完成候选面板交互，#runtime-core 等待确认。')
-  const resizeLabelRef = useRef<HTMLDivElement>()
-  const resizeTextRef = useRef('宽 0 / 高 0')
+  const resizeTextRef = ref('宽 0 / 高 0')
 
   return (
     <div className="card border border-base-200/80 bg-base-100 shadow-sm">
@@ -549,19 +548,13 @@ export const AutoSizeMentionsPreview: FC = () => {
             }}
             onResize={size => {
               const nextResizeText = `宽 ${Math.round(size.width)} / 高 ${Math.round(size.height)}`
-              if (resizeTextRef.current !== nextResizeText) {
-                resizeTextRef.current = nextResizeText
-                if (resizeLabelRef.current) {
-                  resizeLabelRef.current.textContent = `最新尺寸：${nextResizeText}`
-                }
+              if (resizeTextRef.value !== nextResizeText) {
+                resizeTextRef.value = nextResizeText
               }
             }}
           />
-          <div
-            ref={resizeLabelRef}
-            className="rounded-box border border-base-300 bg-base-100/80 px-4 py-3 text-sm text-base-content/70"
-          >
-            最新尺寸：{resizeTextRef.current}
+          <div className="rounded-box border border-base-300 bg-base-100/80 px-4 py-3 text-sm text-base-content/70">
+            最新尺寸：{resizeTextRef.value}
           </div>
         </div>
         <div className="rounded-box border border-dashed border-base-300 bg-base-100/80 p-4 text-sm text-base-content/70">

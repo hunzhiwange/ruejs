@@ -56,7 +56,7 @@ const HandlingInput: FC = () => {
     <div className="card bg-base-100 shadow">
       <div className="card-body">
         <h1 className="text-2xl font-semibold">message.value: {message.value}</h1>
-        <h1 className="text-2xl font-semibold">message: {message}</h1>
+        <h1 className="text-2xl font-semibold">message: {message.value}</h1>
         <button className="btn btn-primary" onClick={reverseMessage}>
           Reverse Message
         </button>
@@ -88,7 +88,7 @@ export default HandlingInput;`}
           <div className="card bg-base-100 shadow">
             <div className="card-body">
               <h1 className="text-2xl font-semibold">message.value: {message.value}</h1>
-              <h1 className="text-2xl font-semibold">message: {message}</h1>
+              <h1 className="text-2xl font-semibold">message: {message.value}</h1>
               <button className="btn btn-primary" onClick={reverseMessage}>
                 Reverse Message
               </button>

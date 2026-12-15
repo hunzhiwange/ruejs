@@ -1,15 +1,23 @@
-import { type FC } from '@rue-js/rue'
+import { type FC, type RenderOutput as RenderableOutput } from '@rue-js/rue'
 
 const Hello: FC = props => {
   return (
     <div className="rounded-md border bg-white p-3 space-y-1">
       <p className="text-gray-800">我是hello组件</p>
-      <span className="text-gray-600">这是我的children {props.children}</span>
+      <div className="text-gray-600">
+        <span>这是我的children </span>
+        {props.children}
+      </div>
     </div>
   )
 }
 
-const Layout: FC<{ header?: any; footer?: any; content?: any }> = props => {
+const Layout = (props: {
+  header?: RenderableOutput
+  footer?: RenderableOutput
+  content?: RenderableOutput
+  children?: RenderableOutput
+}) => {
   return (
     <div className="layout border border-gray-300 p-4 rounded-md">
       <div className="layout-header bg-gray-100 p-3">{props.header}</div>
@@ -31,9 +39,9 @@ const LayoutChildrenDemo: FC = () => {
           content={
             <div className="space-y-2">
               <Hello>
-                <p className="text-gray-700">
+                <div className="text-gray-700">
                   你好<Hello>123456</Hello>
-                </p>
+                </div>
               </Hello>
             </div>
           }
