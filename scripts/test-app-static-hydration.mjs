@@ -28,6 +28,30 @@ async function visit(route, corrupt = false) {
   const errors = []
   page.on('pageerror', error => errors.push(error.stack || error.message))
   page.setDefaultTimeout(6000)
+  const liveData = [
+    '/examples/fetching-data',
+    '/examples/resources',
+    '/examples/resources-jsx',
+  ].includes(route)
+  if (liveData)
+    await page.route('https://api.github.com/repos/rust-lang/rust/commits**', async request => {
+      const branch = new URL(request.request().url()).searchParams.get('sha')
+      if (branch === 'main') await new Promise(r => setTimeout(r, 1800))
+      if (branch === 'stable') return request.fulfill({ status: 503, json: {} })
+      await request.fulfill({
+        json: [
+          {
+            sha: 'abc123456',
+            html_url: 'https://example.org/',
+            author: null,
+            commit: {
+              message: 'result-' + branch,
+              author: { name: 'Rue', date: '2026-01-01T00:00:00Z' },
+            },
+          },
+        ],
+      })
+    })
   let release
   const gate = new Promise(resolve => {
     release = resolve
@@ -66,6 +90,10 @@ async function visit(route, corrupt = false) {
           original.add(walk.currentNode)
         } while (walk.nextNode())
         window.snapshotNodes = original
+        if (route === '/design/countdown') {
+          const digits = [...document.querySelectorAll('main .countdown [data-countdown-value]')]
+          window.digits = digits.map(el => [el, el.dataset.countdownValue])
+        }
         window.boundaries = [...document.querySelectorAll('[data-rue-async]')]
         window.readyBoundaries = new Set()
         window.activations = new MutationObserver(records => {
@@ -121,6 +149,7 @@ async function visit(route, corrupt = false) {
     release()
     if (initial) {
       await page.waitForFunction(() => document.querySelector('[data-site-ready]'))
+      if (liveData) await page.locator('main').getByText('result-main', { exact: true }).waitFor()
       const count = await page.evaluate(() => window.boundaries.length)
       if (route === '/jsx/async-hydration') {
         assert.equal(count, 4)
@@ -154,6 +183,19 @@ async function visit(route, corrupt = false) {
           null,
           { timeout: 15000 },
         )
+      if (route === '/design/calendar') {
+        await page.waitForFunction(
+          () => !document.querySelector('[data-preview-pending=true]'),
+          null,
+          { timeout: 10000 },
+        )
+        assert((await page.locator('main button').count()) > 50)
+      }
+      if (route === '/design/countdown') {
+        await page.waitForFunction(() =>
+          window.digits.some(([el, value]) => el.dataset.countdownValue !== value),
+        )
+      }
       // A minimum observation period also covers timers on routes without async blocks.
       // Async completion is gated on all original boundaries, never on this timer.
       await page.waitForTimeout(Number(process.env.RUE_OBSERVE_MS || 1500))
@@ -215,11 +257,39 @@ async function visit(route, corrupt = false) {
         assert.equal(await emit.count(), 1)
         assert.equal(await emit.innerText(), 'emit')
         assert.equal(result.live, result.controls + 1)
+      } else if (route === '/design/calendar') {
+        assert(result.live > result.controls)
       } else if (!corrupt) {
         assert.equal(result.live, result.controls, 'Control count changed during hydration')
       }
     }
     const main = page.locator('main')
+    if (liveData) {
+      for (const branch of ['beta', 'stable', 'main']) {
+        await main.getByText(branch, { exact: true }).first().click()
+        if (branch === 'stable')
+          await main.locator('[role=alert]').filter({ hasText: '503' }).waitFor()
+        else await main.getByText('result-' + branch, { exact: true }).waitFor()
+      }
+    }
+    if (route === '/design/calendar') {
+      const custom = main.getByTestId('custom-header-calendar')
+      await custom.getByText('年视图', { exact: true }).click()
+      await custom.locator('button.btn-primary').filter({ hasText: '年视图' }).waitFor()
+      await main.getByTestId('cally-picker-button').click()
+      await main.getByTestId('cally-picker-panel').waitFor({ state: 'visible' })
+    }
+    if (route === '/design/alert') {
+      const close = main.getByRole('button', { name: 'Close alert' })
+      assert.equal(await close.count(), 2)
+      const second = await close.nth(1).elementHandle()
+      await close.first().click()
+      await main.getByText('Invite sent', { exact: true }).waitFor({ state: 'detached' })
+      assert(await second.evaluate(node => node.isConnected))
+      assert.equal(await close.count(), 1)
+      await second.click()
+      await close.waitFor({ state: 'detached' })
+    }
     if (route === '/api/api/application') {
       await page.locator('[data-site-search] button').first().click()
       await page.locator('input[type=search]').waitFor()
@@ -267,6 +337,15 @@ async function visit(route, corrupt = false) {
       )
       await main.getByText('添加', { exact: true }).click()
       await main.getByText('typed before hydration', { exact: true }).waitFor()
+    }
+    if (route === '/examples/on-activated') {
+      const logs = main.locator('ul.timeline li')
+      const before = await logs.count()
+      await main.getByText('设置面板', { exact: true }).first().click()
+      await logs.nth(before).waitFor()
+      await main.getByText('清空', { exact: true }).click()
+      await logs.filter({ hasText: '暂无事件' }).waitFor()
+      assert.equal(await logs.count(), 1)
     }
     if (route === '/examples/list-transition') {
       const rows = main.locator('.list-shell ul > li')
