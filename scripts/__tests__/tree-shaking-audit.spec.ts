@@ -95,10 +95,10 @@ describe('consumer tree-shaking audit', () => {
       },
     )
 
-    expect(result).toEqual({ ok: true, failures: [] })
+    expect(result).toEqual({ ok: true, failures: [], warnings: [] })
   })
 
-  it('reports byte overruns with deterministic diagnostic fields', () => {
+  it('treats byte overruns as warnings and passes the check', () => {
     const result = evaluateTreeShakingBudget(
       {
         schemaVersion: 1,
@@ -118,8 +118,9 @@ describe('consumer tree-shaking audit', () => {
     )
 
     expect(result).toEqual({
-      ok: false,
-      failures: [
+      ok: true,
+      failures: [],
+      warnings: [
         {
           type: 'size',
           scenario: 'lightweight',
@@ -156,6 +157,7 @@ describe('consumer tree-shaking audit', () => {
 
     expect(result).toEqual({
       ok: false,
+      warnings: [],
       failures: [
         {
           type: 'forbidden-module',

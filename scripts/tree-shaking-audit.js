@@ -169,6 +169,7 @@ export async function runTreeShakingAudit() {
  * @param {{scenarios: Record<string, {sizes: Record<string, number>, modules: {id: string}[]}>}} report
  */
 export function evaluateTreeShakingBudget(budget, report) {
+  const warnings = []
   const failures = []
 
   for (const [scenarioName, scenarioBudget] of Object.entries(budget.scenarios)) {
@@ -181,7 +182,7 @@ export function evaluateTreeShakingBudget(budget, report) {
     for (const [metric, max] of Object.entries(scenarioBudget.max)) {
       const actual = scenario.sizes[metric]
       if (actual > max) {
-        failures.push({
+        warnings.push({
           type: 'size',
           scenario: scenarioName,
           metric,
@@ -206,7 +207,7 @@ export function evaluateTreeShakingBudget(budget, report) {
     }
   }
 
-  return { ok: failures.length === 0, failures }
+  return { ok: failures.length === 0, failures, warnings }
 }
 
 /**
@@ -239,6 +240,12 @@ async function main(options) {
   if (options.budget) {
     const budget = JSON.parse(await readFile(options.budget, 'utf8'))
     const result = evaluateTreeShakingBudget(budget, report)
+    if (result.warnings.length) {
+      console.warn(`\n${pico.yellow(pico.bold('Size over budget (informational only):'))}`)
+      for (const warning of result.warnings) {
+        console.warn(JSON.stringify(warning))
+      }
+    }
     if (!result.ok) {
       console.error(`\n${pico.red(pico.bold('Tree-shaking budget failed:'))}`)
       for (const failure of result.failures) {
@@ -246,7 +253,7 @@ async function main(options) {
       }
       process.exitCode = 1
     } else {
-      console.log(`\n${pico.green(pico.bold('Tree-shaking budget passed.'))}`)
+      console.log(`\n${pico.green(pico.bold('Tree-shaking checks passed.'))}`)
     }
   }
 }

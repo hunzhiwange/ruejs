@@ -1,3 +1,31 @@
+## [0.9.19](https://github.com/hunzhiwange/ruejs/compare/v0.9.18...v0.9.19) (2026-12-16)
+
+
+### Bug Fixes
+
+* **design:** 保留倒计时更新时的数字和分隔节点 ([bc752b7](https://github.com/hunzhiwange/ruejs/commit/bc752b75c40c888c27210a42384f8a40da6308bf))
+* **design:** 保留色板选中标记并复用分割器手柄节点 ([67a3ee4](https://github.com/hunzhiwange/ruejs/commit/67a3ee40ef44d958b394a36d3bc6f721cf5e44ee))
+* **design:** 修复 Dropdown 按钮保留焦点时菜单无法关闭的问题 ([6e97442](https://github.com/hunzhiwange/ruejs/commit/6e974424aed4572c620226df90f7c79e0662fa65))
+* **design:** 修复日历预览加载和自定义表头更新时的节点复用 ([b3e2ffe](https://github.com/hunzhiwange/ruejs/commit/b3e2ffeb9df9db07a917bc5a83d0fc5c9b7e692f))
+* **design:** 修复自动补全恢复焦点时覆盖新选区的问题 ([723327b](https://github.com/hunzhiwange/ruejs/commit/723327b07d07c957f3ed09187131b960829da1db))
+* **design:** 修复表格排序跨实例移动行节点的问题 ([78ce665](https://github.com/hunzhiwange/ruejs/commit/78ce665d0d700926bbd46613996c40eaf059b994))
+* **examples:** 使用稳定的任务标识保留待办卡片节点 ([437481c](https://github.com/hunzhiwange/ruejs/commit/437481cac4eaad8f3e97e92d6a4680f0a8d82f9d))
+* **examples:** 修复输入和尺寸回显并规范子内容嵌套 ([052daf5](https://github.com/hunzhiwange/ruejs/commit/052daf55c1475011e585629e9ad72b411d7873f1))
+* **runtime:** 修复多选框水合时的选中状态与数组更新 ([026be4e](https://github.com/hunzhiwange/ruejs/commit/026be4e23589f156a9ea154dff3de35400a71f06))
+* **runtime:** 修复异步组件和带键列表原地水合时的节点定位 ([baa881a](https://github.com/hunzhiwange/ruejs/commit/baa881a829362ace69cbe529a48aacf4fb2ccf7e))
+* **site:** 将实时数据示例的外部请求推迟到浏览器加载时 ([beb3d16](https://github.com/hunzhiwange/ruejs/commit/beb3d16ac699864c91d6fb7ffea92157053995a8))
+* **static:** 使用工作区渲染器源码生成路由快照 ([392a367](https://github.com/hunzhiwange/ruejs/commit/392a3672e32249872e0a44b5a5525fb364069791))
+* **static:** 修复静态文章页未应用本地主题的问题 ([1db650d](https://github.com/hunzhiwange/ruejs/commit/1db650d52427026ffc4a3cd18358f471972eb9bb))
+
+
+### Features
+
+* **examples:** 新增触发延迟水合的活动流交互 ([1dbf793](https://github.com/hunzhiwange/ruejs/commit/1dbf79319213a784b8e991fa2e1c7dd0a8f00fd7))
+* **runtime:** 新增编译块水合与原位 DOM 复用 ([43809da](https://github.com/hunzhiwange/ruejs/commit/43809da02c189c352948b88e63d215a2c9264ee4))
+* **site:** 接入静态快照水合并复用文档正文与表单状态 ([2093072](https://github.com/hunzhiwange/ruejs/commit/209307297a4e195a42efe72b00b701e2efb48150))
+* **site:** 新增独立文档搜索页并统一静态与动态搜索入口 ([190cc18](https://github.com/hunzhiwange/ruejs/commit/190cc18fd9cf654f363faf28c631419d79a06992))
+* **static:** 移除纯 Markdown 文章的启动脚本并按需加载代码交互 ([87e2899](https://github.com/hunzhiwange/ruejs/commit/87e28996244006e2f6511ae34302af125895bb1e))
+
 ## [0.9.16](https://github.com/hunzhiwange/ruejs/compare/v0.9.15...v0.9.16) (2026-12-15)
 
 ## [0.9.15](https://github.com/hunzhiwange/ruejs/compare/v0.9.14...v0.9.15) (2026-12-15)
