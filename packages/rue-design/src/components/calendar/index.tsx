@@ -254,6 +254,7 @@ interface OptimizedDefaultCalendarSnapshot {
   fullscreen: boolean
   currentMode: CalendarMode
   currentValue: Date
+  renderHeader?: () => any
   headerTitle: string
   todayLabel: string
   previousDisabled: boolean
@@ -630,101 +631,109 @@ const RenderOptimizedDefaultCalendarView = ({
       data-rue-calendar-mode={readSnapshot().currentMode}
       className={readSnapshot().rootClassName}
     >
-      <div
-        data-rue-calendar-header="true"
-        data-current={readSnapshot().headerTitle}
-        data-mode={readSnapshot().currentMode}
-        className={`border-b border-base-300/70 ${fullscreen ? 'flex flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between' : 'flex flex-col gap-3 px-3 py-3'}`}
-      >
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.24em] text-base-content/55">
-            Rue Calendar
+      {readSnapshot().renderHeader ? (
+        readSnapshot().renderHeader!()
+      ) : (
+        <div
+          data-rue-calendar-header="true"
+          data-current={readSnapshot().headerTitle}
+          data-mode={readSnapshot().currentMode}
+          className={`border-b border-base-300/70 ${fullscreen ? 'flex flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between' : 'flex flex-col gap-3 px-3 py-3'}`}
+        >
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-[0.24em] text-base-content/55">
+              Rue Calendar
+            </div>
+            <div className="mt-1 text-xl font-semibold leading-tight">
+              <CalendarText value={String(readSnapshot().headerTitle)} />
+            </div>
+            <div className="mt-1 text-xs text-base-content/60">
+              <CalendarText value={String(readSnapshot().todayLabel)} />
+            </div>
           </div>
-          <div className="mt-1 text-xl font-semibold leading-tight">
-            <CalendarText value={String(readSnapshot().headerTitle)} />
-          </div>
-          <div className="mt-1 text-xs text-base-content/60">
-            <CalendarText value={String(readSnapshot().todayLabel)} />
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            <div className="join">
+              <button
+                type="button"
+                className="btn btn-sm join-item"
+                aria-label="Previous"
+                disabled={readSnapshot().previousDisabled}
+                onClick={readSnapshot().onPrevious}
+              >
+                <span aria-hidden="true">&lt;</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm join-item btn-ghost"
+                disabled={readSnapshot().todayDisabled}
+                onClick={readSnapshot().onToday}
+              >
+                <CalendarText value={String(readSnapshot().todayButtonLabel)} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm join-item"
+                aria-label="Next"
+                disabled={readSnapshot().nextDisabled}
+                onClick={readSnapshot().onNext}
+              >
+                <span aria-hidden="true">&gt;</span>
+              </button>
+            </div>
+            <select
+              className="select select-sm min-w-24"
+              data-rue-calendar-year-select="true"
+              value={readSnapshot().currentValue.getFullYear()}
+              onChange={(event: Event) =>
+                readSnapshot().onYearChange(
+                  Number((event.currentTarget as HTMLSelectElement).value),
+                )
+              }
+            >
+              {readSnapshot().yearOptions.map(option => (
+                <option key={option.value} value={option.value} disabled={option.disabled}>
+                  <CalendarText value={String(option.value)} />
+                </option>
+              ))}
+            </select>
+            <select
+              className="select select-sm min-w-24"
+              data-rue-calendar-month-select="true"
+              value={readSnapshot().currentValue.getMonth()}
+              disabled={readSnapshot().currentMode === 'year'}
+              onChange={(event: Event) =>
+                readSnapshot().onMonthChange(
+                  Number((event.currentTarget as HTMLSelectElement).value),
+                )
+              }
+            >
+              {readSnapshot().monthOptions.map(option => (
+                <option key={option.value} value={option.value} disabled={option.disabled}>
+                  <CalendarText value={String(option.label)} />
+                </option>
+              ))}
+            </select>
+            <div className="join">
+              <button
+                type="button"
+                data-rue-calendar-mode-switch="month"
+                className={`btn btn-sm join-item ${readSnapshot().currentMode === 'month' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={readSnapshot().onModeMonth}
+              >
+                <CalendarText value={String(readSnapshot().monthButtonLabel)} />
+              </button>
+              <button
+                type="button"
+                data-rue-calendar-mode-switch="year"
+                className={`btn btn-sm join-item ${readSnapshot().currentMode === 'year' ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={readSnapshot().onModeYear}
+              >
+                <CalendarText value={String(readSnapshot().yearButtonLabel)} />
+              </button>
+            </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-          <div className="join">
-            <button
-              type="button"
-              className="btn btn-sm join-item"
-              aria-label="Previous"
-              disabled={readSnapshot().previousDisabled}
-              onClick={readSnapshot().onPrevious}
-            >
-              <span aria-hidden="true">&lt;</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm join-item btn-ghost"
-              disabled={readSnapshot().todayDisabled}
-              onClick={readSnapshot().onToday}
-            >
-              <CalendarText value={String(readSnapshot().todayButtonLabel)} />
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm join-item"
-              aria-label="Next"
-              disabled={readSnapshot().nextDisabled}
-              onClick={readSnapshot().onNext}
-            >
-              <span aria-hidden="true">&gt;</span>
-            </button>
-          </div>
-          <select
-            className="select select-sm min-w-24"
-            data-rue-calendar-year-select="true"
-            value={readSnapshot().currentValue.getFullYear()}
-            onChange={(event: Event) =>
-              readSnapshot().onYearChange(Number((event.currentTarget as HTMLSelectElement).value))
-            }
-          >
-            {readSnapshot().yearOptions.map(option => (
-              <option key={option.value} value={option.value} disabled={option.disabled}>
-                <CalendarText value={String(option.value)} />
-              </option>
-            ))}
-          </select>
-          <select
-            className="select select-sm min-w-24"
-            data-rue-calendar-month-select="true"
-            value={readSnapshot().currentValue.getMonth()}
-            disabled={readSnapshot().currentMode === 'year'}
-            onChange={(event: Event) =>
-              readSnapshot().onMonthChange(Number((event.currentTarget as HTMLSelectElement).value))
-            }
-          >
-            {readSnapshot().monthOptions.map(option => (
-              <option key={option.value} value={option.value} disabled={option.disabled}>
-                <CalendarText value={String(option.label)} />
-              </option>
-            ))}
-          </select>
-          <div className="join">
-            <button
-              type="button"
-              data-rue-calendar-mode-switch="month"
-              className={`btn btn-sm join-item ${readSnapshot().currentMode === 'month' ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={readSnapshot().onModeMonth}
-            >
-              <CalendarText value={String(readSnapshot().monthButtonLabel)} />
-            </button>
-            <button
-              type="button"
-              data-rue-calendar-mode-switch="year"
-              className={`btn btn-sm join-item ${readSnapshot().currentMode === 'year' ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={readSnapshot().onModeYear}
-            >
-              <CalendarText value={String(readSnapshot().yearButtonLabel)} />
-            </button>
-          </div>
-        </div>
-      </div>
+      )}
 
       <div className={fullscreen ? 'space-y-3 px-4 py-4' : 'space-y-3 px-3 py-3'}>
         <div className="flex items-center justify-between gap-3 px-1">
@@ -1162,6 +1171,7 @@ const CalendarPanelImpl: FC<CalendarProps> = ({
   validRange,
   disabledDate,
   cellFormatter,
+  headerRender,
   headerTitleFormatter,
   className,
   onRenderProfile,
@@ -1432,6 +1442,20 @@ const CalendarPanelImpl: FC<CalendarProps> = ({
       fullscreen,
       currentMode,
       currentValue: cloneDate(currentValue),
+      renderHeader: headerRender
+        ? () =>
+            headerRender({
+              value: cloneDate(currentValue),
+              type: currentMode,
+              yearOptions,
+              monthOptions,
+              onChange: date => triggerChange(date, 'customize'),
+              onTypeChange: triggerModeChange,
+              onYearChange: year => triggerChange(setCalendarYear(currentValue, year), 'customize'),
+              onMonthChange: month =>
+                triggerChange(setCalendarMonth(currentValue, month), 'customize'),
+            })
+        : undefined,
       headerTitle,
       todayLabel,
       previousDisabled,

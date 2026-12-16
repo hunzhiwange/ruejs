@@ -329,18 +329,22 @@ const ExampleBlock: FC<ExampleBlockProps> = ({
         onChange={key => (tab.value = key as TabMode)}
         className="mb-3 mt-4"
       />
-      {tab.value !== 'preview' ? (
-        <Code className="mt-2" lang={lang} code={code} />
-      ) : !shouldLoadPreview.value ? (
-        <div className="rounded-[1.5rem] border border-base-300 bg-base-100/80 p-5 shadow-sm">
+      {previewLoadDelay != null && (
+        <div
+          data-preview-pending={shouldLoadPreview.value ? 'false' : 'true'}
+          className={`rounded-[1.5rem] border border-base-300 bg-base-100/80 p-5 shadow-sm ${shouldLoadPreview.value || tab.value !== 'preview' ? 'hidden' : ''}`}
+        >
           <div className="badge badge-outline badge-sm">Preview</div>
           <p className="mb-0 mt-3 text-sm text-base-content/72">
             {previewLoadNote || '预览正在后台初始化，页面主体会先显示出来。'}
           </p>
         </div>
-      ) : (
-        renderDesignPreview(title, preview)
       )}
+      {tab.value !== 'preview' ? (
+        <Code className="mt-2" lang={lang} code={code} />
+      ) : shouldLoadPreview.value ? (
+        renderDesignPreview(title, preview)
+      ) : null}
     </div>
   )
 }
