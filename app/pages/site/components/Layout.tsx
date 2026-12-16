@@ -1,13 +1,16 @@
 import { type FC } from '@rue-js/rue'
 import { useI18n } from '@rue-js/i18n'
-import { RouterLink } from '@rue-js/router'
+import { RouterLink, useRoute } from '@rue-js/router'
 import { isStaticMarkdownPage } from '../../../staticRenderContext'
-import DocSearchBox from '../DocSearchBox'
+import DocSearchBox, { SearchTrigger } from '../DocSearchBox'
 
 const shouldRenderClientWidgets = !import.meta.env.SSR
 
 const Header: FC = () => {
   const { _ } = useI18n()
+  const route = useRoute()
+  const focusSearch = () =>
+    document.querySelector<HTMLInputElement>('main input[type=search]')?.focus()
 
   return (
     <header className="site-header fixed top-0 left-0 right-0 z-50 w-full">
@@ -22,9 +25,9 @@ const Header: FC = () => {
             </span>
           </RouterLink>
           {isStaticMarkdownPage() ? (
-            <a href="/page/?search" className="btn btn-ghost btn-sm">
-              {_('搜索文档')}
-            </a>
+            <SearchTrigger />
+          ) : route.get()?.path?.replace(/\/$/, '') === '/search' ? (
+            <SearchTrigger onOpen={focusSearch} />
           ) : shouldRenderClientWidgets ? (
             <div className="contents" data-site-search="">
               <DocSearchBox />

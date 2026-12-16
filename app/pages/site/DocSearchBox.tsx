@@ -45,10 +45,59 @@ const navigateToResult = (
   void openResult(result)
 }
 
-const DocSearch: FC = () => {
+const desktopTrigger =
+  'hidden h-10 w-48 items-center gap-3 rounded border border-base-300/80 bg-base-100/80 px-3 text-left text-base-content/65 shadow-sm transition hover:border-emerald-400 hover:text-base-content md:inline-flex'
+const mobileTrigger = 'btn btn-ghost btn-sm btn-square md:hidden'
+
+const SearchIcon: FC = () => (
+  <span className="relative inline-block h-5 w-5 shrink-0 rounded-full border-2 border-current after:absolute after:-bottom-1 after:-right-1 after:h-2 after:w-0.5 after:rotate-[-45deg] after:rounded after:bg-current" />
+)
+
+const SearchLabel: FC = () => (
+  <>
+    <SearchIcon />
+    <span className="min-w-0 flex-1 text-base">Search</span>
+    <kbd className="kbd kbd-sm border-base-300 bg-base-200 text-base-content/55">⌘ K</kbd>
+  </>
+)
+
+export const SearchTrigger: FC<{ onOpen?: () => void }> = props =>
+  props.onOpen ? (
+    <>
+      <button
+        type="button"
+        data-rue-client-mode="app"
+        className={desktopTrigger}
+        aria-label="打开文档搜索"
+        onClick={props.onOpen}
+      >
+        <SearchLabel />
+      </button>
+      <button
+        type="button"
+        className={mobileTrigger}
+        aria-label="打开文档搜索"
+        onClick={props.onOpen}
+      >
+        <SearchIcon />
+      </button>
+    </>
+  ) : (
+    <>
+      <a href="/search/" className={desktopTrigger} aria-label="打开文档搜索">
+        <SearchLabel />
+      </a>
+      <a href="/search/" className={mobileTrigger} aria-label="打开文档搜索">
+        <SearchIcon />
+      </a>
+    </>
+  )
+
+const DocSearch: FC<{ standalone?: boolean }> = props => {
+  const standalone = !!props.standalone
   const router = useRouter()
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(standalone)
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<DocSearchResult[]>([])
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -166,6 +215,10 @@ const DocSearch: FC = () => {
   }
 
   const openResult = async (result: DocSearchResult) => {
+    if (standalone) {
+      window.location.assign(result.href)
+      return
+    }
     const targetUrl = new URL(result.href, window.location.origin)
     const currentPath = window.location.pathname.replace(/\/$/, '') || '/'
     const targetPath = targetUrl.pathname.replace(/\/$/, '') || '/'
@@ -185,17 +238,12 @@ const DocSearch: FC = () => {
       return
     }
 
-    closeSearch()
+    if (!standalone) closeSearch()
     void openResult({ ...selected })
   }
 
   useEffect(() => {
-    if (
-      /^\/page\/?$/.test(window.location.pathname) &&
-      new URLSearchParams(window.location.search).has('search')
-    ) {
-      openSearch()
-    }
+    if (standalone) focusInput()
 
     const onKeydown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -203,7 +251,7 @@ const DocSearch: FC = () => {
         openSearch()
       }
 
-      if (event.key === 'Escape' && open) {
+      if (!standalone && event.key === 'Escape' && open) {
         event.preventDefault()
         closeSearch()
       }
@@ -218,34 +266,23 @@ const DocSearch: FC = () => {
 
   return (
     <>
-      <button
-        type="button"
-        data-rue-client-mode="app"
-        className="hidden h-10 w-48 items-center gap-3 rounded border border-base-300/80 bg-base-100/80 px-3 text-left text-base-content/65 shadow-sm transition hover:border-emerald-400 hover:text-base-content md:inline-flex"
-        aria-label="打开文档搜索"
-        onClick={openSearch}
-      >
-        <span className="relative inline-block h-5 w-5 shrink-0 rounded-full border-2 border-current after:absolute after:-bottom-1 after:-right-1 after:h-2 after:w-0.5 after:rotate-[-45deg] after:rounded after:bg-current" />
-        <span className="min-w-0 flex-1 text-base">Search</span>
-        <kbd className="kbd kbd-sm border-base-300 bg-base-200 text-base-content/55">⌘ K</kbd>
-      </button>
-
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm btn-square md:hidden"
-        aria-label="打开文档搜索"
-        onClick={openSearch}
-      >
-        <span className="relative inline-block h-5 w-5 rounded-full border-2 border-current after:absolute after:-bottom-1 after:-right-1 after:h-2 after:w-0.5 after:rotate-[-45deg] after:rounded after:bg-current" />
-      </button>
+      {!standalone && <SearchTrigger onOpen={openSearch} />}
 
       {open && (
-        <div className="fixed inset-0 z-[120] bg-slate-900/55 px-4 pb-8 pt-16 backdrop-blur-[1px] md:pt-24">
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 h-full w-full cursor-default"
-            onClick={closeSearch}
-          />
+        <div
+          className={
+            standalone
+              ? 'w-full'
+              : 'fixed inset-0 z-[120] bg-slate-900/55 px-4 pb-8 pt-16 backdrop-blur-[1px] md:pt-24'
+          }
+        >
+          {!standalone && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full cursor-default"
+              onClick={closeSearch}
+            />
+          )}
           <div className="relative mx-auto flex max-h-[min(44rem,calc(100vh-6rem))] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-base-300 bg-base-100 shadow-2xl md:max-h-[min(44rem,calc(100vh-8rem))]">
             <div className="p-4">
               <label className="flex h-16 items-center gap-4 rounded border border-emerald-400 bg-base-100 px-5 text-base-content shadow-sm focus-within:ring-2 focus-within:ring-emerald-400/20">
@@ -281,7 +318,7 @@ const DocSearch: FC = () => {
                     scheduleSearch((event.target as HTMLInputElement).value)
                   }}
                   onKeydown={(event: KeyboardEvent) => {
-                    if (event.key === 'Escape') {
+                    if (!standalone && event.key === 'Escape') {
                       event.preventDefault()
                       closeSearch()
                       return
@@ -335,7 +372,7 @@ const DocSearch: FC = () => {
                         href={result.href}
                         onMouseEnter={() => setSelectedIndex(index)}
                         onClick={(event: MouseEvent) => {
-                          closeSearch()
+                          if (!standalone) closeSearch()
                           navigateToResult(event, result, openResult)
                         }}
                       >
@@ -395,10 +432,12 @@ const DocSearch: FC = () => {
                   </span>
                   <span>导航</span>
                 </span>
-                <span className="inline-flex items-center gap-2">
-                  <kbd className="kbd kbd-xs">esc</kbd>
-                  <span>关闭</span>
-                </span>
+                {!standalone && (
+                  <span className="inline-flex items-center gap-2">
+                    <kbd className="kbd kbd-xs">esc</kbd>
+                    <span>关闭</span>
+                  </span>
+                )}
               </div>
               <span className="hidden sm:inline">Rue docs</span>
             </div>

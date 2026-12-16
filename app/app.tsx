@@ -58,5 +58,9 @@ export const mountRueSiteApp = async (history?: HistoryLike) => {
 }
 
 if (!import.meta.env.SSR) {
-  void mountRueSiteApp()
+  if (/^\/page\/?$/.test(location.pathname) && new URLSearchParams(location.search).has('search')) {
+    location.replace('/search/')
+  } else {
+    void mountRueSiteApp()
+  }
 }

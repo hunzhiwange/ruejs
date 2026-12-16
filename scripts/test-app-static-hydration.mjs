@@ -430,7 +430,20 @@ async function visit(route, corrupt = false) {
     }
     if (route === '/page/about/privacy') {
       assert.equal(await page.locator('script,link[rel=modulepreload]').count(), 0)
-      await page.locator('header a[href*="search"]').click()
+      const trigger = page.getByRole('link', { name: '打开文档搜索' })
+      assert.equal(await trigger.getAttribute('href'), '/search/')
+      assert.equal(await trigger.locator('kbd').innerText(), '⌘ K')
+      await trigger.click()
+      await page.waitForURL('**/search/')
+      await page.getByRole('heading', { name: '搜索文档' }).waitFor()
+      assert.equal(await page.locator('aside, #doc-body').count(), 0)
+      await page.locator('.site-header nav').waitFor()
+      await page.locator('footer').waitFor()
+      await page.getByRole('button', { name: '打开文档搜索' }).click()
+      assert.equal(await page.locator('input[type=search]').count(), 1)
+      assert(
+        await page.locator('main input[type=search]').evaluate(el => el === document.activeElement),
+      )
       await page.locator('input[type=search]').fill('隐私')
       await page.locator('[data-doc-search-result-index]').first().waitFor()
     }

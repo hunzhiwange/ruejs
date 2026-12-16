@@ -654,6 +654,11 @@ const flatRoutes: RouteRecordRaw[] = [
     meta: { clientMode: 'app' },
   },
   {
+    path: '/search',
+    component: routeComponent(() => import('../pages/site/SearchPage')),
+    meta: { clientMode: 'app' },
+  },
+  {
     path: '/settings',
     component: routeComponent(() => import('../pages/site/SiteSettings')),
     meta: { clientMode: 'app' },
