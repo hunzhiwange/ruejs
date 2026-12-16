@@ -1027,7 +1027,7 @@ const PreviewPanel: FC = () => {
 
           return (
             <div
-              key={`${item.id}-${item.title}-${item.status}-${item.archived ? 'archived' : 'active'}-${isEditing ? 'editing' : 'view'}`}
+              key={item.id}
               className={`card border bg-base-100 shadow-sm transition-all ${meta.cardClass} ${
                 item.archived ? 'opacity-75' : 'hover:-translate-y-0.5 hover:shadow-md'
               }`}
