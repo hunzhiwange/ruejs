@@ -365,6 +365,40 @@ describe('Table', () => {
     })
   })
 
+  it('sorts only the targeted table and keeps exactly one row per key on repeated clicks', async () => {
+    const c = mountContainer()
+    const rows = [
+      { key: '1', score: 30 },
+      { key: '2', score: 10 },
+      { key: '3', score: 20 },
+    ]
+    const columns = [
+      { title: 'Score', dataIndex: 'score', sorter: (a: any, b: any) => a.score - b.score },
+    ]
+    const Demo = () => (
+      <div>
+        <Table columns={columns} dataSource={rows} />
+        <Table columns={columns} dataSource={rows} />
+      </div>
+    )
+    resetActiveRuntime()
+    mountTestApp(c, () => render(<Demo />, c))
+    const tables = c.querySelectorAll('table')
+    const scores = (index: number) =>
+      Array.from(tables[index].querySelectorAll('tbody tr'), row => row.textContent?.trim())
+    for (const order of [
+      ['10', '20', '30'],
+      ['30', '20', '10'],
+      ['30', '10', '20'],
+    ]) {
+      await click(tables[1].querySelector('button[aria-label="sort-score"]'))
+      await waitTableRender()
+      await waitTableRender()
+      expect(scores(0)).toEqual(['30', '10', '20'])
+      expect(scores(1)).toEqual(order)
+    }
+  })
+
   it('updates rows when controlled sortOrder changes from header clicks', async () => {
     const c = mountContainer()
     const dataSource = [

@@ -1418,24 +1418,6 @@ const Table: FC<TableProps> = props => {
         currentFilters.get(),
         nextSortStates,
       )
-      setTimeout(() => {
-        setTimeout(() => {
-          const body = document
-            .querySelector(`button[aria-label="sort-${columnKey}"]`)
-            ?.closest('table')
-            ?.querySelector('tbody')
-          if (!body) return
-          const rows = /*#__PURE__*/ new Map(
-            Array.from(body.querySelectorAll<HTMLElement>('tr[data-rue-table-row-key]')).map(
-              row => [row.dataset.rueTableRowKey, row],
-            ),
-          )
-          flattenRows(buildProcessedData(currentFilters.get(), nextSortStates)).forEach(row => {
-            const element = rows.get(String(row.key))
-            if (element) body.appendChild(element)
-          })
-        }, 0)
-      }, 0)
     }
 
     const updateFilterState = (columnKey: string, values: any[], closeMenu: boolean) => {
