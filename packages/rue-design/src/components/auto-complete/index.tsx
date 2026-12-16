@@ -879,9 +879,10 @@ const AutoCompleteRoot: FC<AutoCompleteProps> = (
       return false
     }
 
-    if (element.ownerDocument.activeElement !== element) {
-      element.focus()
-    }
+    // A still-focused input owns its live caret. A delayed popup render must
+    // not overwrite a newer selection made by the user after pointer down.
+    if (element.ownerDocument.activeElement === element) return true
+    element.focus()
 
     if (
       snapshot.selectionStart !== null &&
@@ -909,7 +910,10 @@ const AutoCompleteRoot: FC<AutoCompleteProps> = (
         return
       }
 
-      restoreInputFocusSnapshot(inputRef.current)
+      if (restoreInputFocusSnapshot(inputRef.current)) {
+        if (requestId === inputFocusRestoreRequestId.current) clearInputFocusSnapshot()
+        return
+      }
       if (attempts > 1 && getInputFocusRestoreSnapshot().shouldRestore) {
         scheduleInputFocusRestore(requestId, attempts - 1)
         return

@@ -33,6 +33,26 @@ afterEach(() => {
 })
 
 describe('AutoComplete', () => {
+  it('preserves a newer text selection after opening suggestions on a focused input', async () => {
+    const container = mountTestContainer()
+    resetActiveRuntime()
+    mountTestApp(container, () =>
+      render(
+        <AutoComplete defaultValue="Routing guide" options={[{ value: 'Routing guide' }]} />,
+        container,
+      ),
+    )
+    const input = container.querySelector('input')!
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+    input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    await new Promise(resolve => setTimeout(resolve, 30))
+    input.select()
+    await new Promise(resolve => setTimeout(resolve, 60))
+    expect(document.activeElement).toBe(input)
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'Routing guide'.length])
+  })
+
   it('keeps the popup closed before input and shows the default empty state after searching', async () => {
     const container = mountTestContainer()
     resetActiveRuntime()
