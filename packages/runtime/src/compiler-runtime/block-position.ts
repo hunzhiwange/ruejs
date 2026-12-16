@@ -99,6 +99,14 @@ export function indexTemplate(node: Element, shape: Element) {
   for (const child of existing)
     if (child.nodeType === 3 && !offsets.includes(child)) child.nodeValue = ''
 }
+// A batched list carries its own insertion point for the complete row set.
+const listBatches = new WeakSet<Node>()
+export function markListBatch(fragment: DocumentFragment) {
+  listBatches.add(fragment)
+}
+export function hasPositions(fragment: Node) {
+  return Array.from(fragment.childNodes).some(node => positions.has(node))
+}
 export function place(parent: Node, child: Node, before: Node | null = null) {
   if (child.nodeType === 8 && child.nodeValue === 'rue:compiled-slot' && !before) {
     const anchor = slots.get(parent)?.shift()
@@ -128,11 +136,7 @@ export function place(parent: Node, child: Node, before: Node | null = null) {
     if (!parent.isConnected) parent.insertBefore(positionFor(child), before)
     return
   }
-  if (
-    child.nodeType === 11 &&
-    parent.isConnected &&
-    Array.from(child.childNodes).some(n => positions.has(n))
-  ) {
+  if (child.nodeType === 11 && parent.isConnected && hasPositions(child)) {
     const parts = Array.from(child.childNodes)
     // A mixed range may end in text after its last live element. Keep that
     // tail beside the element even when an outer branch has an earlier anchor.
@@ -143,7 +147,18 @@ export function place(parent: Node, child: Node, before: Node | null = null) {
     // Pure block ranges must respect the list's explicit insertion point.
     // Otherwise server comments become part of the next row's move range.
     const hasTextTail = parts.some(part => part.nodeType === 3 && part.nodeValue)
-    let next = hasTextTail && last ? last.nextSibling : before
+    // A list may be filled in several batches. Its next SSR sibling still
+    // belongs to a later batch, so keep this row's empty end marker local.
+    const adjacentRow =
+      parts.at(-1)?.nodeType === 3 &&
+      (last?.nextSibling?.nodeType === 1 || last?.nextSibling?.nodeValue === 'rue:list:end')
+    // Branch, component and KeepAlive delimiters enclose just their claimed
+    // range. A template hole may lie on either side of an unrelated sibling.
+    const end = parts.at(-1)?.nodeValue
+    const localEnd =
+      !listBatches.has(child) &&
+      (end === '/rue:component' || end === 'rue:compiled-branch' || end === 'rue:keep-alive:end')
+    let next = (hasTextTail || adjacentRow || localEnd) && last ? last.nextSibling : before
     for (const part of parts.reverse()) {
       const existing = positions.get(part)
       if (existing) {

@@ -1,3 +1,4 @@
+import { isClaiming, hasPositions, markListBatch } from './block-position'
 import {
   _$collectCompiledOwnerCleanups,
   createOwner,
@@ -244,11 +245,24 @@ const moveRange = (
   const selectionStart = input?.selectionStart ?? null
   const selectionEnd = input?.selectionEnd ?? null
   const selectionDirection = input?.selectionDirection ?? null
-  const after = last.nextSibling
+  // Never move a range into itself. Re-inserting each sibling before an
+  // interior anchor would otherwise revisit the nodes already processed.
+  if (
+    before &&
+    before.parentNode === parent &&
+    row.node.parentNode === parent &&
+    row.node !== last &&
+    (row.node === before ||
+      (row.node.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING &&
+        (before === last ||
+          before.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING)))
+  )
+    return
   let cursor: Node | null = row.node
-  while (cursor !== after) {
-    const next: Node | null = cursor!.nextSibling
-    insertBefore(parent, cursor!, before)
+  while (cursor) {
+    const next: Node | null = cursor.nextSibling
+    insertBefore(parent, cursor, before)
+    if (cursor === last) break
     cursor = next
   }
   if (input instanceof HTMLElement && input.ownerDocument.activeElement !== input) {
@@ -498,6 +512,7 @@ const mountBatch = <T, K>(
     for (const row of created) collectError(errors, () => disposeDetachedRow(row))
     throwCollectedErrors(errors)
   }
+  markListBatch(staging)
   insertBefore(parent, staging, before)
   return created
 }
@@ -531,6 +546,7 @@ const mountStableAppend = <T, K>(
     throwCollectedErrors(errors)
     throw error
   }
+  markListBatch(staging)
   insertBefore(parent, staging, before)
   return previous.length === 0 ? created : previous.concat(created)
 }
@@ -668,12 +684,21 @@ export const _$reconcileKeyed = <T, K>(
         for (const row of created) collectError(errors, () => disposeDetachedRow(row))
         throwCollectedErrors(errors)
       }
+      // During hydration, later batches may represent rows already present
+      // between earlier ones. Resolve the complete staging fragment so the
+      // row anchors surround their actual nodes, including for prepends.
+      if (isClaiming(parent) && hasPositions(staging)) {
+        markListBatch(staging)
+        insertBefore(parent, staging, before)
+        return next
+      }
       // A stable prefix can append the newly mounted range in one DOM insertion.
       if (
         next.length > previous.length &&
         previous.every((row, index) => next[index] === row) &&
         hasContiguousRowsBefore(parent, before, previous)
       ) {
+        markListBatch(staging)
         insertBefore(parent, staging, before)
         return next
       }

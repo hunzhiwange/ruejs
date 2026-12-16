@@ -7,7 +7,17 @@
  * - 固定渲染：使用 vapor + renderAnchor，内部通过 display: contents 容器承载稳定锚点，既能正确卸载，又不额外产生布局盒。
 */
 import type { FC } from '../runtime-types'
-import { appendChild, createComment, createElement } from '../compiler-runtime/dom.browser'
+import {
+  resumeElement,
+  recordingBlocks,
+  renderAsyncBlocks,
+} from '../compiler-runtime/block-hydration'
+import {
+  appendChild,
+  createComment,
+  createElement,
+  insertBefore,
+} from '../compiler-runtime/dom.browser'
 import { signal, untrack } from '../reactivity'
 import { _$createComponent } from '../compiled-component-call'
 import { _$withCompiledPropsUpdater } from '../compiled-component'
@@ -739,7 +749,8 @@ export function useComponent<P = any>(
       return start()
     }
 
-    const shouldStartImmediately = !(slot as any).hydrate || isServerRendering()
+    const shouldStartImmediately =
+      !(slot as any).hydrate || isServerRendering() || recordingBlocks()
     if (shouldStartImmediately) {
       startOnce()
     }
@@ -775,10 +786,16 @@ export function useComponent<P = any>(
     const mountKey = {}
     const root = _$compiledRoot(parent => {
       if (parent == null) throw new Error('[rue] async component requires a mount parent')
-      const container = createElement('div') as HTMLElement
+      const container = resumeElement('async', createElement, 'div') as HTMLElement
+      let resume = container.hasAttribute('data-rue-async')
+      const snapshot = recordingBlocks()
+      if (snapshot || resume) container.setAttribute('data-rue-async', 'pending')
       container.style.display = 'contents'
-      const anchor = createComment('rue-async-component-anchor')
-      appendChild(container, anchor)
+      const anchor =
+        resume && container.lastChild?.nodeValue === 'rue-async-component-anchor'
+          ? container.lastChild
+          : createComment('rue-async-component-anchor')
+      if (!anchor.parentNode) appendChild(container, anchor)
       appendChild(parent as any, container)
       const activeContexts = ((slot as any).activeContexts ??= new Set<object>()) as Set<object>
       const context = { parent: container, anchor }
@@ -801,11 +818,22 @@ export function useComponent<P = any>(
         ;(getCurrentSuspenseBoundary() ?? findSuspenseBoundary())?.register(thenable)
       }
 
+      // Loader settlement may precede the reactive render flush. Interaction
+      // replay must wait for this instance's listeners, including delegated ones.
+      let committed: (() => void) | undefined
+      const activate = () => {
+        if (!resume) return startOnce()
+        const ready = new Promise<void>(resolve => {
+          committed = resolve
+        })
+        startOnce()
+        return ready
+      }
       if (!shouldStartImmediately) {
         const strategy = (slot as any).hydrate as HydrationStrategy | undefined
         if (strategy && !(slot as any).started && !component.get() && !err.get()) {
           try {
-            const cleanup = strategy(startOnce, cb =>
+            const cleanup = strategy(activate, cb =>
               forEachHydrationElement({ container, anchorEl: anchor }, cb),
             )
             if (typeof cleanup === 'function') {
@@ -828,6 +856,9 @@ export function useComponent<P = any>(
           hasCustomLoading &&
           (((slot as any).hydrate && !(slot as any).started) || loadingVisible.get())
         const pending = (slot as any).promise as Promise<unknown> | null
+        // The snapshot already contains the resolved subtree. Keep it connected
+        // while its code loads, without mounting and disposing a fallback.
+        if ((resume || snapshot) && !currentError && !currentComponent) return
         if (!currentError && !currentComponent && pending && suspensible) {
           registerSuspenseDependency(pending)
         }
@@ -842,10 +873,18 @@ export function useComponent<P = any>(
 
         const handle = mounted
         untrack(() => {
-          const staging = document.createDocumentFragment()
-          const result = handle.__rue_compiled_mount(staging)
-          if (result != null && result.parentNode !== staging) staging.appendChild(result)
-          container.insertBefore(staging, anchor as any)
+          renderAsyncBlocks(container, resume, () => {
+            const staging = document.createDocumentFragment()
+            const result = handle.__rue_compiled_mount(staging)
+            if (result != null && result.parentNode !== staging && !result.isConnected)
+              staging.appendChild(result)
+            insertBefore(container, staging, anchor)
+          })
+          if (snapshot || resume)
+            container.setAttribute('data-rue-async', currentError ? 'error' : 'ready')
+          resume = false
+          committed?.()
+          committed = undefined
         })
         onEffectCleanup(() => {
           if (mounted === handle) mounted = undefined
@@ -856,6 +895,7 @@ export function useComponent<P = any>(
       onOwnerCleanup(() => {
         mounted?.dispose()
         mounted = undefined
+        committed?.()
         activeContexts.delete(context)
         if (activeContexts.size === 0 && err.get()) {
           ;(slot as any).started = false

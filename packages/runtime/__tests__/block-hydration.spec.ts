@@ -2,6 +2,7 @@ import { moveBlockRange } from '../src/compiler-runtime/block'
 import { describe, expect, it, vi } from 'vitest'
 import {
   hydrateBlocks,
+  renderAsyncBlocks,
   resumeElement,
   resumeTemplate,
   resolvePosition,
@@ -12,6 +13,74 @@ import {
 const create = (tag: string) => document.createElement(tag)
 
 describe('compiled block hydration', () => {
+  it('claims identical async sites in reverse completion order after the parent has finished', async () => {
+    const host = create('main')
+    document.body.append(host)
+    const buttons: Element[] = []
+    try {
+      vi.stubGlobal('__RUE_RECORD_BLOCKS__', true)
+      for (let i = 0; i < 2; i++) {
+        const boundary = resumeElement('async', create, 'div')
+        host.append(boundary)
+        renderAsyncBlocks(boundary, false, () => {
+          const button = resumeElement('button', create, 'button')
+          boundary.append(button)
+          buttons.push(button)
+        })
+      }
+      vi.unstubAllGlobals()
+      const boundaries: Element[] = []
+      hydrateBlocks(host, () => {
+        boundaries.push(
+          resumeElement('async', create, 'div'),
+          resumeElement('async', create, 'div'),
+        )
+      })
+      const observer = new MutationObserver(() => {})
+      observer.observe(host, { childList: true, subtree: true })
+      for (const i of [1, 0]) {
+        await Promise.resolve()
+        renderAsyncBlocks(boundaries[i], true, () => {
+          const live = resumeElement('button', create, 'button')
+          expect(live).toBe(buttons[i])
+          const fragment = document.createDocumentFragment()
+          place(fragment, live)
+          place(boundaries[i], fragment)
+          expect(live.isConnected).toBe(true)
+        })
+      }
+      expect(observer.takeRecords()).toEqual([])
+      observer.disconnect()
+    } finally {
+      vi.unstubAllGlobals()
+      host.remove()
+    }
+  })
+  it('keeps a resumed component end before its next sibling despite an earlier slot', () => {
+    const host = create('main')
+    host.innerHTML = '<!--slot--><div data-rb="alert"></div><div data-rb="alert.1"></div>'
+    document.body.append(host)
+    const sibling = host.lastChild!
+    try {
+      hydrateBlocks(host, () => {
+        const slot = host.firstChild
+        const fragment = document.createDocumentFragment()
+        const start = document.createComment('rue:component')
+        const end = document.createComment('/rue:component')
+        fragment.append(start)
+        const first = resumeElement('alert', create, 'div')
+        place(fragment, first)
+        fragment.append(end)
+        place(host, fragment, slot)
+        expect(start.nextSibling).toBe(first)
+        expect(first.nextSibling).toBe(end)
+        expect(end.nextSibling).toBe(sibling)
+      })
+    } finally {
+      host.remove()
+    }
+  })
+
   it('stops an inclusive range at the staged position of a live endpoint', () => {
     const root = create('div')
     root.innerHTML = '<ul data-rb="list"></ul>'
