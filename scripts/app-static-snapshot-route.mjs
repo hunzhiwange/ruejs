@@ -1,4 +1,4 @@
-import { formatStaticError, snapshotClientRoute } from '@rue-js/server-renderer/static'
+import { formatStaticError, snapshotClientRoute } from '../packages/server-renderer/src/static.mjs'
 import { readFile } from 'node:fs/promises'
 
 const [outDir, route, outputFile] = process.argv.slice(2)
