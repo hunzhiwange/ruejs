@@ -1,3 +1,4 @@
+import { recordingSiteSnapshot } from '../../staticRenderContext'
 import { type FC, ref, watchEffect } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundExample'
 import Code from '../site/components/Code'
@@ -177,6 +178,7 @@ const PreviewPanel: FC = () => {
   let fetchVersion = 0
 
   watchEffect(() => {
+    if (recordingSiteSnapshot()) return
     const branch = currentBranch.value
     const version = ++fetchVersion
     loading.value = true
@@ -235,7 +237,9 @@ const PreviewPanel: FC = () => {
 
         <p className="text-sm text-base-content/70">rust@{currentBranch.value}</p>
 
-        {loading.value && <p className="text-base-content/70">加载中...</p>}
+        <p role="status" className={loading.value ? 'text-base-content/70' : 'hidden'}>
+          {loading.value ? '加载中...' : ''}
+        </p>
 
         {!loading.value && errorMessage.value && (
           <div role="alert" className="alert alert-error alert-soft">

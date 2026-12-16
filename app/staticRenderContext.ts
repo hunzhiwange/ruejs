@@ -4,6 +4,11 @@ export type StaticRenderContextValue = {
   url: string
 }
 
+// Live API examples start their requests in the browser. A build should not
+// serialize stale third-party data or a transient rate-limit response.
+export const recordingSiteSnapshot = () =>
+  (globalThis as Record<string, unknown>).__RUE_RECORD_BLOCKS__ === true
+
 export const isStaticMarkdownPage = () =>
   (globalThis as Record<string, unknown>).__RUE_STATIC_MARKDOWN_PAGE__ === true
 

@@ -1,3 +1,4 @@
+import { recordingSiteSnapshot } from '../../staticRenderContext'
 import { createResource, type SignalHandle, type FC, ref, signal } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundExample'
 import Code from '../site/components/Code'
@@ -148,16 +149,23 @@ const PreviewCard: FC<{ currentBranch: BranchSignal; resource: CommitResource }>
 
         <p className="text-sm text-base-content/70">rust@{currentBranch.get()}</p>
         <p className="text-sm text-base-content/70">
-          resource.loading = {String(resource.loading.get())}
+          resource.loading = {String(recordingSiteSnapshot() || resource.loading.get())}
         </p>
 
-        {resource.loading.get() && (
-          <div role="status" className="alert alert-info alert-soft">
-            <span>Loading...</span>
-          </div>
-        )}
+        <div
+          role="status"
+          className={
+            recordingSiteSnapshot() || resource.loading.get()
+              ? 'alert alert-info alert-soft'
+              : 'hidden'
+          }
+        >
+          <span>{recordingSiteSnapshot() || resource.loading.get() ? 'Loading...' : ''}</span>
+        </div>
 
-        {!resource.loading.get() && <ResourceResult resource={resource} />}
+        {!recordingSiteSnapshot() && !resource.loading.get() && (
+          <ResourceResult resource={resource} />
+        )}
       </div>
     </div>
   )
@@ -166,6 +174,7 @@ const PreviewCard: FC<{ currentBranch: BranchSignal; resource: CommitResource }>
 const PreviewPanel: FC = () => {
   const currentBranch = signal<Branch>(BRANCHES[0])
   const resource = createResource<Branch, CommitItem[]>(currentBranch, async branch => {
+    if (recordingSiteSnapshot()) return []
     const response = await fetch(`${API_URL}${branch}`)
     if (!response.ok) {
       throw new Error(`请求失败：${response.status}`)

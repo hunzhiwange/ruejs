@@ -1,3 +1,4 @@
+import { recordingSiteSnapshot } from '../../../staticRenderContext'
 import { createResource, signal, type FC } from '@rue-js/rue'
 
 const API_URL = 'https://api.github.com/repos/rust-lang/rust/commits?per_page=3&sha='
@@ -88,6 +89,7 @@ const ResourceContent: FC<{ resource: CommitResource }> = props => {
 const ResourceJSXDemo: FC = () => {
   const currentBranch = signal<Branch>(BRANCHES[0])
   const resource = createResource<Branch, CommitItem[]>(currentBranch, async branch => {
+    if (recordingSiteSnapshot()) return []
     const response = await fetch(`${API_URL}${branch}`)
     if (!response.ok) {
       throw new Error(`请求失败：${response.status}`)
@@ -133,16 +135,23 @@ const ResourceJSXDemo: FC = () => {
 
         <p className="text-sm text-base-content/70">rust@{currentBranch.get()}</p>
         <p className="text-sm text-base-content/70">
-          resource.loading = {String(resource.loading.get())}
+          resource.loading = {String(recordingSiteSnapshot() || resource.loading.get())}
         </p>
 
-        {resource.loading.get() && (
-          <div role="status" className="alert alert-info alert-soft">
-            <span>Loading...</span>
-          </div>
-        )}
+        <div
+          role="status"
+          className={
+            recordingSiteSnapshot() || resource.loading.get()
+              ? 'alert alert-info alert-soft'
+              : 'hidden'
+          }
+        >
+          <span>{recordingSiteSnapshot() || resource.loading.get() ? 'Loading...' : ''}</span>
+        </div>
 
-        {!resource.loading.get() && <ResourceContent resource={resource} />}
+        {!recordingSiteSnapshot() && !resource.loading.get() && (
+          <ResourceContent resource={resource} />
+        )}
       </div>
     </div>
   )
