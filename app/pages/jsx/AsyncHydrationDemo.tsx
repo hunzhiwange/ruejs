@@ -209,7 +209,7 @@ const AsyncHydrationExample: FC = () => (
 
       <section className="rounded-box border border-base-300 bg-base-100 p-4 shadow-sm">
         <h2 className="mb-4 text-xl font-semibold">Interaction</h2>
-        <AsyncInteractionPanel title="交互触发的活动流" />
+        <AsyncInteractionPanel interactive title="交互触发的活动流" />
       </section>
     </div>
 
@@ -277,7 +277,7 @@ const AsyncHydrationDemo: FC = () => {
               <h2 className="text-xl font-semibold">Interaction</h2>
               <p className="text-sm opacity-70">用户真的要操作时，再下载并挂载交互组件。</p>
             </div>
-            <AsyncInteractionPanel title="交互触发的活动流" />
+            <AsyncInteractionPanel interactive title="交互触发的活动流" />
           </section>
         </div>
 
