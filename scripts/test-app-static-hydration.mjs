@@ -429,7 +429,15 @@ async function visit(route, corrupt = false) {
       assert.equal(await main.locator('select').inputValue(), 'dark')
     }
     if (route === '/page/about/privacy') {
-      assert.equal(await page.locator('script,link[rel=modulepreload]').count(), 0)
+      assert.equal(await page.locator('head script[data-rue-theme-init]:not([src])').count(), 1)
+      assert.equal(
+        await page.locator('script:not([data-rue-theme-init]),link[rel=modulepreload]').count(),
+        0,
+      )
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'luxury')
+      await page.evaluate(() => localStorage.setItem('rue.theme', 'dhb'))
+      await page.reload()
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'dhb')
       const trigger = page.getByRole('link', { name: '打开文档搜索' })
       assert.equal(await trigger.getAttribute('href'), '/search/')
       assert.equal(await trigger.locator('kbd').innerText(), '⌘ K')
@@ -483,8 +491,10 @@ try {
         file.startsWith('page/') &&
         file !== 'page/index.html' &&
         !html.includes('data-rue-client-mode="app"')
-      )
-        assert.doesNotMatch(html, /<script data-rue-theme-init|src="\/assets\/main-/)
+      ) {
+        assert.match(html, /<script data-rue-theme-init/)
+        assert.doesNotMatch(html, /src="\/assets\/main-/)
+      }
     }
     assert(
       routes.includes('/examples/use-state-counter') &&

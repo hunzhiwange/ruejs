@@ -618,10 +618,8 @@ export const createRouteHtml = (
 ) => {
   const clientModes = resolveRouteClientModes(appHtml, route, appClientRoutes)
   if (!clientModes.includes('app') && normalizeRoute(route).startsWith('/page/')) {
-    // A static page cannot read localStorage. Keep the site default without a boot script.
-    template = template
-      .replace(/<script data-rue-theme-init[^>]*>[\s\S]*?<\/script>/i, '')
-      .replace(/<html\b/i, '<html data-theme="luxury"')
+    // Keep the inline theme initializer. The HTML default also works without JS or storage.
+    template = template.replace(/<html\b/i, '<html data-theme="luxury"')
     if (!clientModes.includes('islands')) {
       appHtml = appHtml.replace(/<!--\/?rue:[\w:-]+-->/g, '')
     }

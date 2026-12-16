@@ -342,7 +342,7 @@ describe('app static build adapter', () => {
     ).rejects.toThrow('snapshot was empty')
   })
 
-  it('ships plain articles without bootstrap JS and only enhances code when needed', () => {
+  it('keeps the inline theme script without loading the app on static articles', () => {
     const template = `<html lang="zh-CN"><head>
       <script data-rue-theme-init>initTheme()</script>
       <link rel="stylesheet" href="/site.css">
@@ -360,11 +360,13 @@ describe('app static build adapter', () => {
     expect(plain).toContain('<article>Policy</article>')
     expect(plain).toContain('data-theme="luxury"')
     expect(plain).toContain('/site.css')
-    expect(plain).not.toMatch(/<script|modulepreload|rue:component/)
+    expect(plain).toContain('<script data-rue-theme-init>initTheme()</script>')
+    expect(plain).not.toMatch(/<script[^>]*src=|modulepreload|rue:component/)
 
     const code = render('<button class="copy-code-btn absolute">Copy</button>')
     expect(code).toContain('/copy.js')
-    expect(code).not.toMatch(/initTheme|app\.js|runtime\.js/)
+    expect(code).toContain('initTheme()')
+    expect(code).not.toMatch(/app\.js|runtime\.js/)
 
     expect(code).not.toContain('/tabs.js')
     const both = render('<div data-rue-doc-code-tabs><button class="copy-code-btn"></button></div>')
