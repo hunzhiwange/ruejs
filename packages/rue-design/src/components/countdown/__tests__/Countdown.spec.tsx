@@ -1,7 +1,7 @@
 import { mountTestApp } from '../../__tests__/app-lifecycle'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { render, setReactiveScheduling } from '@rue-js/rue'
+import { ref, render, setReactiveScheduling } from '@rue-js/rue'
 import Countdown from '../index'
 
 setReactiveScheduling('sync')
@@ -94,6 +94,22 @@ describe('Countdown', () => {
     expect(getCountdownValue(spans[0])).toBe('10')
     expect(getCountdownDigits(spans[2])).toBe('2')
     expect(wrapper.textContent).toBe('hms')
+  })
+
+  it('updates item values without replacing the digit or its separator', async () => {
+    const c = document.createElement('div')
+    const remaining = ref(9)
+    const Demo = () => <Countdown items={[{ value: remaining.value }, { content: 's' }]} />
+    mountTestApp(c, () => render(<Demo />, c))
+    await waitCountdownRender()
+    const wrapper = c.querySelector('.countdown')!
+    const digit = wrapper.querySelector('span')!
+    const nodes = Array.from(wrapper.childNodes)
+    remaining.value = 8
+    await waitCountdownRender()
+    expect(getCountdownValue(digit)).toBe('8')
+    expect(nodes.every(n => n.parentNode === wrapper)).toBe(true)
+    expect(wrapper.textContent).toBe('s')
   })
 
   it('renders live countdown from target time and format', async () => {

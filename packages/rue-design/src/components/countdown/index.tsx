@@ -297,7 +297,18 @@ const Countdown: FC<CountdownProps> = ({
   onUnmounted(stopTimer)
 
   const resolvedClassName = computed(() => mergeClassName('countdown', className))
-  const hasItems = computed(() => !!(items && items.length))
+  // Track layout separately from values. Reading an item in the outer map
+  // would replace every digit and separator on each tick.
+  const digit = Symbol('countdown digit')
+  const shape = () => (items ?? []).map(item => (isValueItem(item) ? digit : item.content))
+  const slots = ref(shape())
+  watch(shape, next => {
+    const current = slots.value
+    if (next.length !== current.length || next.some((part, i) => !Object.is(part, current[i])))
+      slots.value = next
+  })
+  const hasItems = computed(() => slots.value.length > 0)
+  const valueAt = (index: number) => (items?.[index] ?? {}) as CountdownValueItem
   const usesTimerMode = computed(() => !hasItems.get() && value != null)
   const formatTokens = computed(() => parseFormat(format))
   const resolvedAriaLive = computed<CountdownAriaLive>(
@@ -310,20 +321,20 @@ const Countdown: FC<CountdownProps> = ({
   return (
     <span className={resolvedClassName.get()}>
       {hasItems.get()
-        ? (items ?? []).map(item =>
-            isValueItem(item) ? (
+        ? slots.value.map((literal, index) =>
+            literal === digit ? (
               <span
-                style={buildValueStyle(item.value, item.digits)}
-                aria-live={item.ariaLive ?? 'polite'}
-                aria-label={item.ariaLabel ?? String(item.value)}
-                data-countdown-value={String(item.value)}
-                {...(item.digits != null ? { 'data-countdown-digits': String(item.digits) } : {})}
-                className={item.className ? item.className.trim() : ''}
+                style={buildValueStyle(valueAt(index).value, valueAt(index).digits)}
+                aria-live={valueAt(index).ariaLive ?? 'polite'}
+                aria-label={valueAt(index).ariaLabel ?? String(valueAt(index).value)}
+                data-countdown-value={String(valueAt(index).value)}
+                data-countdown-digits={valueAt(index).digits}
+                className={valueAt(index).className?.trim() ?? ''}
               >
-                {item.children}
+                {valueAt(index).children}
               </span>
             ) : (
-              renderLiteralContent(item.content)
+              renderLiteralContent(literal)
             ),
           )
         : usesTimerMode.get()
