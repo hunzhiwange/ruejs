@@ -1,3 +1,16 @@
+## [0.9.20](https://github.com/hunzhiwange/ruejs/compare/v0.9.19...v0.9.20) (2026-12-20)
+
+
+### Bug Fixes
+
+* 修复单元测试错误 ([59409e9](https://github.com/hunzhiwange/ruejs/commit/59409e91f596461e04b57e324ff41ab20f01e202))
+
+
+### Features
+
+* 优化响应式 ([00299e7](https://github.com/hunzhiwange/ruejs/commit/00299e7f46f9d461a30df580f5d8fc1970d3b23a))
+* 继续优化响应式 ([e468a4e](https://github.com/hunzhiwange/ruejs/commit/e468a4e4d2ed2939f80d7bce0f6e276c00f29adc))
+
 ## [0.9.19](https://github.com/hunzhiwange/ruejs/compare/v0.9.18...v0.9.19) (2026-12-16)
 
 
