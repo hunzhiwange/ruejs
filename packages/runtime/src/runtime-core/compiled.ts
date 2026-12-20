@@ -509,7 +509,7 @@ export const adoptOwner = (owner: CompiledOwner, parent: CompiledOwner | undefin
   if (parent !== undefined) owners.get(parent)?.[OwnerField.Children].add(owner)
 }
 
-const withOwnerContext = <T>(owner: CompiledOwner, callback: () => T): T | undefined => {
+export const withOwnerContext = <T>(owner: CompiledOwner, callback: () => T): T | undefined => {
   const record = owners.get(owner)
   if (record === undefined || record[OwnerField.Disposed]) return undefined
   const previous = currentOwner

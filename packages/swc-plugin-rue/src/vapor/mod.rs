@@ -59,6 +59,8 @@ pub struct VaporTransform {
     pub renderable_local_scopes: Vec<HashSet<String>>,
     /// 当前可见的普通局部变量名栈；也承载作用域内对全局标量构造器的同名遮蔽
     pub plain_local_scopes: Vec<HashSet<String>>,
+    /// Original JSX containers whose direct prop read has a declared string type.
+    pub string_prop_children: std::rc::Rc<HashSet<swc_core::common::Span>>,
 }
 
 impl VaporTransform {

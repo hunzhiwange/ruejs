@@ -216,6 +216,8 @@ pub fn collect_idents_in_expr(expr: &Expr, acc: &mut HashSet<String>) {
 /// - 对象/数组/模板等结构中，只要子表达式含副作用，则整体视为副作用。
 pub fn expr_has_impure_ops(expr: &Expr, locals: &HashSet<String>) -> bool {
     match expr {
+        // Constructors may immediately execute user code (such as a Promise executor).
+        Expr::New(_) => true,
         Expr::Assign(a) => {
             match &a.left {
                 AssignTarget::Simple(SimpleAssignTarget::Member(m)) => {

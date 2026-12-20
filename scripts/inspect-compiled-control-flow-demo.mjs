@@ -14,26 +14,44 @@ const outputPath = '/tmp/rue-compiled-control-flow-output.mjs'
 const runnablePath = '/tmp/rue-compiled-control-flow-runnable.mjs'
 const bundlePath = '/tmp/rue-compiled-control-flow-bundle.js'
 
-const output = swc.transformSync(readFileSync(sourcePath, 'utf8'), {
-  filename: sourcePath,
-  jsc: {
-    parser: { syntax: 'typescript', tsx: true },
-    target: 'es2022',
-    transform: {
-      react: {
-        runtime: 'automatic',
-        importSource: '@rue-js',
-        development: false,
-        throwIfNamespace: false,
+const compile = filename =>
+  swc.transformSync(readFileSync(filename, 'utf8'), {
+    filename,
+    jsc: {
+      parser: { syntax: 'typescript', tsx: true },
+      target: 'es2022',
+      transform: {
+        react: {
+          runtime: 'automatic',
+          importSource: '@rue-js',
+          development: false,
+          throwIfNamespace: false,
+        },
+      },
+      experimental: {
+        runPluginFirst: true,
+        plugins: [[pluginPath, {}]],
       },
     },
-    experimental: {
-      plugins: [[pluginPath, {}]],
-    },
-  },
-  module: { type: 'es6' },
-}).code
+    module: { type: 'es6' },
+  }).code
 
+const output = compile(sourcePath)
+const page = compile(
+  resolve(root, 'app/pages/examples/compiled-control-flow/CompiledControlFlowDemo.tsx'),
+)
+assert.equal(
+  page
+    .split('\n')
+    .filter(
+      line =>
+        line.includes('_$template(') &&
+        line.includes('data-branch=') &&
+        line.includes('rue:text-hole:'),
+    ).length,
+  7,
+  'the FC-typed playground should emit the same seven branch templates as the fixture',
+)
 writeFileSync(outputPath, output)
 
 const declarationSlice = (name, nextName) => {
@@ -79,10 +97,7 @@ buildSync({
     resolveDir: root,
     sourcefile: 'compiled-control-flow-output.mjs',
   },
-  alias: {
-    '@rue-js/rue/internal': resolve(root, 'packages/rue/src/internal.ts'),
-    '@rue-js/runtime/internal': resolve(root, 'packages/runtime/src/internal.ts'),
-  },
+  conditions: ['development'],
   bundle: true,
   format: 'esm',
   platform: 'node',
@@ -183,10 +198,7 @@ const browserBuild = buildSync({
     resolveDir: root,
     sourcefile: 'compiled-control-flow-output.mjs',
   },
-  alias: {
-    '@rue-js/rue/internal': resolve(root, 'packages/rue/src/internal.ts'),
-    '@rue-js/runtime/internal': resolve(root, 'packages/runtime/src/internal.ts'),
-  },
+  conditions: ['development'],
   bundle: true,
   format: 'esm',
   platform: 'browser',

@@ -9,6 +9,8 @@ import {
   runOwnerLifecycle,
   runWithOwner,
   untrack,
+  withOwnerContext,
+  type CompiledOwner,
 } from '../runtime-core/compiled'
 import {
   createComment,
@@ -273,8 +275,68 @@ export const _$compiledBranchAt = (
   return runner
 }
 
-export const _$compiledBranch = (select: CompiledBranchFactory): BlockRecord =>
-  _$compiledRoot(parent => {
+type SetupRegion = {
+  <T>(key: string, initialize: () => T): T
+  iteration(key: string): string
+}
+type RegionalSelector = (region: SetupRegion) => CompiledBranchCase
+
+// Each mounted selector owns its cache. A loop path includes every enclosing
+// iteration, even when a conditional skipped setup in an earlier iteration.
+function regionalSelector(select: RegionalSelector): CompiledBranchFactory {
+  const entries = new Map<string, { owner: CompiledOwner; value: unknown }>()
+  const visited = new Set<string>()
+  const counts = new Map<string, number>()
+  const region: SetupRegion = <T>(key: string, initialize: () => T) => {
+    visited.add(key)
+    const cached = entries.get(key)
+    if (cached) return cached.value as T
+    const owner = createOwner()
+    try {
+      // A failed initializer has no cache entry. Its reads must be able to
+      // invalidate the selector so a caught exception can recover.
+      const value = withOwnerContext(owner, initialize) as T
+      entries.set(key, { owner, value })
+      return value
+    } catch (error) {
+      disposeOwner(owner)
+      throw error
+    }
+  }
+  region.iteration = key => {
+    const index = counts.get(key) ?? 0
+    counts.set(key, index + 1)
+    return key + '/' + index
+  }
+  return () => {
+    visited.clear()
+    counts.clear()
+    try {
+      return select(region)
+    } finally {
+      let errors: unknown[] | undefined
+      for (const [key, entry] of entries) {
+        if (visited.has(key)) continue
+        entries.delete(key)
+        try {
+          disposeOwner(entry.owner)
+        } catch (error) {
+          ;(errors ??= []).push(error)
+        }
+      }
+      if (errors?.length === 1) throw errors[0]
+      if (errors) throw new AggregateError(errors, 'setup region cleanup')
+    }
+  }
+}
+
+export function _$compiledBranch(select: CompiledBranchFactory): BlockRecord
+export function _$compiledBranch(select: RegionalSelector, regional: true): BlockRecord
+export function _$compiledBranch(
+  select: CompiledBranchFactory | RegionalSelector,
+  regional = false,
+): BlockRecord {
+  return _$compiledRoot(parent => {
     if (parent == null) throw new Error('A compiled branch requires a mount parent')
     const first = createTextNode('')
     const anchor = createComment('rue:compiled-branch')
@@ -284,6 +346,11 @@ export const _$compiledBranch = (select: CompiledBranchFactory): BlockRecord =>
       if (first.parentNode) removeChild(first.parentNode, first)
       if (anchor.parentNode) removeChild(anchor.parentNode, anchor)
     })
-    _$compiledBranchAt(parent, anchor, select)
+    _$compiledBranchAt(
+      parent,
+      anchor,
+      regional ? regionalSelector(select) : (select as CompiledBranchFactory),
+    )
     return [first, anchor]
   })
+}

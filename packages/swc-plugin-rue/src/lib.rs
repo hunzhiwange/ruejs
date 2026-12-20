@@ -42,6 +42,7 @@ mod server;
 mod state_path;
 #[cfg(test)]
 mod state_path_tests;
+mod string_props;
 mod text;
 mod transition_identity;
 mod utils;
@@ -193,6 +194,7 @@ fn run_full_transform_with_options(
         panic!("{}", error.message);
     }
     compiled_component::assert_closed_component_shapes(&program);
+    let string_prop_children = string_props::collect(&program);
     let props_components = compiled_props::components(&program);
     let mut p = program;
     if let Program::Module(module) = &mut p {
@@ -237,6 +239,7 @@ fn run_full_transform_with_options(
         static_templates,
         el_tag_by_ident: std::collections::HashMap::new(),
         renderable_local_scopes: Vec::new(),
+        string_prop_children: string_prop_children.into(),
         plain_local_scopes: Vec::new(),
     };
     element_builtin::register(&mut vapor_transform, &p);

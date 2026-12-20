@@ -36,6 +36,7 @@ fn transform_with_scope(scope: HashSet<String>) -> VaporTransform {
         static_templates: false,
         el_tag_by_ident: HashMap::new(),
         renderable_local_scopes: Vec::new(),
+        string_prop_children: Default::default(),
         plain_local_scopes: vec![scope],
     }
 }

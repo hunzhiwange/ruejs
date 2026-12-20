@@ -100,4 +100,8 @@ it('redirects the protected lab route until the actual demo toggle enables it', 
   routerDemoLabEnabled.value = true
   await router.push('/examples/router-demo/lab')
   expect(router.route.get()?.path).toBe('/examples/router-demo/lab')
+  expect(memory.pushes).toEqual([
+    '/examples/router-demo/guide/router/guards',
+    '/examples/router-demo/lab',
+  ])
 })

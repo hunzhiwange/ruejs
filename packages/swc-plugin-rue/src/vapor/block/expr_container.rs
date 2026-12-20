@@ -224,7 +224,7 @@ pub(crate) fn emit_compiled_text_binding(
         return None;
     };
     let inner = unwrap_expr(expr.as_ref());
-    if !is_compiled_text_value(vt, inner) {
+    if !vt.string_prop_children.contains(&container.span) && !is_compiled_text_value(vt, inner) {
         return None;
     }
 
@@ -303,6 +303,9 @@ pub(crate) fn is_compiled_text_container(
     vt: &VaporTransform,
     container: &JSXExprContainer,
 ) -> bool {
+    if vt.string_prop_children.contains(&container.span) {
+        return true;
+    }
     let JSXExpr::Expr(expr) = &container.expr else {
         return false;
     };
@@ -361,7 +364,7 @@ pub(crate) fn emit_compiled_text_effect(
         return None;
     };
     let inner = unwrap_expr(expr.as_ref());
-    if !is_compiled_text_value(vt, inner) {
+    if !vt.string_prop_children.contains(&container.span) && !is_compiled_text_value(vt, inner) {
         return None;
     }
 

@@ -4,6 +4,9 @@ use swc_core::common::{DUMMY_SP, SyntaxContext};
 use swc_core::ecma::ast::*;
 use swc_core::ecma::visit::{Visit, VisitMut, VisitMutWith, VisitWith};
 
+#[path = "nested_setup.rs"]
+mod nested_setup;
+
 #[cfg(test)]
 #[path = "compiled_component_tests.rs"]
 mod tests;
@@ -598,7 +601,8 @@ fn block_render_expr(block: &BlockStmt) -> Option<&Expr> {
                 }
                 render = Some(crate::utils::unwrap_expr(expr));
             }
-            Stmt::If(_)
+            Stmt::Block(_)
+            | Stmt::If(_)
             | Stmt::Switch(_)
             | Stmt::For(_)
             | Stmt::ForIn(_)
@@ -762,6 +766,10 @@ fn terminal_render_expr(stmt: &Stmt) -> Option<Expr> {
 }
 
 fn fallthrough_branch_render_expr(block: &BlockStmt) -> Option<Expr> {
+    legacy_branch_render_expr(block).or_else(|| nested_setup::representative(block, true))
+}
+
+fn legacy_branch_render_expr(block: &BlockStmt) -> Option<Expr> {
     if let Some(render) = branch_block_render_expr(block) {
         return Some(render);
     }
@@ -847,14 +855,16 @@ impl Visit for SelectorBindingCollector {
 }
 
 impl VisitMut for KeyCompiledBranchReturns {
+    fn visit_mut_class(&mut self, _: &mut Class) {}
     fn visit_mut_function(&mut self, _: &mut Function) {}
 
     fn visit_mut_arrow_expr(&mut self, _: &mut ArrowExpr) {}
 
     fn visit_mut_return_stmt(&mut self, return_stmt: &mut ReturnStmt) {
-        let Some(mut result) = return_stmt.arg.take() else {
-            return;
-        };
+        let mut result = return_stmt
+            .arg
+            .take()
+            .unwrap_or_else(|| Box::new(Expr::Lit(Lit::Null(Null { span: DUMMY_SP }))));
         if crate::utils::is_static_empty_like(result.as_ref()) {
             result = Box::new(Expr::JSXFragment(JSXFragment {
                 span: DUMMY_SP,
@@ -1322,6 +1332,50 @@ pub(crate) fn flatten_provider_child_plans(module: &mut Module) {
     module.visit_mut_with(&mut FlattenProviderChildPlans);
 }
 
+// Default exports have no required local binding. "default" cannot collide
+// with the identifier of another component declaration in this module.
+fn nested_function_candidate(
+    name: &str,
+    func: &Function,
+    hooks: &HashMap<String, String>,
+) -> Option<CompiledComponentCandidate> {
+    if func.is_async || func.is_generator {
+        return None;
+    }
+    let body = func.body.as_ref()?;
+    let render = nested_setup::representative(body, false).filter(contains_jsx)?;
+    let (props, destructured) = function_param(func)?;
+    analyze_candidate(name.to_owned(), props, destructured, body, &render, true, false, hooks)
+}
+
+fn nested_expression_candidate(
+    name: &str,
+    expr: &Expr,
+    hooks: &HashMap<String, String>,
+) -> Option<CompiledComponentCandidate> {
+    match expr {
+        Expr::Fn(func) => nested_function_candidate(name, &func.function, hooks),
+        Expr::Arrow(arrow) if !arrow.is_async && !arrow.is_generator => {
+            let BlockStmtOrExpr::BlockStmt(body) = arrow.body.as_ref() else {
+                return None;
+            };
+            let render = nested_setup::representative(body, false).filter(contains_jsx)?;
+            let (props, destructured) = component_param(&arrow.params)?;
+            analyze_candidate(
+                name.to_owned(),
+                props,
+                destructured,
+                body,
+                &render,
+                true,
+                false,
+                hooks,
+            )
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn analyze_module(module: &Module) -> CompiledComponentCandidates {
     let mut candidates = HashMap::new();
     let mut imported = HashSet::new();
@@ -1342,6 +1396,21 @@ pub(crate) fn analyze_module(module: &Module) -> CompiledComponentCandidates {
 
     for item in &module.body {
         match item {
+            ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultDecl(decl)) => {
+                if let DefaultDecl::Fn(func) = &decl.decl
+                    && let Some(candidate) =
+                        nested_function_candidate("default", &func.function, &hook_names)
+                {
+                    candidates.insert(candidate.name.clone(), candidate);
+                }
+            }
+            ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(decl)) => {
+                if let Some(candidate) =
+                    nested_expression_candidate("default", &decl.expr, &hook_names)
+                {
+                    candidates.insert(candidate.name.clone(), candidate);
+                }
+            }
             ModuleItem::Stmt(Stmt::Decl(Decl::Fn(decl)))
             | ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(ExportDecl {
                 decl: Decl::Fn(decl),
@@ -1397,6 +1466,14 @@ pub(crate) fn analyze_module(module: &Module) -> CompiledComponentCandidates {
                     continue;
                 };
                 let name = binding.id.sym.to_string();
+                if let Some(Expr::Fn(func)) = declarator.init.as_deref()
+                    && component_names.contains(&name)
+                    && let Some(candidate) =
+                        nested_function_candidate(&name, &func.function, &hook_names)
+                {
+                    candidates.insert(name, candidate);
+                    continue;
+                }
                 let Some(Expr::Arrow(arrow)) = declarator.init.as_deref() else {
                     continue;
                 };
@@ -2487,8 +2564,11 @@ fn lower_branch_render(
     candidate: &CompiledComponentCandidate,
     used_names: &mut HashSet<String>,
     prop_slots: &HashMap<String, Ident>,
+    setup_imports: &nested_setup::SetupBindings,
 ) -> Option<bool> {
-    if fallthrough_branch_render_expr(block).is_none() {
+    let legacy = legacy_branch_render_expr(block);
+    let structured = nested_setup::representative(block, legacy.is_none()).is_some();
+    if !structured && legacy.is_none() {
         return None;
     }
 
@@ -2528,6 +2608,8 @@ fn lower_branch_render(
         }
     }
 
+    let region_param = unique_ident("_$rueRegion", used_names);
+    let mut uses_regions = false;
     let source = std::mem::take(&mut block.stmts)
         .into_iter()
         .flat_map(expand_render_return)
@@ -2543,6 +2625,22 @@ fn lower_branch_render(
         prop_slots.values().map(|ident| ident.sym.to_string()).collect::<HashSet<_>>();
 
     for mut stmt in source {
+        if structured || matches!(stmt, Stmt::If(_)) {
+            let mut sites = nested_setup::Sites {
+                setup: region_param.clone(),
+                count: region_index,
+                imports: setup_imports,
+                used: used_names,
+                path: None,
+            };
+            stmt.visit_mut_with(&mut sites);
+            uses_regions |= sites.count != region_index;
+            region_index = sites.count;
+            if structured {
+                branch_stmts.push(stmt);
+                continue;
+            }
+        }
         let is_boundary = matches!(stmt, Stmt::If(_) | Stmt::Switch(_) | Stmt::Return(_));
         if !is_boundary {
             region.push(stmt);
@@ -2567,6 +2665,13 @@ fn lower_branch_render(
         branch_stmts.push(stmt);
     }
 
+    // Implicit completion (for example a switch with no matching case) is empty.
+    if structured {
+        branch_stmts.push(Stmt::Return(ReturnStmt {
+            span: DUMMY_SP,
+            arg: Some(Box::new(empty_render_expr())),
+        }));
+    }
     let mut bindings = SelectorBindingCollector::default();
     branch_stmts.visit_with(&mut bindings);
     let mut returns = ComponentReturnCounter::default();
@@ -2580,12 +2685,14 @@ fn lower_branch_render(
         // compiled block already owns fine-grained bindings, so refreshing it merely replaces
         // stable DOM (and drops input focus/composition state) whenever setup reads invalidate
         // the selector.
-        allow_same_key_refresh: returns.count > 1 && !has_stable_setup_effects,
+        allow_same_key_refresh: structured
+            || uses_regions
+            || (returns.count > 1 && !has_stable_setup_effects),
     });
 
     let factory = Expr::Arrow(ArrowExpr {
         span: DUMMY_SP,
-        params: vec![],
+        params: if uses_regions { vec![Pat::Ident(region_param.into())] } else { vec![] },
         body: Box::new(BlockStmtOrExpr::BlockStmt(BlockStmt {
             span: DUMMY_SP,
             ctxt: SyntaxContext::empty(),
@@ -2597,12 +2704,20 @@ fn lower_branch_render(
         return_type: None,
         ctxt: SyntaxContext::empty(),
     });
-    let branch = crate::emit::call_ident("_$compiledBranch", vec![factory]);
+    let mut args = vec![factory];
+    if uses_regions {
+        args.push(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })));
+    }
+    let branch = crate::emit::call_ident("_$compiledBranch", args);
     block.stmts.push(Stmt::Return(ReturnStmt { span: DUMMY_SP, arg: Some(Box::new(branch)) }));
     Some(has_setup_regions)
 }
 
-fn rewrite_block(block: &mut BlockStmt, candidate: &CompiledComponentCandidate) {
+fn rewrite_block(
+    block: &mut BlockStmt,
+    candidate: &CompiledComponentCandidate,
+    setup_imports: &nested_setup::SetupBindings,
+) {
     let mut scalar_detector = ScalarSetupDetector::default();
     block.visit_with(&mut scalar_detector);
     let scalar_only = scalar_detector.signal && !scalar_detector.other && !candidate.branching;
@@ -2649,7 +2764,7 @@ fn rewrite_block(block: &mut BlockStmt, candidate: &CompiledComponentCandidate) 
 
     if candidate.branching {
         let Some(has_setup_regions) =
-            lower_branch_render(block, candidate, &mut used.names, &slots)
+            lower_branch_render(block, candidate, &mut used.names, &slots, setup_imports)
         else {
             return;
         };
@@ -2721,7 +2836,11 @@ fn rewrite_block(block: &mut BlockStmt, candidate: &CompiledComponentCandidate) 
     block.stmts = slot_declarations;
 }
 
-fn rewrite_arrow(arrow: &mut ArrowExpr, candidate: &CompiledComponentCandidate) {
+fn rewrite_arrow(
+    arrow: &mut ArrowExpr,
+    candidate: &CompiledComponentCandidate,
+    setup_imports: &nested_setup::SetupBindings,
+) {
     if !candidate.destructured_props.is_empty() {
         let props = Pat::Ident(BindingIdent {
             id: crate::emit::ident(&candidate.props_name),
@@ -2741,11 +2860,15 @@ fn rewrite_arrow(arrow: &mut ArrowExpr, candidate: &CompiledComponentCandidate) 
         }));
     }
     if let BlockStmtOrExpr::BlockStmt(block) = arrow.body.as_mut() {
-        rewrite_block(block, candidate);
+        rewrite_block(block, candidate, setup_imports);
     }
 }
 
-fn rewrite_function(function: &mut Function, candidate: &CompiledComponentCandidate) {
+fn rewrite_function(
+    function: &mut Function,
+    candidate: &CompiledComponentCandidate,
+    setup_imports: &nested_setup::SetupBindings,
+) {
     if !candidate.destructured_props.is_empty() {
         let props = Param {
             span: DUMMY_SP,
@@ -2762,7 +2885,7 @@ fn rewrite_function(function: &mut Function, candidate: &CompiledComponentCandid
         }
     }
     if let Some(block) = &mut function.body {
-        rewrite_block(block, candidate);
+        rewrite_block(block, candidate, setup_imports);
     }
 }
 
@@ -2770,15 +2893,34 @@ pub(crate) fn transform_module(module: &mut Module, candidates: &CompiledCompone
     if candidates.is_empty() {
         return;
     }
+    let setup_imports = nested_setup::imports(module);
     for item in &mut module.body {
         match item {
+            ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultDecl(decl)) => {
+                if let DefaultDecl::Fn(func) = &mut decl.decl
+                    && let Some(candidate) = candidates.get("default")
+                {
+                    rewrite_function(&mut func.function, candidate, &setup_imports);
+                }
+            }
+            ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(decl)) => {
+                if let Some(candidate) = candidates.get("default") {
+                    match decl.expr.as_mut() {
+                        Expr::Arrow(arrow) => rewrite_arrow(arrow, candidate, &setup_imports),
+                        Expr::Fn(func) => {
+                            rewrite_function(&mut func.function, candidate, &setup_imports)
+                        }
+                        _ => {}
+                    }
+                }
+            }
             ModuleItem::Stmt(Stmt::Decl(Decl::Fn(decl)))
             | ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(ExportDecl {
                 decl: Decl::Fn(decl),
                 ..
             })) => {
                 if let Some(candidate) = candidates.get(decl.ident.sym.as_ref()) {
-                    rewrite_function(&mut decl.function, candidate);
+                    rewrite_function(&mut decl.function, candidate, &setup_imports);
                 }
             }
             ModuleItem::Stmt(Stmt::Decl(Decl::Var(var)))
@@ -2793,8 +2935,12 @@ pub(crate) fn transform_module(module: &mut Module, candidates: &CompiledCompone
                     let Some(candidate) = candidates.get(binding.id.sym.as_ref()) else {
                         continue;
                     };
-                    if let Some(Expr::Arrow(arrow)) = declarator.init.as_deref_mut() {
-                        rewrite_arrow(arrow, candidate);
+                    match declarator.init.as_deref_mut() {
+                        Some(Expr::Arrow(arrow)) => rewrite_arrow(arrow, candidate, &setup_imports),
+                        Some(Expr::Fn(func)) => {
+                            rewrite_function(&mut func.function, candidate, &setup_imports)
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -2808,6 +2954,7 @@ pub(crate) fn transform_module(module: &mut Module, candidates: &CompiledCompone
     // is evaluated only once when mounted. Keep this pass scoped to nested, PascalCase variable
     // factories so ordinary JSX callbacks (map renderers, event callbacks, etc.) are untouched.
     struct NestedComponentTransformer<'a> {
+        setup_imports: &'a nested_setup::SetupBindings,
         depth: usize,
         hook_names: &'a HashMap<String, String>,
     }
@@ -2885,12 +3032,16 @@ pub(crate) fn transform_module(module: &mut Module, candidates: &CompiledCompone
             let Some(candidate) = candidate else {
                 return;
             };
-            rewrite_arrow(arrow, &candidate);
+            rewrite_arrow(arrow, &candidate, self.setup_imports);
         }
     }
 
     let hook_names = imported_hook_names(module);
-    module.visit_mut_with(&mut NestedComponentTransformer { depth: 0, hook_names: &hook_names });
+    module.visit_mut_with(&mut NestedComponentTransformer {
+        setup_imports: &setup_imports,
+        depth: 0,
+        hook_names: &hook_names,
+    });
 }
 
 #[derive(Default)]
