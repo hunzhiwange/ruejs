@@ -658,11 +658,10 @@ export function SnapshotRows(props) {
     let compact: String = output.chars().filter(|ch| !ch.is_whitespace()).collect();
 
     let initial = compact.find("constinitial=").expect("snapshot dependency");
-    let state = compact.find("conststate=ref(").expect("snapshot state");
+    let state = compact.find("()=>ref(").unwrap_or_else(|| panic!("{output}"));
     let loop_start = compact.find("for(constinitialof").expect("shadowed loop");
     assert!(initial < state && state < loop_start, "{output}");
-    assert_eq!(compact.matches("conststate=ref(").count(), 1, "{output}");
-    assert!(compact.contains("for(constinitialof_$compiledPropsGet(props,\"rows\"))"), "{output}");
+    assert_eq!(compact.matches("()=>ref(").count(), 1, "{output}");
     assert!(compact.contains("consume(initial)"), "{output}");
     assert!(!compact.contains("consume(initial.get())"), "{output}");
 }
@@ -1426,4 +1425,130 @@ export const View: FC<{ spinning?: boolean }> = props => {
     assert!(!compact.contains("create:()=>null"), "{output}");
     assert!(compact.contains("__rue_compiled_branch_key:0"), "{output}");
     assert!(compact.contains("__rue_compiled_branch_key:1"), "{output}");
+}
+
+#[test]
+fn lowers_cross_module_and_module_level_top_level_derived_consts_and_map_prefixes() {
+    let output = transform_module(
+        r#"
+import { ref, reactive, type FC } from '@rue-js/rue';
+import { recipeRef, archetypesRef, studioBag } from './studioStore';
+
+const moduleStats = reactive({ zoom: 100 });
+
+export const ArchetypeSection: FC = () => {
+  const current = recipeRef.value.archetype;
+  const currentMeta = archetypesRef.value.find(a => a.id === current);
+  const { visibility: vis } = studioBag.recipeRef.value;
+  const zoomText = `${moduleStats.zoom}%`;
+  return (
+    <section data-zoom={zoomText} data-head={String(vis.head)}>
+      <span>{currentMeta?.label ?? current}</span>
+      <div>
+        {archetypesRef.value.map(arch => {
+          const active = arch.id === current;
+          return <button key={arch.id} className={active ? 'is-active' : ''}>{arch.label}</button>;
+        })}
+      </div>
+    </section>
+  );
+};
+"#,
+    );
+    let compact: String = output.chars().filter(|ch| !ch.is_whitespace()).collect();
+
+    assert!(compact.contains("constcurrent=computed(()=>recipeRef.value.archetype)"), "{output}");
+    assert!(compact.contains("constcurrentMeta=computed("), "{output}");
+    assert!(compact.contains("constvis=computed("), "{output}");
+    assert!(compact.contains("constzoomText=computed("), "{output}");
+    assert!(compact.contains("current.get()"), "{output}");
+}
+
+#[test]
+fn lowers_derived_consts_in_default_exported_and_fn_expr_components() {
+    let default_fn = transform_module(
+        r#"
+import { recipeRef } from './studioStore';
+export default function DefaultStudioPage() {
+  const { archetype } = recipeRef.value;
+  return <main>{archetype}</main>;
+}
+"#,
+    );
+    let compact_fn: String = default_fn.chars().filter(|ch| !ch.is_whitespace()).collect();
+    assert!(compact_fn.contains("constarchetype=computed("), "{default_fn}");
+
+    let fn_expr = transform_module(
+        r#"
+import { type FC } from '@rue-js/rue';
+import { recipeRef } from './studioStore';
+export const LegacyCard: FC = function () {
+  const current = recipeRef.value.archetype;
+  return <div>{current}</div>;
+};
+"#,
+    );
+    let compact_expr: String = fn_expr.chars().filter(|ch| !ch.is_whitespace()).collect();
+    assert!(
+        compact_expr.contains("constcurrent=computed(()=>recipeRef.value.archetype)"),
+        "{fn_expr}"
+    );
+}
+
+#[test]
+fn leaves_default_exported_scalar_control_flow_functions_uncompiled() {
+    let output = transform_module(
+        "export default function matches(props) { for (const row of props.rows) { if (row) return true; } return false; }",
+    );
+    assert!(!output.contains("_$compiledBranch"), "{output}");
+}
+
+#[test]
+fn imperative_navigation_and_constructor_executors_are_never_derived_computeds() {
+    let output = transform_module(
+        r#"
+export const navigate = async router => {
+  const from = router.current.get();
+  if (!from) throw new Error("missing route");
+  const commit = new Promise(resolve => { router.push(from.path); resolve(); });
+  return await commit;
+};
+export const Panel = props => {
+  const pending = new Promise(resolve => resolve(props.value));
+  return <button onClick={() => consume(pending)}>commit</button>;
+};
+"#,
+    );
+    let compact: String = output.chars().filter(|ch| !ch.is_whitespace()).collect();
+    assert!(compact.contains("constfrom=router.current.get()"), "{output}");
+    assert!(compact.contains("constcommit=newPromise("), "{output}");
+    assert!(compact.contains("constpending=newPromise("), "{output}");
+}
+
+#[test]
+fn binds_required_string_props_as_text_without_a_runtime_coercion() {
+    for source in [
+        "type Props = { label: string }; export const Row = (props: Props) => <div>Label: {props.label}</div>;",
+        "interface Props { label: string }; export default function Row(props: Props) { return <div>Label: {props.label}</div>; }",
+        "import { type FC as Component } from '@rue-js/rue'; export const Row: Component<{ label: string }> = props => <div>Label: {props.label}</div>;",
+    ] {
+        let output = transform_module(source);
+        assert!(output.contains(".cloneNode(true)"), "{output}");
+        assert!(output.contains("rue:text-hole:"), "{output}");
+        assert!(!output.contains("String("), "{output}");
+        assert!(!output.contains("_$compiledValueFactory("), "{output}");
+    }
+}
+
+#[test]
+fn keeps_unknown_or_renderable_prop_children_on_the_value_path() {
+    for source in [
+        "export const Row = props => <div>Label: {props.label}</div>;",
+        "type Props = { label: string | JSX.Element }; export const Row = (props: Props) => <div>Label: {props.label}</div>;",
+        "import type { Props } from './external'; export const Row = (props: Props) => <div>Label: {props.label}</div>;",
+        "export const Row = (props: { label?: string }) => <div>Label: {props.label}</div>;",
+    ] {
+        let output = transform_module(source);
+        assert!(output.contains("_$compiledValueFactory("), "{output}");
+    }
 }

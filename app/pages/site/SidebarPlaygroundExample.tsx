@@ -74,6 +74,11 @@ export const SECTIONS_BY_TYPE: Record<'examples', SidebarSection[]> = {
           href: '/examples/compiled-control-flow',
         },
         {
+          id: 'nested-setup-regions',
+          title: '嵌套控制流与 setup 清理',
+          href: '/examples/nested-setup-regions',
+        },
+        {
           id: 'form-bindings',
           title: '表单绑定',
           href: '/examples/form-bindings',
@@ -102,6 +107,11 @@ export const SECTIONS_BY_TYPE: Record<'examples', SidebarSection[]> = {
           id: 'props-setup-boundary',
           title: 'Props 与 useSetup',
           href: '/examples/props-setup-boundary',
+        },
+        {
+          id: 'top-level-derived-reactivity',
+          title: '顶层派生与解构响应式',
+          href: '/examples/top-level-derived-reactivity',
         },
         {
           id: 'slots',

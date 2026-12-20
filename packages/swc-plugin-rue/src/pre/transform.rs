@@ -13,13 +13,16 @@ use swc_core::plugin::proxies::PluginCommentsProxy;
 
 use super::for_directive;
 use super::helpers::{
-    arrow_has_reactive_render_control, collect_param_idents, has_component_render_return_in_block,
-    is_fc_pat, is_untyped_arrow_component_decl, lower_props_derived_consts_in_arrow_with_inputs,
-    lower_props_derived_consts_in_function_with_inputs, process_fn_decl, process_function,
-    process_var_decl, rewrite_component_props_destructure_in_arrow,
+    arrow_has_reactive_render_control, collect_module_reactive_source_names, collect_param_idents,
+    has_component_render_return_in_block, is_arrow_component_expr, is_fc_pat,
+    is_untyped_arrow_component_decl, is_untyped_fn_expr_component_decl,
+    lower_props_derived_consts_in_arrow_with_sources,
+    lower_props_derived_consts_in_function_with_sources, process_arrow_component, process_fn_decl,
+    process_function, process_var_decl, rewrite_component_props_destructure_in_arrow,
     rewrite_component_props_destructure_in_arrow_with_ident,
     rewrite_component_props_destructure_in_function,
     rewrite_component_props_destructure_in_function_with_ident, should_transform_fn_decl,
+    should_transform_function,
 };
 use super::if_directive;
 use super::model_directive;
@@ -71,6 +74,7 @@ pub struct PreTransform {
     hook_index_stack: Vec<usize>,
     compiled_runtime_bindings: HashSet<String>,
     compiled_component_names: HashSet<String>,
+    module_reactive_sources: HashSet<String>,
     in_compiled_component: bool,
 }
 
@@ -145,6 +149,7 @@ impl VisitMut for PreTransform {
                 _ => None,
             })
             .collect();
+        self.module_reactive_sources = collect_module_reactive_source_names(m);
         // 进入模块作用域：记录 scope，并初始化当前作用域的 hook 索引
         self.next_scope += 1;
         self.scope_stack.push(self.next_scope);
@@ -214,7 +219,128 @@ impl VisitMut for PreTransform {
         if !self.in_component && arrow_has_reactive_render_control(arrow) {
             let reactive_prop_aliases = collect_param_idents(&arrow.params);
             rewrite_component_props_destructure_in_arrow(arrow);
-            lower_props_derived_consts_in_arrow_with_inputs(arrow, reactive_prop_aliases);
+            lower_props_derived_consts_in_arrow_with_sources(
+                arrow,
+                reactive_prop_aliases,
+                &self.module_reactive_sources,
+                false,
+            );
+        }
+    }
+
+    fn visit_mut_export_default_decl(&mut self, decl: &mut ExportDefaultDecl) {
+        let is_comp = match &decl.decl {
+            DefaultDecl::Fn(fn_expr) => should_transform_function(&fn_expr.function),
+            _ => false,
+        };
+        let is_compiled = match &decl.decl {
+            DefaultDecl::Fn(fn_expr) => fn_expr
+                .ident
+                .as_ref()
+                .is_some_and(|id| self.compiled_component_names.contains(id.sym.as_ref())),
+            _ => false,
+        };
+        let is_compiled = is_compiled || self.compiled_component_names.contains("default");
+        let is_comp = is_comp || is_compiled;
+        if is_comp && let DefaultDecl::Fn(fn_expr) = &mut decl.decl {
+            let params: Vec<Pat> =
+                fn_expr.function.params.iter().map(|param| param.pat.clone()).collect();
+            let reactive_prop_aliases = collect_param_idents(&params);
+            if let (Some(props), Some(body)) = (
+                fn_expr.function.params.first().and_then(|param| match &param.pat {
+                    Pat::Ident(binding) => Some(binding.id.clone()),
+                    _ => None,
+                }),
+                fn_expr.function.body.as_mut(),
+            ) {
+                crate::compiled_props::lower_body_props_destructure(body, &props);
+            }
+            if !is_compiled {
+                rewrite_component_props_destructure_in_function(&mut fn_expr.function);
+            }
+            lower_props_derived_consts_in_function_with_sources(
+                &mut fn_expr.function,
+                reactive_prop_aliases,
+                &self.module_reactive_sources,
+                is_compiled,
+            );
+        }
+
+        let prev = self.in_component;
+        let prev_compiled = self.in_compiled_component;
+        if is_comp {
+            self.in_component = true;
+            self.in_compiled_component = is_compiled;
+        }
+        decl.visit_mut_children_with(self);
+        self.in_component = prev;
+        self.in_compiled_component = prev_compiled;
+    }
+
+    fn visit_mut_export_default_expr(&mut self, decl: &mut ExportDefaultExpr) {
+        if self.compiled_component_names.contains("default") {
+            let prev = self.in_component;
+            let prev_compiled = self.in_compiled_component;
+            self.in_component = true;
+            self.in_compiled_component = true;
+            decl.visit_mut_children_with(self);
+            self.in_component = prev;
+            self.in_compiled_component = prev_compiled;
+            return;
+        }
+        let is_arrow_comp =
+            matches!(decl.expr.as_ref(), Expr::Arrow(arrow) if is_arrow_component_expr(arrow));
+        let is_fn_comp = matches!(decl.expr.as_ref(), Expr::Fn(fn_expr) if should_transform_function(&fn_expr.function));
+        let is_comp = is_arrow_comp || is_fn_comp;
+
+        if is_arrow_comp && let Expr::Arrow(arrow) = decl.expr.as_mut() {
+            let reactive_prop_aliases = collect_param_idents(&arrow.params);
+            if let (Some(Pat::Ident(binding)), BlockStmtOrExpr::BlockStmt(body)) =
+                (arrow.params.first(), arrow.body.as_mut())
+            {
+                crate::compiled_props::lower_body_props_destructure(body, &binding.id);
+            }
+            rewrite_component_props_destructure_in_arrow(arrow);
+            lower_props_derived_consts_in_arrow_with_sources(
+                arrow,
+                reactive_prop_aliases,
+                &self.module_reactive_sources,
+                false,
+            );
+        } else if is_fn_comp && let Expr::Fn(fn_expr) = decl.expr.as_mut() {
+            let params: Vec<Pat> =
+                fn_expr.function.params.iter().map(|param| param.pat.clone()).collect();
+            let reactive_prop_aliases = collect_param_idents(&params);
+            if let (Some(props), Some(body)) = (
+                fn_expr.function.params.first().and_then(|param| match &param.pat {
+                    Pat::Ident(binding) => Some(binding.id.clone()),
+                    _ => None,
+                }),
+                fn_expr.function.body.as_mut(),
+            ) {
+                crate::compiled_props::lower_body_props_destructure(body, &props);
+            }
+            rewrite_component_props_destructure_in_function(&mut fn_expr.function);
+            lower_props_derived_consts_in_function_with_sources(
+                &mut fn_expr.function,
+                reactive_prop_aliases,
+                &self.module_reactive_sources,
+                false,
+            );
+        }
+
+        let prev = self.in_component;
+        let prev_compiled = self.in_compiled_component;
+        if is_comp {
+            self.in_component = true;
+            self.in_compiled_component = false;
+        }
+        decl.visit_mut_children_with(self);
+        self.in_component = prev;
+        self.in_compiled_component = prev_compiled;
+
+        if is_arrow_comp && let Expr::Arrow(arrow) = decl.expr.as_mut() {
+            process_arrow_component(arrow);
         }
     }
 
@@ -235,8 +361,8 @@ impl VisitMut for PreTransform {
 
     fn visit_mut_fn_decl(&mut self, f: &mut FnDecl) {
         // 判定该函数声明是否作为组件处理（返回 JSX 或返回类型为 JSX.Element）
-        let is_comp = should_transform_fn_decl(f);
         let is_compiled = self.compiled_component_names.contains(f.ident.sym.as_ref());
+        let is_comp = is_compiled || should_transform_fn_decl(f);
         if is_comp && !is_compiled {
             let params: Vec<Pat> =
                 f.function.params.iter().map(|param| param.pat.clone()).collect();
@@ -259,9 +385,11 @@ impl VisitMut for PreTransform {
             } else {
                 rewrite_component_props_destructure_in_function(&mut f.function);
             }
-            lower_props_derived_consts_in_function_with_inputs(
+            lower_props_derived_consts_in_function_with_sources(
                 &mut f.function,
                 reactive_prop_aliases,
+                &self.module_reactive_sources,
+                false,
             );
         } else if is_comp && is_compiled {
             let reactive_prop_aliases: HashSet<String> = f
@@ -283,9 +411,11 @@ impl VisitMut for PreTransform {
             ) {
                 crate::compiled_props::lower_body_props_destructure(body, &props);
             }
-            lower_props_derived_consts_in_function_with_inputs(
+            lower_props_derived_consts_in_function_with_sources(
                 &mut f.function,
                 reactive_prop_aliases,
+                &self.module_reactive_sources,
+                true,
             );
         }
         let prev = self.in_component;
@@ -308,9 +438,12 @@ impl VisitMut for PreTransform {
     }
 
     fn visit_mut_var_decl(&mut self, v: &mut VarDecl) {
-        // 判定变量声明是否是组件（显式 FC 或未标注但返回 JSX 的箭头函数）
-        let is_comp =
-            v.decls.iter().any(|d| is_fc_pat(&d.name) || is_untyped_arrow_component_decl(d));
+        // 判定变量声明是否是组件（显式 FC 或未标注但返回 JSX 的箭头函数/函数表达式）
+        let is_comp = v.decls.iter().any(|d| {
+            is_fc_pat(&d.name)
+                || is_untyped_arrow_component_decl(d)
+                || is_untyped_fn_expr_component_decl(d)
+        });
         let compiled_decl = v.decls.iter().find_map(|decl| match &decl.name {
             Pat::Ident(binding)
                 if self.compiled_component_names.contains(binding.id.sym.as_ref()) =>
@@ -321,48 +454,116 @@ impl VisitMut for PreTransform {
         });
         if is_comp && compiled_decl.is_none() {
             for decl in &mut v.decls {
-                let is_decl_comp = is_fc_pat(&decl.name) || is_untyped_arrow_component_decl(decl);
+                let is_decl_comp = is_fc_pat(&decl.name)
+                    || is_untyped_arrow_component_decl(decl)
+                    || is_untyped_fn_expr_component_decl(decl);
                 if !is_decl_comp {
                     continue;
                 }
-                if let Some(Expr::Arrow(arrow)) = decl.init.as_mut().map(|expr| expr.as_mut()) {
-                    let reactive_prop_aliases = collect_param_idents(&arrow.params);
-                    if let (Some(Pat::Ident(binding)), BlockStmtOrExpr::BlockStmt(body)) =
-                        (arrow.params.first(), arrow.body.as_mut())
-                    {
-                        crate::compiled_props::lower_body_props_destructure(body, &binding.id);
-                    }
-                    if self.in_component {
-                        let nested_props_ident = format!("__rue_nested_props_{}", self.next_scope);
-                        rewrite_component_props_destructure_in_arrow_with_ident(
+                match decl.init.as_mut().map(|expr| expr.as_mut()) {
+                    Some(Expr::Arrow(arrow)) => {
+                        let reactive_prop_aliases = collect_param_idents(&arrow.params);
+                        if let (Some(Pat::Ident(binding)), BlockStmtOrExpr::BlockStmt(body)) =
+                            (arrow.params.first(), arrow.body.as_mut())
+                        {
+                            crate::compiled_props::lower_body_props_destructure(body, &binding.id);
+                        }
+                        if self.in_component {
+                            let nested_props_ident =
+                                format!("__rue_nested_props_{}", self.next_scope);
+                            rewrite_component_props_destructure_in_arrow_with_ident(
+                                arrow,
+                                &nested_props_ident,
+                            );
+                        } else {
+                            rewrite_component_props_destructure_in_arrow(arrow);
+                        }
+                        lower_props_derived_consts_in_arrow_with_sources(
                             arrow,
-                            &nested_props_ident,
+                            reactive_prop_aliases,
+                            &self.module_reactive_sources,
+                            false,
                         );
-                    } else {
-                        rewrite_component_props_destructure_in_arrow(arrow);
                     }
-                    lower_props_derived_consts_in_arrow_with_inputs(arrow, reactive_prop_aliases);
+                    Some(Expr::Fn(fn_expr)) => {
+                        let params: Vec<Pat> =
+                            fn_expr.function.params.iter().map(|param| param.pat.clone()).collect();
+                        let reactive_prop_aliases = collect_param_idents(&params);
+                        if let (Some(props), Some(body)) = (
+                            fn_expr.function.params.first().and_then(|param| match &param.pat {
+                                Pat::Ident(binding) => Some(binding.id.clone()),
+                                _ => None,
+                            }),
+                            fn_expr.function.body.as_mut(),
+                        ) {
+                            crate::compiled_props::lower_body_props_destructure(body, &props);
+                        }
+                        if self.in_component {
+                            let nested_props_ident =
+                                format!("__rue_nested_props_{}", self.next_scope);
+                            rewrite_component_props_destructure_in_function_with_ident(
+                                &mut fn_expr.function,
+                                &nested_props_ident,
+                            );
+                        } else {
+                            rewrite_component_props_destructure_in_function(&mut fn_expr.function);
+                        }
+                        lower_props_derived_consts_in_function_with_sources(
+                            &mut fn_expr.function,
+                            reactive_prop_aliases,
+                            &self.module_reactive_sources,
+                            false,
+                        );
+                    }
+                    _ => {}
                 }
             }
         } else if is_comp && compiled_decl.is_some() {
             // 深编译组件仍需在 JSX lowering 前处理响应式状态与 composable 的派生快照；
             // compiled component pass 会继续负责 setup 槽位与细粒度 DOM effects。
             for decl in &mut v.decls {
-                let Some(Expr::Arrow(arrow)) = decl.init.as_mut().map(|expr| expr.as_mut()) else {
-                    continue;
-                };
-                let reactive_prop_aliases = collect_param_idents(&arrow.params);
-                if let (Some(Pat::Ident(binding)), BlockStmtOrExpr::BlockStmt(body)) =
-                    (arrow.params.first(), arrow.body.as_mut())
-                {
-                    crate::compiled_props::lower_body_props_destructure(body, &binding.id);
+                match decl.init.as_mut().map(|expr| expr.as_mut()) {
+                    Some(Expr::Arrow(arrow)) => {
+                        let reactive_prop_aliases = collect_param_idents(&arrow.params);
+                        if let (Some(Pat::Ident(binding)), BlockStmtOrExpr::BlockStmt(body)) =
+                            (arrow.params.first(), arrow.body.as_mut())
+                        {
+                            crate::compiled_props::lower_body_props_destructure(body, &binding.id);
+                        }
+                        lower_props_derived_consts_in_arrow_with_sources(
+                            arrow,
+                            reactive_prop_aliases,
+                            &self.module_reactive_sources,
+                            true,
+                        );
+                    }
+                    Some(Expr::Fn(fn_expr)) => {
+                        let params: Vec<Pat> =
+                            fn_expr.function.params.iter().map(|param| param.pat.clone()).collect();
+                        let reactive_prop_aliases = collect_param_idents(&params);
+                        if let (Some(props), Some(body)) = (
+                            fn_expr.function.params.first().and_then(|param| match &param.pat {
+                                Pat::Ident(binding) => Some(binding.id.clone()),
+                                _ => None,
+                            }),
+                            fn_expr.function.body.as_mut(),
+                        ) {
+                            crate::compiled_props::lower_body_props_destructure(body, &props);
+                        }
+                        lower_props_derived_consts_in_function_with_sources(
+                            &mut fn_expr.function,
+                            reactive_prop_aliases,
+                            &self.module_reactive_sources,
+                            true,
+                        );
+                    }
+                    _ => {}
                 }
-                lower_props_derived_consts_in_arrow_with_inputs(arrow, reactive_prop_aliases);
             }
         }
         let prev = self.in_component;
         let prev_compiled = self.in_compiled_component;
-        if is_comp {
+        if is_comp || compiled_decl.is_some() {
             self.in_component = true;
             self.in_compiled_component = compiled_decl.is_some();
         }

@@ -2989,3 +2989,58 @@ fn lowers_props_derived_consts_declared_after_an_early_render_return() {
     assert!(out.contains("constlabel=computed(()=>__rue_phase2_page.get()+1);"), "{out}");
     assert!(out.contains("return<b>{page.get()}{label.get()}</b>;"), "{out}");
 }
+
+#[test]
+fn lowers_external_store_ref_signal_and_helper_derived_consts_with_untracked_priming() {
+    let mut fn_decl = parse_fn_decl(
+        "function ArchetypeSection() { const current = recipeRef.value.archetype; function findMeta() { return store.archetypesRef.value.find(a => a.id === current); } const meta = findMeta(); const theme = themeSig.get(); const count = store.getPath('count'); return <section data-theme={theme} data-count={count}>{current}:{meta?.label}</section>; }",
+    );
+
+    assert!(lower_props_derived_consts_in_function(&mut fn_decl.function));
+    let out = compact(&emit_stmts(vec![Stmt::Decl(Decl::Fn(fn_decl))]));
+
+    assert!(
+        out.contains(
+            "constcurrent=computed(()=>recipeRef.value.archetype);untrack(()=>current.get());"
+        ),
+        "{out}"
+    );
+    assert!(out.contains("constmeta=computed(()=>findMeta());untrack(()=>meta.get());"), "{out}");
+    assert!(
+        out.contains("consttheme=computed(()=>themeSig.get());untrack(()=>theme.get());"),
+        "{out}"
+    );
+    assert!(
+        out.contains("constcount=computed(()=>store.getPath('count'));untrack(()=>count.get());"),
+        "{out}"
+    );
+    assert!(out.contains("a.id===__rue_phase2_current.get()"), "{out}");
+}
+
+#[test]
+fn does_not_treat_local_plain_objects_or_shadowed_callback_params_as_external_refs() {
+    let mut fn_decl = parse_fn_decl(
+        "function StaticList() { const option = { value: 'plain' }; const picked = option.value; const labels = STATIC_ITEMS.map(item => item.value); return <div>{picked}:{labels.join(',')}</div>; }",
+    );
+
+    assert!(!lower_props_derived_consts_in_function(&mut fn_decl.function));
+}
+
+#[test]
+fn expands_and_lowers_reactive_object_and_array_destructurings_while_skipping_mutated_copies() {
+    let mut fn_decl = parse_fn_decl(
+        "function Panel() { const { archetype, visibility: vis = defaultVis, nested: { badge = '默认' } } = recipeRef.value; const summary = `${archetype}:${badge}`; const [primary, secondary = '备用', ...restTags] = tagsRef.value; const localCopy = tagsRef.value.slice(); localCopy.push('extra'); return <div data-vis={vis.head}>{summary}:{primary}:{secondary}:{restTags.length}:{localCopy.length}</div>; }",
+    );
+
+    assert!(lower_props_derived_consts_in_function(&mut fn_decl.function));
+    let out = compact(&emit_stmts(vec![Stmt::Decl(Decl::Fn(fn_decl))]));
+
+    assert!(out.contains("constarchetype=computed("), "{out}");
+    assert!(out.contains("constvis=computed("), "{out}");
+    assert!(out.contains("constbadge=computed("), "{out}");
+    assert!(out.contains("constsummary=computed("), "{out}");
+    assert!(out.contains("constprimary=computed("), "{out}");
+    assert!(out.contains("constsecondary=computed("), "{out}");
+    assert!(out.contains("constrestTags=computed("), "{out}");
+    assert!(!out.contains("constlocalCopy=computed("), "{out}");
+}

@@ -270,6 +270,10 @@ const flatRoutes: RouteRecordRaw[] = [
     component: routeComponent(() => import('../pages/examples/ReactStyleConditional')),
   },
   {
+    path: '/examples/nested-setup-regions',
+    component: routeComponent(() => import('../pages/examples/NestedSetupRegions')),
+  },
+  {
     path: '/examples/compiled-control-flow',
     component: routeComponent(
       () => import('../pages/examples/compiled-control-flow/CompiledControlFlowDemo'),
@@ -366,6 +370,10 @@ const flatRoutes: RouteRecordRaw[] = [
   {
     path: '/examples/props-setup-boundary',
     component: routeComponent(() => import('../pages/examples/PropsSetupBoundary')),
+  },
+  {
+    path: '/examples/top-level-derived-reactivity',
+    component: routeComponent(() => import('../pages/examples/TopLevelDerivedReactivity')),
   },
   {
     path: '/examples/slots',

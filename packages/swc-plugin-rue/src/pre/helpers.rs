@@ -676,33 +676,36 @@ fn is_phase2_reactive_source_call_name(name: &str) -> bool {
     )
 }
 
-fn expr_is_phase2_reactive_source_initializer(expr: &Expr) -> bool {
+fn phase2_reactive_source_call_name(expr: &Expr) -> Option<&str> {
     let Expr::Call(call) = crate::utils::unwrap_expr(expr) else {
-        return false;
+        return None;
     };
 
-    if call_expr_callee_ident_name(call).is_some_and(is_phase2_reactive_source_call_name) {
-        return true;
+    if let Some(name) = call_expr_callee_ident_name(call) {
+        if is_phase2_reactive_source_call_name(name) || name == "_$compiledUseState" {
+            return Some(name);
+        }
     }
 
     if call_expr_callee_ident_name(call) != Some("_$compiledWithHookId") {
-        return false;
+        return None;
     }
 
-    let Some(runner) = call.args.get(1) else {
-        return false;
-    };
+    let runner = call.args.get(1)?;
     let Expr::Arrow(arrow) = crate::utils::unwrap_expr(runner.expr.as_ref()) else {
-        return false;
+        return None;
     };
-    let Some(body_expr) = arrow_body_expr(arrow) else {
-        return false;
-    };
+    let body_expr = arrow_body_expr(arrow)?;
     let Expr::Call(inner_call) = crate::utils::unwrap_expr(body_expr) else {
-        return false;
+        return None;
     };
 
-    call_expr_callee_ident_name(inner_call).is_some_and(is_phase2_reactive_source_call_name)
+    call_expr_callee_ident_name(inner_call)
+        .filter(|name| is_phase2_reactive_source_call_name(name) || *name == "_$compiledUseState")
+}
+
+fn expr_is_phase2_reactive_source_initializer(expr: &Expr) -> bool {
+    phase2_reactive_source_call_name(expr).is_some()
 }
 
 fn expr_is_custom_composable_initializer(expr: &Expr) -> bool {
@@ -795,14 +798,385 @@ fn wrap_expr_in_computed(expr: Expr) -> Expr {
     })
 }
 
+fn is_js_builtin_global(name: &str) -> bool {
+    matches!(
+        name,
+        "Object"
+            | "Array"
+            | "Number"
+            | "String"
+            | "Boolean"
+            | "Symbol"
+            | "BigInt"
+            | "Math"
+            | "Date"
+            | "RegExp"
+            | "Error"
+            | "TypeError"
+            | "RangeError"
+            | "SyntaxError"
+            | "JSON"
+            | "Promise"
+            | "Map"
+            | "Set"
+            | "WeakMap"
+            | "WeakSet"
+            | "Reflect"
+            | "Proxy"
+            | "Intl"
+            | "console"
+            | "window"
+            | "document"
+            | "globalThis"
+    )
+}
+
+fn member_chain_root_ident(expr: &Expr) -> Option<&Ident> {
+    match crate::utils::unwrap_expr(expr) {
+        Expr::Ident(ident) => Some(ident),
+        Expr::Member(member) => member_chain_root_ident(member.obj.as_ref()),
+        Expr::OptChain(opt) => match opt.base.as_ref() {
+            OptChainBase::Member(member) => member_chain_root_ident(member.obj.as_ref()),
+            OptChainBase::Call(_) => None,
+        },
+        _ => None,
+    }
+}
+
+struct ExternalReactiveAccessDetector<'a> {
+    local_or_param_names: &'a HashSet<String>,
+    scope_stack: Vec<HashSet<String>>,
+    found: bool,
+}
+
+impl<'a> ExternalReactiveAccessDetector<'a> {
+    fn new(local_or_param_names: &'a HashSet<String>) -> Self {
+        Self { local_or_param_names, scope_stack: vec![HashSet::new()], found: false }
+    }
+
+    fn is_shadowed(&self, name: &str) -> bool {
+        self.scope_stack.iter().rev().any(|scope| scope.contains(name))
+    }
+
+    fn is_external_root(&self, expr: &Expr) -> bool {
+        let Some(root) = member_chain_root_ident(expr) else {
+            return false;
+        };
+        let name = root.sym.as_ref();
+        !self.is_shadowed(name)
+            && !self.local_or_param_names.contains(name)
+            && !is_js_builtin_global(name)
+    }
+
+    fn check_member(&mut self, member: &MemberExpr) {
+        if let MemberProp::Ident(prop) = &member.prop
+            && prop.sym.as_ref() == "value"
+            && self.is_external_root(member.obj.as_ref())
+        {
+            self.found = true;
+        }
+    }
+
+    fn check_callee_and_args(&mut self, callee: &Expr, args: &[ExprOrSpread]) {
+        let unwrapped = crate::utils::unwrap_expr(callee);
+        if let Expr::Ident(ident) = unwrapped
+            && ident.sym.as_ref() == "_$compiledReadPath"
+        {
+            self.found = true;
+            return;
+        }
+
+        let member = match unwrapped {
+            Expr::Member(member) => Some(member),
+            Expr::OptChain(opt) => match opt.base.as_ref() {
+                OptChainBase::Member(member) => Some(member),
+                OptChainBase::Call(_) => None,
+            },
+            _ => None,
+        };
+        if let Some(member) = member
+            && let MemberProp::Ident(prop) = &member.prop
+            && ((prop.sym.as_ref() == "get" && args.is_empty()) || prop.sym.as_ref() == "getPath")
+            && self.is_external_root(member.obj.as_ref())
+        {
+            self.found = true;
+        }
+    }
+}
+
+impl Visit for ExternalReactiveAccessDetector<'_> {
+    fn visit_member_expr(&mut self, member: &MemberExpr) {
+        if self.found {
+            return;
+        }
+        self.check_member(member);
+        if !self.found {
+            member.visit_children_with(self);
+        }
+    }
+
+    fn visit_opt_chain_expr(&mut self, opt: &OptChainExpr) {
+        if self.found {
+            return;
+        }
+        match opt.base.as_ref() {
+            OptChainBase::Member(member) => self.check_member(member),
+            OptChainBase::Call(call) => {
+                self.check_callee_and_args(call.callee.as_ref(), &call.args)
+            }
+        }
+        if !self.found {
+            opt.visit_children_with(self);
+        }
+    }
+
+    fn visit_call_expr(&mut self, call: &CallExpr) {
+        if self.found {
+            return;
+        }
+        if let Callee::Expr(callee) = &call.callee {
+            self.check_callee_and_args(callee.as_ref(), &call.args);
+        }
+        if !self.found {
+            call.visit_children_with(self);
+        }
+    }
+
+    fn visit_block_stmt(&mut self, block: &BlockStmt) {
+        if self.found {
+            return;
+        }
+        let declared = collect_block_declared_names(block);
+        self.scope_stack.push(declared);
+        block.visit_children_with(self);
+        self.scope_stack.pop();
+    }
+
+    fn visit_function(&mut self, func: &Function) {
+        if self.found {
+            return;
+        }
+        let mut scope = HashSet::new();
+        for param in &func.params {
+            collect_pat_declared_names(&param.pat, &mut scope);
+        }
+        if let Some(body) = &func.body {
+            scope.extend(collect_block_declared_names(body));
+        }
+        self.scope_stack.push(scope);
+        func.visit_children_with(self);
+        self.scope_stack.pop();
+    }
+
+    fn visit_arrow_expr(&mut self, arrow: &ArrowExpr) {
+        if self.found {
+            return;
+        }
+        let mut scope = HashSet::new();
+        for param in &arrow.params {
+            collect_pat_declared_names(param, &mut scope);
+        }
+        if let BlockStmtOrExpr::BlockStmt(block) = arrow.body.as_ref() {
+            scope.extend(collect_block_declared_names(block));
+        }
+        self.scope_stack.push(scope);
+        arrow.visit_children_with(self);
+        self.scope_stack.pop();
+    }
+
+    fn visit_catch_clause(&mut self, catch: &CatchClause) {
+        if self.found {
+            return;
+        }
+        let mut scope = HashSet::new();
+        if let Some(param) = &catch.param {
+            collect_pat_declared_names(param, &mut scope);
+        }
+        self.scope_stack.push(scope);
+        catch.visit_children_with(self);
+        self.scope_stack.pop();
+    }
+
+    fn visit_for_stmt(&mut self, for_stmt: &ForStmt) {
+        if self.found {
+            return;
+        }
+        let names = collect_for_init_names(&for_stmt.init);
+        self.scope_stack.push(names);
+        for_stmt.visit_children_with(self);
+        self.scope_stack.pop();
+    }
+
+    fn visit_for_in_stmt(&mut self, for_in: &ForInStmt) {
+        if self.found {
+            return;
+        }
+        let names = collect_for_head_names(&for_in.left);
+        self.scope_stack.push(names);
+        for_in.visit_children_with(self);
+        self.scope_stack.pop();
+    }
+
+    fn visit_for_of_stmt(&mut self, for_of: &ForOfStmt) {
+        if self.found {
+            return;
+        }
+        let names = collect_for_head_names(&for_of.left);
+        self.scope_stack.push(names);
+        for_of.visit_children_with(self);
+        self.scope_stack.pop();
+    }
+}
+
+fn expr_reads_external_reactive_access(
+    expr: &Expr,
+    local_or_param_names: &HashSet<String>,
+) -> bool {
+    let mut detector = ExternalReactiveAccessDetector::new(local_or_param_names);
+    expr.visit_with(&mut detector);
+    detector.found
+}
+
+fn function_reads_external_reactive_access(
+    func: &Function,
+    local_or_param_names: &HashSet<String>,
+) -> bool {
+    let mut detector = ExternalReactiveAccessDetector::new(local_or_param_names);
+    detector.visit_function(func);
+    detector.found
+}
+
+fn function_references_names(func: &Function, names: &HashSet<String>) -> bool {
+    struct UnshadowedRefDetector<'a> {
+        targets: &'a HashSet<String>,
+        shadowed: HashSet<String>,
+        found: bool,
+    }
+    impl Visit for UnshadowedRefDetector<'_> {
+        fn visit_expr(&mut self, expr: &Expr) {
+            if self.found {
+                return;
+            }
+            if let Expr::Ident(ident) = expr {
+                let name = ident.sym.as_ref();
+                if !self.shadowed.contains(name) && self.targets.contains(name) {
+                    self.found = true;
+                    return;
+                }
+            }
+            expr.visit_children_with(self);
+        }
+        fn visit_prop(&mut self, prop: &Prop) {
+            if self.found {
+                return;
+            }
+            if let Prop::Shorthand(ident) = prop {
+                let name = ident.sym.as_ref();
+                if !self.shadowed.contains(name) && self.targets.contains(name) {
+                    self.found = true;
+                    return;
+                }
+            }
+            prop.visit_children_with(self);
+        }
+    }
+
+    let Some(body) = &func.body else {
+        return false;
+    };
+    let mut shadowed = HashSet::new();
+    for param in &func.params {
+        collect_pat_declared_names(&param.pat, &mut shadowed);
+    }
+    let mut detector = UnshadowedRefDetector { targets: names, shadowed, found: false };
+    body.visit_with(&mut detector);
+    detector.found
+}
+
+fn expr_is_direct_zero_arg_get_call(expr: &Expr) -> bool {
+    matches!(
+        crate::utils::unwrap_expr(expr),
+        Expr::Call(CallExpr {
+            callee: Callee::Expr(callee),
+            args,
+            ..
+        }) if args.is_empty()
+            && matches!(
+                crate::utils::unwrap_expr(callee),
+                Expr::Member(MemberExpr {
+                    prop: MemberProp::Ident(property),
+                    ..
+                }) if property.sym.as_ref() == "get"
+            )
+    )
+}
+
+fn block_uses_compiled_branch_signal_snapshots(block: &BlockStmt, ret_idx: usize) -> bool {
+    let return_stmt_count =
+        block.stmts.iter().take(ret_idx + 1).filter(|s| stmt_contains_return(s)).count();
+    if return_stmt_count <= 1 {
+        return false;
+    }
+    let has_stable_setup_effect = block.stmts.iter().take(ret_idx).any(|stmt| {
+        let Stmt::Expr(expr_stmt) = stmt else {
+            return false;
+        };
+        let Expr::Call(call) = crate::utils::unwrap_expr(expr_stmt.expr.as_ref()) else {
+            return false;
+        };
+        call_expr_callee_ident_name(call).is_some_and(|name| {
+            matches!(
+                name,
+                "watch"
+                    | "watchEffect"
+                    | "watchSignal"
+                    | "watchFn"
+                    | "watchPath"
+                    | "watchDeepSignal"
+                    | "onMounted"
+                    | "onUnmounted"
+                    | "onBeforeMount"
+                    | "onBeforeUnmount"
+                    | "onServerPrefetch"
+                    | "onUpdated"
+                    | "onBeforeUpdate"
+                    | "onActivated"
+                    | "onDeactivated"
+            )
+        })
+    });
+    !has_stable_setup_effect
+}
+
+#[allow(dead_code)]
 fn collect_phase2_derived_const_candidates(
     block: &BlockStmt,
     ret_idx: usize,
     reactive_inputs: &HashSet<String>,
 ) -> HashSet<String> {
+    let mut local_or_param_names = collect_block_declared_names(block);
+    local_or_param_names.extend(reactive_inputs.iter().cloned());
+    collect_phase2_derived_const_candidates_with_locals(
+        block,
+        ret_idx,
+        reactive_inputs,
+        &local_or_param_names,
+        false,
+    )
+}
+
+fn collect_phase2_derived_const_candidates_with_locals(
+    block: &BlockStmt,
+    ret_idx: usize,
+    reactive_inputs: &HashSet<String>,
+    local_or_param_names: &HashSet<String>,
+    preserve_compiled_branch_signal_snapshots: bool,
+) -> HashSet<String> {
     let mut reactive_names = reactive_inputs.clone();
     let mut derived_names = HashSet::new();
     let local_targets = HashSet::new();
+    let skip_direct_get_snapshots = preserve_compiled_branch_signal_snapshots
+        && block_uses_compiled_branch_signal_snapshots(block, ret_idx);
 
     // A render-stage snapshot often calls a small local getter instead of reading props/ref
     // directly. Propagate reactivity through those helper declarations before selecting const
@@ -811,22 +1185,43 @@ fn collect_phase2_derived_const_candidates(
     while changed {
         changed = false;
         for stmt in block.stmts.iter().take(ret_idx) {
-            let Stmt::Decl(Decl::Var(var)) = stmt else {
-                continue;
-            };
-            for decl in &var.decls {
-                let Pat::Ident(binding) = &decl.name else {
-                    continue;
-                };
-                let Some(init) = &decl.init else {
-                    continue;
-                };
-                if !matches!(crate::utils::unwrap_expr(init.as_ref()), Expr::Arrow(_) | Expr::Fn(_))
-                    || !expr_references_names(init.as_ref(), &reactive_names)
-                {
-                    continue;
+            match stmt {
+                Stmt::Decl(Decl::Var(var)) => {
+                    for decl in &var.decls {
+                        let Pat::Ident(binding) = &decl.name else {
+                            continue;
+                        };
+                        let Some(init) = &decl.init else {
+                            continue;
+                        };
+                        if !matches!(
+                            crate::utils::unwrap_expr(init.as_ref()),
+                            Expr::Arrow(_) | Expr::Fn(_)
+                        ) {
+                            continue;
+                        }
+                        if !expr_references_names(init.as_ref(), &reactive_names)
+                            && !expr_reads_external_reactive_access(
+                                init.as_ref(),
+                                local_or_param_names,
+                            )
+                        {
+                            continue;
+                        }
+                        changed |= reactive_names.insert(binding.id.sym.to_string());
+                    }
                 }
-                changed |= reactive_names.insert(binding.id.sym.to_string());
+                Stmt::Decl(Decl::Fn(fn_decl)) => {
+                    if function_references_names(&fn_decl.function, &reactive_names)
+                        || function_reads_external_reactive_access(
+                            &fn_decl.function,
+                            local_or_param_names,
+                        )
+                    {
+                        changed |= reactive_names.insert(fn_decl.ident.sym.to_string());
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -853,10 +1248,15 @@ fn collect_phase2_derived_const_candidates(
             if expr_is_phase2_nonlowerable(init.as_ref()) {
                 continue;
             }
+            if skip_direct_get_snapshots && expr_is_direct_zero_arg_get_call(init.as_ref()) {
+                continue;
+            }
             if expr_has_impure_ops(init.as_ref(), &local_targets) {
                 continue;
             }
-            if !expr_references_names(init.as_ref(), &reactive_names) {
+            if !expr_references_names(init.as_ref(), &reactive_names)
+                && !expr_reads_external_reactive_access(init.as_ref(), local_or_param_names)
+            {
                 continue;
             }
 
@@ -868,6 +1268,91 @@ fn collect_phase2_derived_const_candidates(
     derived_names
 }
 
+fn collect_var_decl_reactive_source_names(var: &VarDecl, names: &mut HashSet<String>) {
+    for decl in &var.decls {
+        let Some(init) = &decl.init else {
+            continue;
+        };
+        if expr_is_custom_composable_initializer(init.as_ref()) {
+            collect_pat_declared_names(&decl.name, names);
+            continue;
+        }
+        let Some(call_name) = phase2_reactive_source_call_name(init.as_ref()) else {
+            continue;
+        };
+        match call_name {
+            "useState" | "_$compiledUseState" => match &decl.name {
+                Pat::Array(arr) => {
+                    if let Some(Some(first)) = arr.elems.first() {
+                        collect_pat_declared_names(first, names);
+                    }
+                }
+                Pat::Ident(binding) => {
+                    names.insert(binding.id.sym.to_string());
+                }
+                _ => {}
+            },
+            "toRefs" => {
+                collect_pat_declared_names(&decl.name, names);
+            }
+            _ => {
+                if let Pat::Ident(binding) = &decl.name {
+                    names.insert(binding.id.sym.to_string());
+                }
+            }
+        }
+    }
+}
+
+pub fn collect_module_reactive_source_names(module: &Module) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let mut top_vars: Vec<&VarDecl> = Vec::new();
+
+    for item in &module.body {
+        match item {
+            ModuleItem::Stmt(Stmt::Decl(Decl::Var(var))) => top_vars.push(var.as_ref()),
+            ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(ExportDecl {
+                decl: Decl::Var(var),
+                ..
+            })) => top_vars.push(var.as_ref()),
+            _ => {}
+        }
+    }
+
+    for var in &top_vars {
+        collect_var_decl_reactive_source_names(var, &mut names);
+    }
+
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for var in &top_vars {
+            for decl in &var.decls {
+                let Pat::Ident(binding) = &decl.name else {
+                    continue;
+                };
+                let Some(init) = &decl.init else {
+                    continue;
+                };
+                let Expr::Member(member) = crate::utils::unwrap_expr(init.as_ref()) else {
+                    continue;
+                };
+                let MemberProp::Ident(property) = &member.prop else {
+                    continue;
+                };
+                let Expr::Ident(source) = crate::utils::unwrap_expr(member.obj.as_ref()) else {
+                    continue;
+                };
+                if property.sym.as_ref() == "current" && names.contains(source.sym.as_ref()) {
+                    changed |= names.insert(binding.id.sym.to_string());
+                }
+            }
+        }
+    }
+
+    names
+}
+
 fn collect_phase2_reactive_source_names(block: &BlockStmt, ret_idx: usize) -> HashSet<String> {
     let mut names = HashSet::new();
 
@@ -875,24 +1360,7 @@ fn collect_phase2_reactive_source_names(block: &BlockStmt, ret_idx: usize) -> Ha
         let Stmt::Decl(Decl::Var(var)) = stmt else {
             continue;
         };
-
-        for decl in &var.decls {
-            let Some(init) = &decl.init else {
-                continue;
-            };
-            if expr_is_custom_composable_initializer(init.as_ref()) {
-                collect_pat_declared_names(&decl.name, &mut names);
-                continue;
-            }
-            if !expr_is_phase2_reactive_source_initializer(init.as_ref()) {
-                continue;
-            }
-
-            let Pat::Ident(binding) = &decl.name else {
-                continue;
-            };
-            names.insert(binding.id.sym.to_string());
-        }
+        collect_var_decl_reactive_source_names(var, &mut names);
     }
 
     // Hook containers commonly expose the actual reactive value through `.current`, e.g.
@@ -935,38 +1403,60 @@ fn collect_phase2_locally_reactive_derived_names(
     block: &BlockStmt,
     ret_idx: usize,
     candidate_names: &HashSet<String>,
+    external_reactive_sources: &HashSet<String>,
+    local_or_param_names: &HashSet<String>,
 ) -> HashSet<String> {
     let mut names = collect_phase2_reactive_source_names(block, ret_idx);
+    names.extend(external_reactive_sources.iter().cloned());
     let mut changed = true;
 
     while changed {
         changed = false;
         for stmt in block.stmts.iter().take(ret_idx) {
-            let Stmt::Decl(Decl::Var(var)) = stmt else {
-                continue;
-            };
-            for decl in &var.decls {
-                let Pat::Ident(binding) = &decl.name else {
-                    continue;
-                };
-                let name = binding.id.sym.to_string();
-                if names.contains(&name) {
-                    continue;
+            match stmt {
+                Stmt::Decl(Decl::Var(var)) => {
+                    for decl in &var.decls {
+                        let Pat::Ident(binding) = &decl.name else {
+                            continue;
+                        };
+                        let name = binding.id.sym.to_string();
+                        if names.contains(&name) {
+                            continue;
+                        }
+                        let Some(init) = &decl.init else {
+                            continue;
+                        };
+                        if !candidate_names.contains(&name)
+                            && !matches!(
+                                crate::utils::unwrap_expr(init.as_ref()),
+                                Expr::Arrow(_) | Expr::Fn(_)
+                            )
+                        {
+                            continue;
+                        }
+                        if expr_references_names(init.as_ref(), &names)
+                            || expr_reads_external_reactive_access(
+                                init.as_ref(),
+                                local_or_param_names,
+                            )
+                        {
+                            changed |= names.insert(name);
+                        }
+                    }
                 }
-                let Some(init) = &decl.init else {
-                    continue;
-                };
-                if !candidate_names.contains(&name)
-                    && !matches!(
-                        crate::utils::unwrap_expr(init.as_ref()),
-                        Expr::Arrow(_) | Expr::Fn(_)
-                    )
-                {
-                    continue;
+                Stmt::Decl(Decl::Fn(fn_decl)) => {
+                    let name = fn_decl.ident.sym.to_string();
+                    if !names.contains(&name)
+                        && (function_references_names(&fn_decl.function, &names)
+                            || function_reads_external_reactive_access(
+                                &fn_decl.function,
+                                local_or_param_names,
+                            ))
+                    {
+                        changed |= names.insert(name);
+                    }
                 }
-                if expr_references_names(init.as_ref(), &names) {
-                    changed |= names.insert(name);
-                }
+                _ => {}
             }
         }
     }
@@ -1268,6 +1758,21 @@ impl Visit for Phase2UsageCollector<'_> {
     }
 
     fn visit_call_expr(&mut self, call: &CallExpr) {
+        // A value captured only for owner lifecycle belongs to the setup instance.
+        // JSX and reactive consumers elsewhere still select live derived bindings.
+        if call_expr_callee_ident_name(call).is_some_and(|name| {
+            matches!(
+                name,
+                "onActivated"
+                    | "onDeactivated"
+                    | "onUnmounted"
+                    | "onScopeDispose"
+                    | "onCleanup"
+                    | "onBeforeUnmount"
+            )
+        }) {
+            return;
+        }
         if let Some(name) = call_expr_callee_ident_name(call)
             && !self.is_shadowed(name)
             && let Some(helper_name) = self.resolve_phase2_helper_name(name)
@@ -1472,10 +1977,26 @@ fn phase2_call_mutated_arg_root(call: &CallExpr) -> Option<String> {
     let Expr::Member(member) = crate::utils::unwrap_expr(callee.as_ref()) else {
         return None;
     };
-    let Expr::Ident(obj_ident) = crate::utils::unwrap_expr(member.obj.as_ref()) else {
+    let MemberProp::Ident(prop_ident) = &member.prop else {
         return None;
     };
-    let MemberProp::Ident(prop_ident) = &member.prop else {
+
+    if matches!(
+        prop_ident.sym.as_ref(),
+        "push"
+            | "pop"
+            | "shift"
+            | "unshift"
+            | "splice"
+            | "sort"
+            | "reverse"
+            | "fill"
+            | "copyWithin"
+    ) {
+        return phase2_mutation_root_from_expr(member.obj.as_ref());
+    }
+
+    let Expr::Ident(obj_ident) = crate::utils::unwrap_expr(member.obj.as_ref()) else {
         return None;
     };
 
@@ -1755,13 +2276,350 @@ impl VisitMut for DerivedConstUsageRewriter<'_> {
     }
 }
 
+fn array_index_read(base_ident: &Ident, index: usize) -> Expr {
+    Expr::Member(MemberExpr {
+        span: DUMMY_SP,
+        obj: Box::new(Expr::Ident(base_ident.clone())),
+        prop: MemberProp::Computed(ComputedPropName {
+            span: DUMMY_SP,
+            expr: Box::new(Expr::Lit(Lit::Num(Number {
+                span: DUMMY_SP,
+                value: index as f64,
+                raw: None,
+            }))),
+        }),
+    })
+}
+
+fn alloc_destruct_temp_ident(used_names: &mut HashSet<String>, counter: &mut usize) -> Ident {
+    loop {
+        let candidate = format!("__rue_destruct_{}", *counter);
+        *counter += 1;
+        if used_names.insert(candidate.clone()) {
+            return crate::emit::ident(&candidate);
+        }
+    }
+}
+
+fn build_destructure_expansion_decls(
+    pat: &Pat,
+    source_expr: Expr,
+    used_names: &mut HashSet<String>,
+    counter: &mut usize,
+    out_decls: &mut Vec<VarDeclarator>,
+    bound_names: &mut Vec<String>,
+) -> bool {
+    // Let JavaScript evaluate the entire pattern once. This preserves iterator
+    // closing, getter order, defaults referring to earlier bindings, and rest.
+    #[derive(Default)]
+    struct PatternBindings {
+        bindings: Vec<BindingIdent>,
+        unsupported: bool,
+    }
+    impl Visit for PatternBindings {
+        fn visit_binding_ident(&mut self, binding: &BindingIdent) {
+            self.bindings.push(binding.clone());
+        }
+        fn visit_expr(&mut self, expr: &Expr) {
+            self.unsupported |=
+                expr_is_phase2_nonlowerable(expr) || expr_has_impure_ops(expr, &HashSet::new());
+        }
+        fn visit_object_pat_prop(&mut self, prop: &ObjectPatProp) {
+            self.unsupported |= matches!(prop, ObjectPatProp::Rest(_));
+            prop.visit_children_with(self);
+        }
+        fn visit_ts_type(&mut self, _: &TsType) {}
+    }
+    let mut bindings = PatternBindings::default();
+    pat.visit_with(&mut bindings);
+    if bindings.unsupported || bindings.bindings.is_empty() {
+        return false;
+    }
+    let tuple = Expr::Array(ArrayLit {
+        span: DUMMY_SP,
+        elems: bindings
+            .bindings
+            .iter()
+            .map(|binding| Some(ExprOrSpread::from(Box::new(Expr::Ident(binding.id.clone())))))
+            .collect(),
+    });
+    let extract = Expr::Arrow(ArrowExpr {
+        params: vec![pat.clone()],
+        body: Box::new(BlockStmtOrExpr::Expr(Box::new(tuple))),
+        ..Default::default()
+    });
+    let temp = alloc_destruct_temp_ident(used_names, counter);
+    out_decls.push(VarDeclarator {
+        name: Pat::Ident(temp.clone().into()),
+        init: Some(Box::new(Expr::Call(CallExpr {
+            callee: Callee::Expr(Box::new(Expr::Paren(ParenExpr {
+                span: DUMMY_SP,
+                expr: Box::new(extract),
+            }))),
+            args: vec![ExprOrSpread::from(Box::new(source_expr))],
+            ..Default::default()
+        }))),
+        span: DUMMY_SP,
+        definite: false,
+    });
+    for (index, binding) in bindings.bindings.into_iter().enumerate() {
+        bound_names.push(binding.id.sym.to_string());
+        out_decls.push(VarDeclarator {
+            name: Pat::Ident(binding),
+            init: Some(Box::new(array_index_read(&temp, index))),
+            span: DUMMY_SP,
+            definite: false,
+        });
+    }
+    true
+}
+
+fn expr_is_non_destructurable_hook_or_helper_call(expr: &Expr) -> bool {
+    let Expr::Call(call) = crate::utils::unwrap_expr(expr) else {
+        return false;
+    };
+    call_expr_callee_ident_name(call).is_some_and(|name| {
+        name.starts_with("_$")
+            || is_custom_composable_call_name(name)
+            || matches!(
+                name,
+                "useActionState" | "storeToRefs" | "toRefs" | "useState" | "useRef" | "useSetup"
+            )
+    })
+}
+
+fn expand_phase2_reactive_const_destructurings(
+    block: &mut BlockStmt,
+    ret_idx: usize,
+    reactive_inputs: &HashSet<String>,
+    local_or_param_names: &HashSet<String>,
+) -> bool {
+    let mut reactive_names = reactive_inputs.clone();
+    let empty_locals = HashSet::new();
+
+    // Propagate helper function reactivity first so destructuring from a reactive helper call works.
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for stmt in block.stmts.iter().take(ret_idx) {
+            match stmt {
+                Stmt::Decl(Decl::Var(var)) => {
+                    for decl in &var.decls {
+                        let Pat::Ident(binding) = &decl.name else {
+                            continue;
+                        };
+                        let Some(init) = &decl.init else {
+                            continue;
+                        };
+                        if matches!(
+                            crate::utils::unwrap_expr(init.as_ref()),
+                            Expr::Arrow(_) | Expr::Fn(_)
+                        ) && (expr_references_names(init.as_ref(), &reactive_names)
+                            || expr_reads_external_reactive_access(
+                                init.as_ref(),
+                                local_or_param_names,
+                            ))
+                        {
+                            changed |= reactive_names.insert(binding.id.sym.to_string());
+                        }
+                    }
+                }
+                Stmt::Decl(Decl::Fn(fn_decl)) => {
+                    if function_references_names(&fn_decl.function, &reactive_names)
+                        || function_reads_external_reactive_access(
+                            &fn_decl.function,
+                            local_or_param_names,
+                        )
+                    {
+                        changed |= reactive_names.insert(fn_decl.ident.sym.to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut all_destructured_names = HashSet::new();
+    let mut potential_candidate_names = HashSet::new();
+    for stmt in block.stmts.iter().take(ret_idx) {
+        let Stmt::Decl(Decl::Var(var)) = stmt else {
+            continue;
+        };
+        if var.kind != VarDeclKind::Const {
+            continue;
+        }
+        for decl in &var.decls {
+            match &decl.name {
+                Pat::Object(_) | Pat::Array(_) => {
+                    collect_pat_declared_names(&decl.name, &mut all_destructured_names);
+                    collect_pat_declared_names(&decl.name, &mut potential_candidate_names);
+                }
+                Pat::Ident(binding) => {
+                    let name = binding.id.sym.to_string();
+                    if !is_phase2_private_name(&name)
+                        && let Some(init) = &decl.init
+                        && !expr_is_phase2_nonlowerable(init.as_ref())
+                        && !expr_has_impure_ops(init.as_ref(), &empty_locals)
+                    {
+                        potential_candidate_names.insert(name);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if all_destructured_names.is_empty() {
+        return false;
+    }
+
+    let mutated_names = collect_phase2_mutated_candidate_names(block, &all_destructured_names);
+    let live_destructured_names =
+        select_phase2_live_derived_const_names(block, ret_idx, &potential_candidate_names);
+
+    let mut used_names = collect_block_declared_names(block);
+    used_names.extend(reactive_inputs.iter().cloned());
+    let mut counter = 0usize;
+    let mut did_expand = false;
+    let mut new_stmts = Vec::with_capacity(block.stmts.len() + 4);
+
+    for (stmt_idx, stmt) in std::mem::take(&mut block.stmts).into_iter().enumerate() {
+        if stmt_idx >= ret_idx {
+            new_stmts.push(stmt);
+            continue;
+        }
+        let Stmt::Decl(Decl::Var(mut var)) = stmt else {
+            new_stmts.push(stmt);
+            continue;
+        };
+        if var.kind != VarDeclKind::Const {
+            new_stmts.push(Stmt::Decl(Decl::Var(var)));
+            continue;
+        }
+
+        let mut rebuilt_decls = Vec::with_capacity(var.decls.len());
+        for decl in std::mem::take(&mut var.decls) {
+            if let Pat::Ident(binding) = &decl.name {
+                if let Some(init) = &decl.init
+                    && !expr_is_phase2_nonlowerable(init.as_ref())
+                    && !expr_has_impure_ops(init.as_ref(), &empty_locals)
+                    && (expr_references_names(init.as_ref(), &reactive_names)
+                        || expr_reads_external_reactive_access(init.as_ref(), local_or_param_names))
+                {
+                    reactive_names.insert(binding.id.sym.to_string());
+                }
+                rebuilt_decls.push(decl);
+                continue;
+            }
+
+            if !matches!(&decl.name, Pat::Object(_) | Pat::Array(_)) {
+                rebuilt_decls.push(decl);
+                continue;
+            }
+
+            let Some(init) = &decl.init else {
+                rebuilt_decls.push(decl);
+                continue;
+            };
+
+            let is_eligible_init = !expr_is_phase2_nonlowerable(init.as_ref())
+                && !expr_is_custom_composable_initializer(init.as_ref())
+                && !expr_is_non_destructurable_hook_or_helper_call(init.as_ref())
+                && !expr_has_impure_ops(init.as_ref(), &empty_locals)
+                && (expr_references_names(init.as_ref(), &reactive_names)
+                    || expr_reads_external_reactive_access(init.as_ref(), local_or_param_names));
+
+            if !is_eligible_init {
+                rebuilt_decls.push(decl);
+                continue;
+            }
+
+            let mut trial_used = used_names.clone();
+            let mut trial_counter = counter;
+            let mut expanded_decls = Vec::new();
+            let mut bound_names = Vec::new();
+            let ok = build_destructure_expansion_decls(
+                &decl.name,
+                *init.clone(),
+                &mut trial_used,
+                &mut trial_counter,
+                &mut expanded_decls,
+                &mut bound_names,
+            );
+
+            let has_mutated = bound_names.iter().any(|name| mutated_names.contains(name));
+            let has_live = bound_names.iter().any(|name| live_destructured_names.contains(name));
+
+            if !ok || bound_names.is_empty() || has_mutated || !has_live {
+                rebuilt_decls.push(decl);
+                continue;
+            }
+
+            used_names = trial_used;
+            counter = trial_counter;
+            for name in bound_names {
+                reactive_names.insert(name);
+            }
+            rebuilt_decls.extend(expanded_decls);
+            did_expand = true;
+        }
+
+        var.decls = rebuilt_decls;
+        new_stmts.push(Stmt::Decl(Decl::Var(var)));
+    }
+
+    block.stmts = new_stmts;
+    did_expand
+}
+
+#[allow(dead_code)]
 fn apply_phase2_props_derived_const_lowering(
     block: &mut BlockStmt,
     ret_idx: usize,
     reactive_inputs: &HashSet<String>,
 ) -> bool {
-    let mut candidate_names =
-        collect_phase2_derived_const_candidates(block, ret_idx, reactive_inputs);
+    let empty = HashSet::new();
+    let mut local_or_param_names = collect_block_declared_names(block);
+    local_or_param_names.extend(reactive_inputs.iter().cloned());
+    apply_phase2_props_derived_const_lowering_with_sources(
+        block,
+        ret_idx,
+        reactive_inputs,
+        &empty,
+        &local_or_param_names,
+        false,
+    )
+}
+
+fn apply_phase2_props_derived_const_lowering_with_sources(
+    block: &mut BlockStmt,
+    ret_idx: usize,
+    reactive_inputs: &HashSet<String>,
+    external_reactive_sources: &HashSet<String>,
+    local_or_param_names: &HashSet<String>,
+    preserve_compiled_branch_signal_snapshots: bool,
+) -> bool {
+    let mut local_or_param_names = local_or_param_names.clone();
+    let mut ret_idx = ret_idx;
+    if expand_phase2_reactive_const_destructurings(
+        block,
+        ret_idx,
+        reactive_inputs,
+        &local_or_param_names,
+    ) {
+        let Some(updated_ret_idx) = find_phase2_return_index(block) else {
+            return false;
+        };
+        ret_idx = updated_ret_idx;
+        local_or_param_names.extend(collect_block_declared_names(block));
+    }
+
+    let mut candidate_names = collect_phase2_derived_const_candidates_with_locals(
+        block,
+        ret_idx,
+        reactive_inputs,
+        &local_or_param_names,
+        preserve_compiled_branch_signal_snapshots,
+    );
     for mutated_name in collect_phase2_mutated_candidate_names(block, &candidate_names) {
         candidate_names.remove(&mutated_name);
     }
@@ -1769,8 +2627,13 @@ fn apply_phase2_props_derived_const_lowering(
     if derived_names.is_empty() {
         return false;
     }
-    let locally_reactive_names =
-        collect_phase2_locally_reactive_derived_names(block, ret_idx, &candidate_names);
+    let locally_reactive_names = collect_phase2_locally_reactive_derived_names(
+        block,
+        ret_idx,
+        &candidate_names,
+        external_reactive_sources,
+        &local_or_param_names,
+    );
 
     let mut used_names = collect_block_declared_names(block);
     used_names.extend(reactive_inputs.iter().cloned());
@@ -1913,16 +2776,43 @@ pub fn lower_props_derived_consts_in_arrow_with_inputs(
     arrow: &mut ArrowExpr,
     additional_inputs: HashSet<String>,
 ) -> bool {
+    lower_props_derived_consts_in_arrow_with_sources(
+        arrow,
+        additional_inputs,
+        &HashSet::new(),
+        false,
+    )
+}
+
+pub fn lower_props_derived_consts_in_arrow_with_sources(
+    arrow: &mut ArrowExpr,
+    additional_inputs: HashSet<String>,
+    module_reactive_sources: &HashSet<String>,
+    preserve_compiled_branch_signal_snapshots: bool,
+) -> bool {
     let BlockStmtOrExpr::BlockStmt(block) = arrow.body.as_mut() else {
         return false;
     };
     let Some(ret_idx) = find_phase2_return_index(block) else {
         return false;
     };
-    let mut reactive_inputs = collect_param_idents(&arrow.params);
+    let param_idents = collect_param_idents(&arrow.params);
+    let mut local_or_param_names = collect_block_declared_names(block);
+    local_or_param_names.extend(param_idents.iter().cloned());
+    local_or_param_names.extend(additional_inputs.iter().cloned());
+
+    let mut reactive_inputs = param_idents;
     reactive_inputs.extend(additional_inputs);
+    reactive_inputs.extend(module_reactive_sources.iter().cloned());
     reactive_inputs.extend(collect_phase2_reactive_source_names(block, ret_idx));
-    apply_phase2_props_derived_const_lowering(block, ret_idx, &reactive_inputs)
+    apply_phase2_props_derived_const_lowering_with_sources(
+        block,
+        ret_idx,
+        &reactive_inputs,
+        module_reactive_sources,
+        &local_or_param_names,
+        preserve_compiled_branch_signal_snapshots,
+    )
 }
 
 #[allow(dead_code)]
@@ -1934,6 +2824,20 @@ pub fn lower_props_derived_consts_in_function_with_inputs(
     func: &mut Function,
     additional_inputs: HashSet<String>,
 ) -> bool {
+    lower_props_derived_consts_in_function_with_sources(
+        func,
+        additional_inputs,
+        &HashSet::new(),
+        false,
+    )
+}
+
+pub fn lower_props_derived_consts_in_function_with_sources(
+    func: &mut Function,
+    additional_inputs: HashSet<String>,
+    module_reactive_sources: &HashSet<String>,
+    preserve_compiled_branch_signal_snapshots: bool,
+) -> bool {
     let Some(block) = &mut func.body else {
         return false;
     };
@@ -1941,10 +2845,23 @@ pub fn lower_props_derived_consts_in_function_with_inputs(
         return false;
     };
     let params: Vec<Pat> = func.params.iter().map(|param| param.pat.clone()).collect();
-    let mut reactive_inputs = collect_param_idents(&params);
+    let param_idents = collect_param_idents(&params);
+    let mut local_or_param_names = collect_block_declared_names(block);
+    local_or_param_names.extend(param_idents.iter().cloned());
+    local_or_param_names.extend(additional_inputs.iter().cloned());
+
+    let mut reactive_inputs = param_idents;
     reactive_inputs.extend(additional_inputs);
+    reactive_inputs.extend(module_reactive_sources.iter().cloned());
     reactive_inputs.extend(collect_phase2_reactive_source_names(block, ret_idx));
-    apply_phase2_props_derived_const_lowering(block, ret_idx, &reactive_inputs)
+    apply_phase2_props_derived_const_lowering_with_sources(
+        block,
+        ret_idx,
+        &reactive_inputs,
+        module_reactive_sources,
+        &local_or_param_names,
+        preserve_compiled_branch_signal_snapshots,
+    )
 }
 
 fn make_hidden_props_binding(props_ident: &str, type_ann: Option<Box<TsTypeAnn>>) -> Pat {
@@ -2870,6 +3787,10 @@ struct RenderControlJsxDetector {
 }
 
 impl Visit for RenderControlJsxDetector {
+    fn visit_function(&mut self, _: &Function) {}
+    fn visit_arrow_expr(&mut self, _: &ArrowExpr) {}
+    fn visit_class(&mut self, _: &Class) {}
+
     fn visit_jsx_element(&mut self, _element: &JSXElement) {
         self.found = true;
     }
@@ -2894,6 +3815,10 @@ impl Visit for RenderControlThrowDetector {
 }
 
 impl Visit for RenderControlReturnDetector {
+    fn visit_function(&mut self, _: &Function) {}
+    fn visit_arrow_expr(&mut self, _: &ArrowExpr) {}
+    fn visit_class(&mut self, _: &Class) {}
+
     fn visit_return_stmt(&mut self, return_stmt: &ReturnStmt) {
         if return_stmt.arg.as_ref().is_some_and(|arg| expr_is_component_renderable(arg.as_ref())) {
             self.found = true;
@@ -2969,7 +3894,18 @@ pub fn block_has_reactive_render_control(block: &BlockStmt) -> bool {
 
 pub fn arrow_has_reactive_render_control(arrow: &ArrowExpr) -> bool {
     match arrow.body.as_ref() {
-        BlockStmtOrExpr::BlockStmt(block) => block_has_reactive_render_control(block),
+        BlockStmtOrExpr::BlockStmt(block) => {
+            if !block_has_reactive_render_control(block) {
+                return false;
+            }
+            // A throw can split setup in an established component. It is not evidence
+            // that a standalone imperative callback owns a render result.
+            let mut jsx = RenderControlJsxDetector { found: false };
+            block.visit_with(&mut jsx);
+            let mut render = RenderControlReturnDetector { found: false };
+            block.visit_with(&mut render);
+            jsx.found || render.found
+        }
         BlockStmtOrExpr::Expr(expr) => expr_is_dynamic_component_root(expr.as_ref()),
     }
 }
@@ -3014,15 +3950,12 @@ fn component_has_dynamic_children(element: &JSXElement) -> bool {
     })
 }
 
-/// 判定 FnDecl 是否需要转换：
-/// - 条件一：其函数体中返回 JSX 或 h(...) 形式的可渲染内容；
-/// - 条件二：其返回类型显式标注为 JSX.Element。
-pub fn should_transform_fn_decl(f: &FnDecl) -> bool {
-    let has_jsx_return = match &f.function.body {
+pub fn should_transform_function(function: &Function) -> bool {
+    let has_jsx_return = match &function.body {
         Some(block) => has_component_render_return_in_block(block),
         None => false,
     };
-    let has_jsx_return_type = match &f.function.return_type {
+    let has_jsx_return_type = match &function.return_type {
         Some(ann) => match &*ann.type_ann {
             TsType::TsTypeRef(tr) => match &tr.type_name {
                 // 识别返回类型名为 JSX.Element（驼峰命名，非 React.FC）
@@ -3034,6 +3967,13 @@ pub fn should_transform_fn_decl(f: &FnDecl) -> bool {
         None => false,
     };
     has_jsx_return || has_jsx_return_type
+}
+
+/// 判定 FnDecl 是否需要转换：
+/// - 条件一：其函数体中返回 JSX 或 h(...) 形式的可渲染内容；
+/// - 条件二：其返回类型显式标注为 JSX.Element。
+pub fn should_transform_fn_decl(f: &FnDecl) -> bool {
+    should_transform_function(&f.function)
 }
 
 /// 处理函数声明 FnDecl 的注入逻辑（与 process_function 类似，但入口不同）
@@ -3075,6 +4015,30 @@ pub fn is_fc_pat(name: &Pat) -> bool {
     }
 }
 
+pub fn is_arrow_component_expr(a: &ArrowExpr) -> bool {
+    match &*a.body {
+        BlockStmtOrExpr::BlockStmt(b) => {
+            if has_component_render_return_in_block(b) {
+                return true;
+            }
+        }
+        BlockStmtOrExpr::Expr(expr) => {
+            if expr_is_component_renderable(expr.as_ref()) {
+                return true;
+            }
+        }
+    }
+    if let Some(ann) = &a.return_type
+        && let TsType::TsTypeRef(tr) = &*ann.type_ann
+        && let TsEntityName::Ident(id) = &tr.type_name
+        && id.sym.as_ref() == "JSX.Element"
+        && matches!(&*a.body, BlockStmtOrExpr::BlockStmt(_))
+    {
+        return true;
+    }
+    false
+}
+
 /// 判定未标注类型但返回 JSX 的箭头函数是否作为组件处理
 /// 满足任一条件：
 /// - 箭头函数体是 BlockStmt 且内部返回 JSX / h(...)；
@@ -3084,71 +4048,53 @@ pub fn is_untyped_arrow_component_decl(d: &VarDeclarator) -> bool {
     if let Some(init) = d.init.as_ref()
         && let Expr::Arrow(a) = init.as_ref()
     {
-        match &*a.body {
-            BlockStmtOrExpr::BlockStmt(b) => {
-                if has_component_render_return_in_block(b) {
-                    return true;
-                }
-            }
-            BlockStmtOrExpr::Expr(expr) => {
-                if expr_is_component_renderable(expr.as_ref()) {
-                    return true;
-                }
-            }
-        }
-        if let Some(ann) = &a.return_type
-            && let TsType::TsTypeRef(tr) = &*ann.type_ann
-            && let TsEntityName::Ident(id) = &tr.type_name
-            && id.sym.as_ref() == "JSX.Element"
-            && matches!(&*a.body, BlockStmtOrExpr::BlockStmt(_))
-        {
-            return true;
-        }
+        return is_arrow_component_expr(a);
     }
     false
 }
 
-/// 处理变量声明 VarDecl（箭头函数组件为主）的注入逻辑
-/// 流程：
-/// 1) 对每个声明项逐一判断是否为组件（FC 或未标注但返回 JSX）；
-/// 2) 若为组件，定位箭头函数体并提取 BlockStmt；
-/// 3) 跳过已存在 `_$useSetup` 的情况；
-/// 4) 以第一个包含 return 的语句为边界，执行收集与注入。
+pub fn is_untyped_fn_expr_component_decl(d: &VarDeclarator) -> bool {
+    if let Some(init) = d.init.as_ref()
+        && let Expr::Fn(f) = init.as_ref()
+    {
+        return should_transform_function(&f.function);
+    }
+    false
+}
+
+pub fn process_arrow_component(arrow: &mut ArrowExpr) {
+    let block = match arrow.body.as_mut() {
+        BlockStmtOrExpr::BlockStmt(b) => b,
+        _ => return,
+    };
+    if block_has_use_setup(block) {
+        return;
+    }
+    let Some(ret_idx) = find_first_return_index(block) else {
+        return;
+    };
+    let fci = first_reactive_render_control_idx(block, ret_idx);
+    let has_render_control = block_has_reactive_render_control(block);
+    let initial_locals = collect_param_idents(&arrow.params);
+    let (collected, names_const, names_let, _) =
+        collect_setup(block, ret_idx, fci, has_render_control, &initial_locals);
+    inject_setup(block, ret_idx, names_const, names_let, collected);
+}
+
+/// 处理变量声明 VarDecl（箭头函数或函数表达式组件）的注入逻辑
 pub fn process_var_decl(v: &mut VarDecl) {
     for d in &mut v.decls {
-        // 判断是否为显式 FC 或未标注但返回 JSX 的箭头函数
         let is_fc = is_fc_pat(&d.name);
-        let is_untyped = is_untyped_arrow_component_decl(d);
-        if !is_fc && !is_untyped {
+        let is_untyped_arrow = is_untyped_arrow_component_decl(d);
+        let is_untyped_fn = is_untyped_fn_expr_component_decl(d);
+        if !is_fc && !is_untyped_arrow && !is_untyped_fn {
             continue;
         }
-        // 提取箭头函数体
-        let arrow = match d.init.as_mut().map(|b| b.as_mut()) {
-            Some(Expr::Arrow(a)) => a,
-            _ => continue,
-        };
-        let block = match arrow.body.as_mut() {
-            BlockStmtOrExpr::BlockStmt(b) => b,
-            _ => continue,
-        };
-        // 如果已存在 _$useSetup 声明，避免重复注入
-        if block_has_use_setup(block) {
-            continue;
+        match d.init.as_mut().map(|b| b.as_mut()) {
+            Some(Expr::Arrow(arrow)) => process_arrow_component(arrow),
+            Some(Expr::Fn(fn_expr)) => process_function(&mut fn_expr.function),
+            _ => {}
         }
-        // 以第一个包含 return 的语句为边界
-        let ret_idx_opt = find_first_return_index(block);
-        let ret_idx = match ret_idx_opt {
-            Some(i) => i,
-            None => continue,
-        };
-        // 记录第一个控制流语句索引，响应式渲染分支不能被提升进 setup。
-        let fci = first_reactive_render_control_idx(block, ret_idx);
-        let has_render_control = block_has_reactive_render_control(block);
-        let initial_locals = collect_param_idents(&arrow.params);
-        // 收集边界前安全语句并注入
-        let (collected, names_const, names_let, _) =
-            collect_setup(block, ret_idx, fci, has_render_control, &initial_locals);
-        inject_setup(block, ret_idx, names_const, names_let, collected);
     }
 }
 

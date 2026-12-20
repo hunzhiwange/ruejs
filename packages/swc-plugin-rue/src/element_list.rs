@@ -749,9 +749,73 @@ fn block_uses_unshadowed_ident(block: &BlockStmt, ident: &Ident) -> bool {
     visitor.found
 }
 
+fn member_chain_root_ident_in_list(expr: &Expr) -> Option<&Ident> {
+    match utils::unwrap_expr(expr) {
+        Expr::Ident(ident) => Some(ident),
+        Expr::Member(member) => member_chain_root_ident_in_list(member.obj.as_ref()),
+        Expr::OptChain(opt) => match opt.base.as_ref() {
+            OptChainBase::Member(member) => member_chain_root_ident_in_list(member.obj.as_ref()),
+            OptChainBase::Call(_) => None,
+        },
+        _ => None,
+    }
+}
+
 struct ExternalReactivePrefixCollector<'a> {
     local_names: &'a std::collections::HashSet<String>,
     found: bool,
+}
+
+impl ExternalReactivePrefixCollector<'_> {
+    fn has_external_root(&self, expr: &Expr) -> bool {
+        member_chain_root_ident_in_list(expr)
+            .is_some_and(|root| !self.local_names.contains(root.sym.as_ref()))
+    }
+
+    fn check_member(&mut self, member: &MemberExpr) {
+        if let Some(root) = member_chain_root_ident_in_list(member.obj.as_ref()) {
+            let root_name = root.sym.as_ref();
+            if !self.local_names.contains(root_name)
+                && (root_name == "__rue_props" || root_name.starts_with("__rue_nested_props_"))
+            {
+                self.found = true;
+                return;
+            }
+            if !self.local_names.contains(root_name)
+                && let MemberProp::Ident(prop) = &member.prop
+                && prop.sym.as_ref() == "value"
+            {
+                self.found = true;
+            }
+        }
+    }
+
+    fn check_call(&mut self, callee: &Expr, args: &[ExprOrSpread]) {
+        let unwrapped = utils::unwrap_expr(callee);
+        if let Expr::Ident(ident) = unwrapped
+            && ident.sym.as_ref() == "_$compiledReadPath"
+        {
+            if args.first().is_none_or(|arg| self.has_external_root(arg.expr.as_ref())) {
+                self.found = true;
+                return;
+            }
+        }
+        let member = match unwrapped {
+            Expr::Member(member) => Some(member),
+            Expr::OptChain(opt) => match opt.base.as_ref() {
+                OptChainBase::Member(member) => Some(member),
+                OptChainBase::Call(_) => None,
+            },
+            _ => None,
+        };
+        if let Some(member) = member
+            && self.has_external_root(member.obj.as_ref())
+            && let MemberProp::Ident(prop) = &member.prop
+            && ((prop.sym.as_ref() == "get" && args.is_empty()) || prop.sym.as_ref() == "getPath")
+        {
+            self.found = true;
+        }
+    }
 }
 
 impl Visit for ExternalReactivePrefixCollector<'_> {
@@ -759,42 +823,35 @@ impl Visit for ExternalReactivePrefixCollector<'_> {
         if self.found {
             return;
         }
-
-        if let Expr::Ident(obj_ident) = utils::unwrap_expr(member.obj.as_ref()) {
-            let is_local = self.local_names.contains(obj_ident.sym.as_ref());
-            if !is_local
-                && let MemberProp::Ident(prop) = &member.prop
-                && prop.sym.as_ref() == "value"
-            {
-                self.found = true;
-                return;
-            }
+        self.check_member(member);
+        if !self.found {
+            member.visit_children_with(self);
         }
+    }
 
-        member.visit_children_with(self);
+    fn visit_opt_chain_expr(&mut self, opt: &OptChainExpr) {
+        if self.found {
+            return;
+        }
+        match opt.base.as_ref() {
+            OptChainBase::Member(member) => self.check_member(member),
+            OptChainBase::Call(call) => self.check_call(call.callee.as_ref(), &call.args),
+        }
+        if !self.found {
+            opt.visit_children_with(self);
+        }
     }
 
     fn visit_call_expr(&mut self, call: &CallExpr) {
         if self.found {
             return;
         }
-
-        if let Callee::Expr(callee) = &call.callee
-            && let Expr::Member(member) = utils::unwrap_expr(callee.as_ref())
-            && let Expr::Ident(obj_ident) = utils::unwrap_expr(member.obj.as_ref())
-        {
-            let is_local = self.local_names.contains(obj_ident.sym.as_ref());
-            if !is_local
-                && let MemberProp::Ident(prop) = &member.prop
-                && prop.sym.as_ref() == "get"
-                && call.args.is_empty()
-            {
-                self.found = true;
-                return;
-            }
+        if let Callee::Expr(callee) = &call.callee {
+            self.check_call(callee.as_ref(), &call.args);
         }
-
-        call.visit_children_with(self);
+        if !self.found {
+            call.visit_children_with(self);
+        }
     }
 }
 
@@ -817,6 +874,120 @@ fn prefix_reads_external_reactive_values(
     false
 }
 
+fn inline_prefix_expr_is_duplicable(expr: &Expr) -> bool {
+    match utils::unwrap_expr(expr) {
+        Expr::Ident(_) | Expr::Lit(_) => true,
+        Expr::Member(member) => {
+            inline_prefix_expr_is_duplicable(member.obj.as_ref())
+                && match &member.prop {
+                    MemberProp::Ident(_) => true,
+                    MemberProp::Computed(c) => inline_prefix_expr_is_duplicable(c.expr.as_ref()),
+                    MemberProp::PrivateName(_) => false,
+                }
+        }
+        Expr::OptChain(opt) => match opt.base.as_ref() {
+            OptChainBase::Member(member) => {
+                inline_prefix_expr_is_duplicable(member.obj.as_ref())
+                    && match &member.prop {
+                        MemberProp::Ident(_) => true,
+                        MemberProp::Computed(c) => {
+                            inline_prefix_expr_is_duplicable(c.expr.as_ref())
+                        }
+                        MemberProp::PrivateName(_) => false,
+                    }
+            }
+            OptChainBase::Call(call) => {
+                inline_prefix_call_is_duplicable(call.callee.as_ref(), &call.args)
+            }
+        },
+        Expr::Call(call) => match &call.callee {
+            Callee::Expr(callee) => inline_prefix_call_is_duplicable(callee.as_ref(), &call.args),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn inline_prefix_call_is_duplicable(callee: &Expr, args: &[ExprOrSpread]) -> bool {
+    if args.iter().any(|arg| arg.spread.is_some() || !inline_prefix_expr_is_duplicable(&arg.expr)) {
+        return false;
+    }
+    match utils::unwrap_expr(callee) {
+        Expr::Ident(ident) => matches!(ident.sym.as_ref(), "_$compiledReadPath" | "_$compiledPath"),
+        Expr::Member(member) => {
+            inline_prefix_expr_is_duplicable(member.obj.as_ref())
+                && matches!(
+                    &member.prop,
+                    MemberProp::Ident(prop)
+                        if (prop.sym.as_ref() == "get" && args.is_empty())
+                            || prop.sym.as_ref() == "getPath"
+                )
+        }
+        _ => false,
+    }
+}
+
+fn collect_inline_pat_aliases(
+    pat: &Pat,
+    base_expr: Expr,
+    alias_exprs: &mut std::collections::HashMap<String, Expr>,
+) -> bool {
+    match pat {
+        Pat::Ident(binding) => {
+            alias_exprs.insert(binding.id.sym.to_string(), base_expr);
+            true
+        }
+        Pat::Object(obj) => {
+            if !inline_prefix_expr_is_duplicable(&base_expr) {
+                return false;
+            }
+            for prop in &obj.props {
+                match prop {
+                    ObjectPatProp::Rest(_) => return false,
+                    ObjectPatProp::Assign(assign) => {
+                        let read = Expr::Member(MemberExpr {
+                            span: DUMMY_SP,
+                            obj: Box::new(base_expr.clone()),
+                            prop: MemberProp::Ident(IdentName::new(
+                                assign.key.id.sym.clone(),
+                                DUMMY_SP,
+                            )),
+                        });
+                        if assign.value.is_some() {
+                            return false;
+                        }
+                        alias_exprs.insert(assign.key.id.sym.to_string(), read);
+                    }
+                    ObjectPatProp::KeyValue(kv) => {
+                        let prop = match &kv.key {
+                            PropName::Ident(ident) => MemberProp::Ident(ident.clone()),
+                            PropName::Str(s) => MemberProp::Computed(ComputedPropName {
+                                span: DUMMY_SP,
+                                expr: Box::new(Expr::Lit(Lit::Str(s.clone()))),
+                            }),
+                            PropName::Num(n) => MemberProp::Computed(ComputedPropName {
+                                span: DUMMY_SP,
+                                expr: Box::new(Expr::Lit(Lit::Num(n.clone()))),
+                            }),
+                            _ => return false,
+                        };
+                        let read = Expr::Member(MemberExpr {
+                            span: DUMMY_SP,
+                            obj: Box::new(base_expr.clone()),
+                            prop,
+                        });
+                        if !collect_inline_pat_aliases(kv.value.as_ref(), read, alias_exprs) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
 fn collect_inline_alias_exprs_from_prefix(
     prefix_stmts: &[Stmt],
 ) -> Option<std::collections::HashMap<String, Expr>> {
@@ -828,13 +999,12 @@ fn collect_inline_alias_exprs_from_prefix(
         };
 
         for decl in &var.decls {
-            let Pat::Ident(binding) = &decl.name else {
-                return None;
-            };
             let init = decl.init.as_ref()?;
             let mut next_expr = utils::unwrap_expr(init.as_ref()).clone();
             rewrite_alias_exprs_in_expr(&mut next_expr, &alias_exprs);
-            alias_exprs.insert(binding.id.sym.to_string(), next_expr);
+            if !collect_inline_pat_aliases(&decl.name, next_expr, &mut alias_exprs) {
+                return None;
+            }
         }
     }
 
@@ -862,34 +1032,68 @@ fn same_simple_selector_expr(left: &Expr, right: &Expr) -> bool {
     }
 }
 
+fn external_selector_expr_is_row_independent(
+    expr: &Expr,
+    row_local_names: &std::collections::HashSet<String>,
+) -> bool {
+    match utils::unwrap_expr(expr) {
+        Expr::Ident(ident) => !row_local_names.contains(ident.sym.as_ref()),
+        Expr::Lit(_) => true,
+        Expr::Member(member) => {
+            external_selector_expr_is_row_independent(member.obj.as_ref(), row_local_names)
+                && match &member.prop {
+                    MemberProp::Ident(_) => true,
+                    MemberProp::Computed(c) => {
+                        external_selector_expr_is_row_independent(c.expr.as_ref(), row_local_names)
+                    }
+                    MemberProp::PrivateName(_) => false,
+                }
+        }
+        Expr::Call(call) => {
+            let Callee::Expr(callee) = &call.callee else {
+                return false;
+            };
+            call.args.iter().all(|arg| {
+                arg.spread.is_none()
+                    && external_selector_expr_is_row_independent(arg.expr.as_ref(), row_local_names)
+            }) && match utils::unwrap_expr(callee.as_ref()) {
+                Expr::Ident(ident) => {
+                    matches!(ident.sym.as_ref(), "_$compiledReadPath" | "_$compiledPath")
+                }
+                Expr::Member(member) => {
+                    external_selector_expr_is_row_independent(member.obj.as_ref(), row_local_names)
+                        && matches!(
+                            &member.prop,
+                            MemberProp::Ident(prop)
+                                if (prop.sym == *"get" && call.args.is_empty())
+                                    || prop.sym == *"getPath"
+                        )
+                }
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+fn expr_contains_reactive_selector_primitive(
+    expr: &Expr,
+    row_local_names: &std::collections::HashSet<String>,
+) -> bool {
+    let mut collector =
+        ExternalReactivePrefixCollector { local_names: row_local_names, found: false };
+    expr.visit_with(&mut collector);
+    collector.found
+}
+
 fn external_selector_read(
     expr: &Expr,
     row_local_names: &std::collections::HashSet<String>,
 ) -> Option<Expr> {
     let expr = utils::unwrap_expr(expr);
-    match expr {
-        Expr::Member(MemberExpr { obj, prop: MemberProp::Ident(property), .. })
-            if property.sym == *"value" =>
-        {
-            let Expr::Ident(source) = utils::unwrap_expr(obj.as_ref()) else {
-                return None;
-            };
-            (!row_local_names.contains(source.sym.as_ref())).then(|| expr.clone())
-        }
-        Expr::Call(CallExpr { callee: Callee::Expr(callee), args, .. }) if args.is_empty() => {
-            let Expr::Member(MemberExpr { obj, prop: MemberProp::Ident(property), .. }) =
-                utils::unwrap_expr(callee.as_ref())
-            else {
-                return None;
-            };
-            let Expr::Ident(source) = utils::unwrap_expr(obj.as_ref()) else {
-                return None;
-            };
-            (property.sym == *"get" && !row_local_names.contains(source.sym.as_ref()))
-                .then(|| expr.clone())
-        }
-        _ => None,
-    }
+    (external_selector_expr_is_row_independent(expr, row_local_names)
+        && expr_contains_reactive_selector_primitive(expr, row_local_names))
+    .then(|| expr.clone())
 }
 
 fn selector_source_from_equality(
