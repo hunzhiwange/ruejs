@@ -435,7 +435,6 @@ const Root: FC<TooltipProps> = (
 
   const rootProps = {
     ...domProps,
-    className: getRootClassName() || undefined,
     style: serializeStyle(rootStyle),
     onMouseEnter: (event: any) => {
       callHandler(onMouseEnter, event)

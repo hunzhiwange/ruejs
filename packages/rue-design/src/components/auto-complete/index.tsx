@@ -1437,8 +1437,7 @@ const AutoCompleteRoot: FC<AutoCompleteProps> = (
     },
   )
 
-  const resolvedActiveIndex = getResolvedActiveIndex()
-  const popupId = instanceId.value ? `${instanceId.value}-listbox` : undefined
+  const getPopupId = () => instanceId.value ? `${instanceId.value}-listbox` : undefined
   const controlOptionalProps: Record<string, any> = {}
   if (disabled) {
     controlOptionalProps['aria-disabled'] = 'true'
@@ -1453,13 +1452,6 @@ const AutoCompleteRoot: FC<AutoCompleteProps> = (
   }
   if (placeholder !== undefined) {
     inputOptionalProps.placeholder = placeholder
-  }
-  if (popupVisibleState.value) {
-    inputOptionalProps['aria-controls'] = popupId
-  }
-  if (popupVisibleState.value && resolvedActiveIndex >= 0 && instanceId.value) {
-    inputOptionalProps['aria-activedescendant'] =
-      `${instanceId.value}-option-${filteredOptionsState.value[resolvedActiveIndex]?.key}`
   }
   if (status === 'error') {
     inputOptionalProps['aria-invalid'] = 'true'
@@ -1519,6 +1511,7 @@ const AutoCompleteRoot: FC<AutoCompleteProps> = (
           type={rest.type ?? 'text'}
           value={getDisplayedValue()}
           role="combobox"
+          aria-controls={popupVisibleState.value ? getPopupId() : undefined}
           aria-activedescendant={
             popupVisibleState.value && getResolvedActiveIndex() >= 0 && instanceId.value
               ? `${instanceId.value}-option-${filteredOptionsState.value[getResolvedActiveIndex()]?.key}`
@@ -1604,7 +1597,7 @@ const AutoCompleteRoot: FC<AutoCompleteProps> = (
               popupListRef.current = element ?? undefined
               schedulePopupOptionStateSync()
             }}
-            id={popupId}
+            id={getPopupId()}
             role="listbox"
             className={mergeClassName('max-h-80 overflow-y-auto py-2', classNames?.list)}
             style={styles?.list}
