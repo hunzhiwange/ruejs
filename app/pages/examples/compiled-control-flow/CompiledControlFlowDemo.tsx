@@ -243,7 +243,8 @@ const CompiledControlFlowDemo: FC = () => {
 
         <div className="mt-6 rounded-2xl border border-warning/40 bg-warning/10 p-5 text-sm leading-6 text-base-content/80">
           本例演示顶层提前返回的状态保留。循环、switch 和 try/catch/finally 中的嵌套 setup
-          在执行到时初始化，离开区域后清理。普通循环按迭代位置复用状态，依赖 props 的派生值随输入更新。
+          在执行到时初始化，离开区域后清理。普通循环按迭代位置复用状态，依赖 props
+          的派生值随输入更新。
         </div>
       </div>
     </SidebarPlayground>

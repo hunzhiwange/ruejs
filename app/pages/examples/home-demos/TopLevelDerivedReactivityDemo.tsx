@@ -93,9 +93,7 @@ const TopLevelDerivedReactivityDemo: FC = () => {
               type="button"
               className="btn btn-xs"
               onClick={() => {
-                lightingSignal.set(
-                  lightingSignal.get() === '三点柔光' ? '冷色轮廓光' : '三点柔光',
-                )
+                lightingSignal.set(lightingSignal.get() === '三点柔光' ? '冷色轮廓光' : '三点柔光')
               }}
             >
               切换布光

@@ -1437,7 +1437,7 @@ const AutoCompleteRoot: FC<AutoCompleteProps> = (
     },
   )
 
-  const getPopupId = () => instanceId.value ? `${instanceId.value}-listbox` : undefined
+  const getPopupId = () => (instanceId.value ? `${instanceId.value}-listbox` : undefined)
   const controlOptionalProps: Record<string, any> = {}
   if (disabled) {
     controlOptionalProps['aria-disabled'] = 'true'
