@@ -66,6 +66,127 @@ afterEach(() => {
 })
 
 describe('top-level derived const & varied authoring reactivity', () => {
+  it('keeps a filtered picker, its summary and the submitted selection in sync through local helpers', () => {
+    compilerCapabilities.reactive.setReactiveScheduling('sync')
+    const filter = runtimeRoot.signal({ group: 'a' })
+    const submitted: unknown[] = []
+    const code = compileTsx(`
+      import { ref } from '@rue-js/rue'
+      import { filter, submit } from './store'
+      export function Picker() {
+        const rows = [{ id: 1, group: 'a' }, { id: 2, group: 'b' }, { id: 3, group: 'b' }]
+        const group = filter.get().group
+        const initial = ref(group)
+        const matches = row => row.group === group
+        const visible = rows.filter(matches)
+        function summarize() { return { count: visible.length, first: visible[0]?.id } }
+        const { count, first = '-' } = summarize()
+        const format = () => group + ':' + count
+        const title = format()
+        return <section>
+          <span>{initial.value}</span>
+          <button onClick={() => submit({ title, first })}>{title}</button>
+          {visible.map(row => <i key={row.id}>{row.id}</i>)}
+        </section>
+      }
+    `)
+    const { Picker } = evaluateWithModules(code, {
+      './store': { filter, submit: (value: unknown) => submitted.push(value) },
+    })
+    const host = document.createElement('div')
+    const mounted = createMountedCompiledTestComponent(Picker, host)
+    disposals.push(() => {
+      mounted.dispose()
+      filter.dispose()
+    })
+    const button = host.querySelector('button')!
+    for (const [group, ids] of [
+      ['a', [1]],
+      ['b', [2, 3]],
+      ['none', []],
+      ['a', [1]],
+    ] as const) {
+      filter.set({ group })
+      const title = group + ':' + ids.length
+      expect(Array.from(host.querySelectorAll('i'), row => row.textContent)).toEqual(
+        ids.map(String),
+      )
+      expect(host.querySelector('span')?.textContent).toBe('a')
+      expect(button.textContent).toBe(title)
+      button.click()
+      expect(submitted.splice(0)).toEqual([{ title, first: ids[0] ?? '-' }])
+    }
+  })
+
+  it('switches detail sources across destructuring, helper aliases and a hoisted formatter', () => {
+    compilerCapabilities.reactive.setReactiveScheduling('sync')
+    const useDraft = runtimeRoot.signal(false)
+    const draft = runtimeRoot.signal({ price: 4 })
+    const published = runtimeRoot.signal({ price: 10 })
+    const code = compileTsx(`
+      import { useDraft, draft, published } from './store'
+      export function Quote() {
+        const { price } = useDraft.get() ? draft.get() : published.get()
+        const calculate = () => ({ total: price * 2 })
+        const getQuote = calculate
+        const { total } = getQuote()
+        const text = format()
+        function format() { return '$' + total }
+        return <output>{text}</output>
+      }
+    `)
+    const { Quote } = evaluateWithModules(code, { './store': { useDraft, draft, published } })
+    const host = document.createElement('div')
+    const mounted = createMountedCompiledTestComponent(Quote, host)
+    disposals.push(() => {
+      mounted.dispose()
+      useDraft.dispose()
+      draft.dispose()
+      published.dispose()
+    })
+    expect(host.textContent).toBe('$20')
+    useDraft.set(true)
+    expect(host.textContent).toBe('$8')
+    published.set({ price: 12 })
+    expect(host.textContent).toBe('$8')
+    draft.set({ price: 0 })
+    expect(host.textContent).toBe('$0')
+    useDraft.set(false)
+    expect(host.textContent).toBe('$24')
+  })
+
+  it('tracks locale changes only for missing labels in a fixed field schema', () => {
+    compilerCapabilities.reactive.setReactiveScheduling('sync')
+    const locale = runtimeRoot.signal('en')
+    const code = compileTsx(`
+      import { locale, fields } from './store'
+      export function Form() {
+        const labels = { en: 'Name', zh: '姓名' }
+        const language = locale.get()
+        const translated = labels[language]
+        const getLabel = () => { return translated }
+        const fallback = getLabel()
+        const { label = fallback } = fields[0]
+        const { label: custom = fallback } = fields[1]
+        return <form><label>{label}</label><label>{custom}</label></form>
+      }
+    `)
+    const { Form } = evaluateWithModules(code, {
+      './store': { locale, fields: [{}, { label: 'ID' }] },
+    })
+    const host = document.createElement('div')
+    const mounted = createMountedCompiledTestComponent(Form, host)
+    disposals.push(() => {
+      mounted.dispose()
+      locale.dispose()
+    })
+    expect(host.textContent).toBe('NameID')
+    locale.set('zh')
+    expect(host.textContent).toBe('姓名ID')
+    locale.set('en')
+    expect(host.textContent).toBe('NameID')
+  })
+
   it('evaluates native iterator destructuring and defaulted getters once per source change', () => {
     compilerCapabilities.reactive.setReactiveScheduling('sync')
     const values = runtimeRoot.signal(new Set(['a', 'b', 'c']))

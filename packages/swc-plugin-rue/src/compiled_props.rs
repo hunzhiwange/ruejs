@@ -108,15 +108,15 @@ struct PropsReads {
     snapshot_only: bool,
 }
 
-struct BodyDestructureRewriter {
+struct BodyDestructureRewriter<'a> {
     props: Ident,
-    bindings: HashMap<String, (String, Option<Expr>)>,
+    bindings: &'a HashMap<String, (String, Option<Expr>)>,
     rest: Option<(String, Vec<String>)>,
     shadowed: HashSet<String>,
     is_root_block: bool,
 }
 
-impl BodyDestructureRewriter {
+impl BodyDestructureRewriter<'_> {
     fn read(&self, name: &str) -> Option<Expr> {
         if let Some((key, default)) = self.bindings.get(name) {
             let read = crate::emit::call_ident(
@@ -127,12 +127,7 @@ impl BodyDestructureRewriter {
                 ],
             );
             return Some(if let Some(default) = default {
-                Expr::Bin(BinExpr {
-                    span: DUMMY_SP,
-                    op: BinaryOp::NullishCoalescing,
-                    left: Box::new(read),
-                    right: Box::new(default.clone()),
-                })
+                crate::pre::with_default_expr(read, default.clone())
             } else {
                 read
             });
@@ -163,7 +158,7 @@ impl BodyDestructureRewriter {
     }
 }
 
-impl VisitMut for BodyDestructureRewriter {
+impl VisitMut for BodyDestructureRewriter<'_> {
     fn visit_mut_block_stmt(&mut self, block: &mut BlockStmt) {
         if self.is_root_block {
             self.is_root_block = false;
@@ -264,6 +259,19 @@ fn collect_pat_names(pat: &Pat, names: &mut HashSet<String>) {
 }
 
 pub(crate) fn lower_body_props_destructure(body: &mut BlockStmt, props: &Ident) {
+    let resolve_default =
+        |mut value: Option<Expr>, bindings: &HashMap<String, (String, Option<Expr>)>| {
+            if let Some(expr) = &mut value {
+                expr.visit_mut_with(&mut BodyDestructureRewriter {
+                    props: props.clone(),
+                    bindings,
+                    rest: None,
+                    shadowed: HashSet::new(),
+                    is_root_block: false,
+                });
+            }
+            value
+        };
     let mut bindings = HashMap::new();
     let mut rest = None;
     let mut removed = false;
@@ -289,7 +297,7 @@ pub(crate) fn lower_body_props_destructure(body: &mut BlockStmt, props: &Ident) 
                     ObjectPatProp::Assign(assign) => {
                         let key = assign.key.sym.to_string();
                         keys.push(key.clone());
-                        bindings.insert(key.clone(), (key, assign.value.as_deref().cloned()));
+                        bindings.insert(key.clone(), (key, resolve_default(assign.value.as_deref().cloned(), &bindings)));
                     }
                     ObjectPatProp::KeyValue(prop) => {
                         let key = match &prop.key { PropName::Ident(id) => id.sym.to_string(), PropName::Str(s) => s.value.to_string_lossy().into_owned(), _ => return true };
@@ -299,7 +307,7 @@ pub(crate) fn lower_body_props_destructure(body: &mut BlockStmt, props: &Ident) 
                             _ => return true,
                         };
                         keys.push(key.clone());
-                        bindings.insert(name, (key, default));
+                        bindings.insert(name, (key, resolve_default(default, &bindings)));
                     }
                     ObjectPatProp::Rest(prop) => if let Pat::Ident(id) = prop.arg.as_ref() { rest = Some((id.id.sym.to_string(), keys.clone())); },
                 }
@@ -312,7 +320,7 @@ pub(crate) fn lower_body_props_destructure(body: &mut BlockStmt, props: &Ident) 
     if removed {
         body.visit_mut_with(&mut BodyDestructureRewriter {
             props: props.clone(),
-            bindings,
+            bindings: &bindings,
             rest,
             shadowed: HashSet::new(),
             is_root_block: true,

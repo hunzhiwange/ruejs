@@ -44,7 +44,9 @@ const compiledObjectValueFactories = new WeakMap<object, BlockFactory<object>>()
  */
 export const _$compiledValueFactory = <Props extends object>(
   value: unknown,
+  explicitString = false,
 ): BlockFactory<Props> => {
+  if (explicitString && (value == null || typeof value === 'boolean')) value = String(value)
   if (typeof value === 'function') return value as BlockFactory<Props>
 
   if (typeof value === 'object' && value !== null) {

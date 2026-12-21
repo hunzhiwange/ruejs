@@ -1246,7 +1246,7 @@ function View(props) {
     let out = normalize(&emit(transform(program, empty_plugin_metadata()), cm));
 
     assert!(!out.contains("_$compiledKeyedList"), "{out}");
-    assert!(out.contains("item === undefined ? _$rueCompiledProp0.get() : item"), "{out}");
+    assert!(out.contains("item === void 0 ? _$rueCompiledProp0.get() : item"), "{out}");
     assert!(out.contains("_$reconcileKeyed("), "{out}");
 }
 
@@ -1266,7 +1266,7 @@ function View(props) {
     let out = normalize(&emit(transform(program, empty_plugin_metadata()), cm));
 
     assert!(!out.contains("_$compiledKeyedList"), "{out}");
-    assert!(out.contains("item === undefined ? _$rueCompiledProp1.get() : item"), "{out}");
+    assert!(out.contains("item === void 0 ? _$rueCompiledProp1.get() : item"), "{out}");
     assert!(out.contains(".label ?? _$rueCompiledProp0.get()"), "{out}");
     assert!(out.contains("_$rowIndex1.get()"), "{out}");
 }
@@ -1362,7 +1362,7 @@ function View({ rows, fallback, count, limit }) {
     let out = normalize(&emit(transform(program, empty_plugin_metadata()), cm));
 
     assert!(!out.contains("_$compiledKeyedList"), "{out}");
-    assert!(out.contains("=== undefined ? _$compiledPropsGet(__rue_props, \"fallback\")"), "{out}");
+    assert!(out.contains("=== void 0 ? _$compiledPropsGet(__rue_props, \"fallback\")"), "{out}");
     assert!(out.contains("_$reconcileKeyed("), "{out}");
     assert!(
         out.contains("for(let i = __rue_phase2_total.get(); i < _$compiledPropsGet(__rue_props, \"limit\"); i++)"),
@@ -1435,7 +1435,8 @@ function View(props) {
     assert!(out.matches("_$mountCompiledSlotAt(").count() >= 1, "{out}");
     assert!(!out.contains("_$settextContent(_") || !out.contains(", indicator.get());"), "{out}");
     assert!(!out.contains("String(indicator.get())"), "{out}");
-    assert!(out.matches("_$compiledValueFactory(indicator.get())").count() >= 3, "{out}");
+    assert!(out.matches("_$compiledValueFactory(indicator.get())").count() >= 2, "{out}");
+    assert!(out.contains("_$compiledValueFactory(indicator.get(), true)"), "{out}");
     assert!(out.contains("_$rueCompiledProp3.get().get(0)"), "{out}");
 }
 

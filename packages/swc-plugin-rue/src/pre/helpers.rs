@@ -255,7 +255,7 @@ fn undefined_expr() -> Expr {
     })
 }
 
-fn with_default_expr(source_expr: Expr, default_expr: Expr) -> Expr {
+pub(crate) fn with_default_expr(source_expr: Expr, default_expr: Expr) -> Expr {
     Expr::Cond(CondExpr {
         span: DUMMY_SP,
         test: Box::new(Expr::Bin(BinExpr {
@@ -299,7 +299,11 @@ fn collect_reactive_prop_alias_exprs_from_pat(
                             .value
                             .as_ref()
                             .map(|default_expr| {
-                                with_default_expr(next_expr.clone(), default_expr.as_ref().clone())
+                                let mut fallback = default_expr.as_ref().clone();
+                                fallback.visit_mut_with(
+                                    &mut ReactivePropsDestructureRewriter::new(out),
+                                );
+                                with_default_expr(next_expr.clone(), fallback)
                             })
                             .unwrap_or(next_expr);
                         out.insert(assign.key.sym.to_string(), mapped_expr);
@@ -315,11 +319,15 @@ fn collect_reactive_prop_alias_exprs_from_pat(
                 }
             }
         }
-        Pat::Assign(assign) => collect_reactive_prop_alias_exprs_from_pat(
-            assign.left.as_ref(),
-            with_default_expr(source_expr, assign.right.as_ref().clone()),
-            out,
-        ),
+        Pat::Assign(assign) => {
+            let mut fallback = *assign.right.clone();
+            fallback.visit_mut_with(&mut ReactivePropsDestructureRewriter::new(out));
+            collect_reactive_prop_alias_exprs_from_pat(
+                assign.left.as_ref(),
+                with_default_expr(source_expr, fallback),
+                out,
+            )
+        }
         Pat::Rest(rest) => {
             collect_reactive_prop_alias_exprs_from_pat(rest.arg.as_ref(), source_expr, out)
         }
@@ -515,9 +523,16 @@ impl VisitMut for ReactivePropsDestructureRewriter<'_> {
 }
 
 fn expr_references_names(expr: &Expr, names: &HashSet<String>) -> bool {
-    let mut refs = HashSet::new();
-    collect_idents_in_expr(expr, &mut refs);
-    refs.into_iter().any(|ident| names.contains(&ident))
+    // Keep setup object shorthand snapshots (e.g. { count } from useState)
+    // on the existing initializer path. Closures and computed keys need scope-aware reads.
+    if matches!(crate::utils::unwrap_expr(expr), Expr::Object(_)) {
+        let mut refs = HashSet::new();
+        collect_idents_in_expr(expr, &mut refs);
+        return refs.iter().any(|name| names.contains(name));
+    }
+    let mut collector = Phase2UsageCollector::new(names, HashMap::new(), HashMap::new());
+    collector.visit_expr_with_mode(expr, Phase2UsageMode::Dynamic);
+    !collector.dynamic_names.is_empty()
 }
 
 fn call_expr_callee_ident_name(call: &CallExpr) -> Option<&str> {
@@ -1047,50 +1062,10 @@ fn function_reads_external_reactive_access(
 }
 
 fn function_references_names(func: &Function, names: &HashSet<String>) -> bool {
-    struct UnshadowedRefDetector<'a> {
-        targets: &'a HashSet<String>,
-        shadowed: HashSet<String>,
-        found: bool,
-    }
-    impl Visit for UnshadowedRefDetector<'_> {
-        fn visit_expr(&mut self, expr: &Expr) {
-            if self.found {
-                return;
-            }
-            if let Expr::Ident(ident) = expr {
-                let name = ident.sym.as_ref();
-                if !self.shadowed.contains(name) && self.targets.contains(name) {
-                    self.found = true;
-                    return;
-                }
-            }
-            expr.visit_children_with(self);
-        }
-        fn visit_prop(&mut self, prop: &Prop) {
-            if self.found {
-                return;
-            }
-            if let Prop::Shorthand(ident) = prop {
-                let name = ident.sym.as_ref();
-                if !self.shadowed.contains(name) && self.targets.contains(name) {
-                    self.found = true;
-                    return;
-                }
-            }
-            prop.visit_children_with(self);
-        }
-    }
-
-    let Some(body) = &func.body else {
-        return false;
-    };
-    let mut shadowed = HashSet::new();
-    for param in &func.params {
-        collect_pat_declared_names(&param.pat, &mut shadowed);
-    }
-    let mut detector = UnshadowedRefDetector { targets: names, shadowed, found: false };
-    body.visit_with(&mut detector);
-    detector.found
+    let mut collector = Phase2UsageCollector::new(names, HashMap::new(), HashMap::new());
+    collector.push_mode(Phase2UsageMode::Dynamic);
+    func.visit_with(&mut collector);
+    !collector.dynamic_names.is_empty()
 }
 
 fn expr_is_direct_zero_arg_get_call(expr: &Expr) -> bool {
@@ -1172,99 +1147,99 @@ fn collect_phase2_derived_const_candidates_with_locals(
     local_or_param_names: &HashSet<String>,
     preserve_compiled_branch_signal_snapshots: bool,
 ) -> HashSet<String> {
-    let mut reactive_names = reactive_inputs.clone();
-    let mut derived_names = HashSet::new();
-    let local_targets = HashSet::new();
     let skip_direct_get_snapshots = preserve_compiled_branch_signal_snapshots
         && block_uses_compiled_branch_signal_snapshots(block, ret_idx);
+    propagate_phase2_dependencies(
+        block,
+        ret_idx,
+        &mut reactive_inputs.clone(),
+        local_or_param_names,
+        skip_direct_get_snapshots,
+        false,
+    )
+}
 
-    // A render-stage snapshot often calls a small local getter instead of reading props/ref
-    // directly. Propagate reactivity through those helper declarations before selecting const
-    // candidates, otherwise `const open = getOpen()` is incorrectly hoisted into useSetup.
-    let mut changed = true;
-    while changed {
-        changed = false;
+// Helpers can close over derived values, and later derived values can call those
+// helpers. Resolve both together, including hoisted function declarations.
+fn propagate_phase2_dependencies(
+    block: &BlockStmt,
+    ret_idx: usize,
+    reactive_names: &mut HashSet<String>,
+    local_or_param_names: &HashSet<String>,
+    skip_direct_get_snapshots: bool,
+    include_patterns: bool,
+) -> HashSet<String> {
+    let mut derived_names = HashSet::new();
+    let mut helpers = HashSet::<String>::new();
+    let local_targets = HashSet::new();
+    loop {
+        let before = reactive_names.len();
         for stmt in block.stmts.iter().take(ret_idx) {
             match stmt {
                 Stmt::Decl(Decl::Var(var)) => {
                     for decl in &var.decls {
+                        let Some(init) = &decl.init else { continue };
                         let Pat::Ident(binding) = &decl.name else {
+                            if include_patterns
+                                && var.kind == VarDeclKind::Const
+                                && matches!(decl.name, Pat::Object(_) | Pat::Array(_))
+                                && is_reactive_destructure_source(
+                                    &decl.name,
+                                    init,
+                                    reactive_names,
+                                    local_or_param_names,
+                                )
+                            {
+                                collect_pat_declared_names(&decl.name, reactive_names);
+                            }
                             continue;
                         };
-                        let Some(init) = &decl.init else {
-                            continue;
-                        };
-                        if !matches!(
-                            crate::utils::unwrap_expr(init.as_ref()),
-                            Expr::Arrow(_) | Expr::Fn(_)
-                        ) {
+                        let name = binding.id.sym.as_ref();
+                        if reactive_names.contains(name) {
                             continue;
                         }
-                        if !expr_references_names(init.as_ref(), &reactive_names)
-                            && !expr_reads_external_reactive_access(
-                                init.as_ref(),
-                                local_or_param_names,
-                            )
+                        let helper = expr_is_function_literal(init)
+                            || matches!(crate::utils::unwrap_expr(init), Expr::Ident(id) if helpers.contains(id.sym.as_ref()));
+                        if !helper
+                            && (var.kind != VarDeclKind::Const
+                                || is_phase2_private_name(name)
+                                || expr_is_phase2_nonlowerable(init)
+                                || (skip_direct_get_snapshots
+                                    && expr_is_direct_zero_arg_get_call(init))
+                                || expr_has_impure_ops(init, &local_targets))
                         {
                             continue;
                         }
-                        changed |= reactive_names.insert(binding.id.sym.to_string());
+                        if expr_references_names(init, reactive_names)
+                            || expr_reads_external_reactive_access(init, local_or_param_names)
+                        {
+                            reactive_names.insert(name.to_string());
+                            if helper {
+                                helpers.insert(name.to_string());
+                            } else {
+                                derived_names.insert(name.to_string());
+                            }
+                        }
                     }
                 }
                 Stmt::Decl(Decl::Fn(fn_decl)) => {
-                    if function_references_names(&fn_decl.function, &reactive_names)
+                    if function_references_names(&fn_decl.function, reactive_names)
                         || function_reads_external_reactive_access(
                             &fn_decl.function,
                             local_or_param_names,
                         )
                     {
-                        changed |= reactive_names.insert(fn_decl.ident.sym.to_string());
+                        helpers.insert(fn_decl.ident.sym.to_string());
+                        reactive_names.insert(fn_decl.ident.sym.to_string());
                     }
                 }
                 _ => {}
             }
         }
-    }
-
-    for stmt in block.stmts.iter().take(ret_idx) {
-        let Stmt::Decl(Decl::Var(var)) = stmt else {
-            continue;
-        };
-        if var.kind != VarDeclKind::Const {
-            continue;
-        }
-
-        for decl in &var.decls {
-            let Pat::Ident(binding) = &decl.name else {
-                continue;
-            };
-            let name = binding.id.sym.to_string();
-            if is_phase2_private_name(&name) || reactive_names.contains(&name) {
-                continue;
-            }
-            let Some(init) = &decl.init else {
-                continue;
-            };
-            if expr_is_phase2_nonlowerable(init.as_ref()) {
-                continue;
-            }
-            if skip_direct_get_snapshots && expr_is_direct_zero_arg_get_call(init.as_ref()) {
-                continue;
-            }
-            if expr_has_impure_ops(init.as_ref(), &local_targets) {
-                continue;
-            }
-            if !expr_references_names(init.as_ref(), &reactive_names)
-                && !expr_reads_external_reactive_access(init.as_ref(), local_or_param_names)
-            {
-                continue;
-            }
-
-            derived_names.insert(name.clone());
-            reactive_names.insert(name);
+        if reactive_names.len() == before {
+            break;
         }
     }
-
     derived_names
 }
 
@@ -1885,6 +1860,22 @@ fn select_phase2_live_derived_const_names(
                         continue;
                     };
 
+                    // Before expansion each live binding depends on the entire
+                    // pattern, including reads through helpers and defaults.
+                    if matches!(decl.name, Pat::Object(_) | Pat::Array(_))
+                        && !expr_is_snapshot_initializer(init)
+                    {
+                        let mut names = HashSet::new();
+                        collect_pat_declared_names(&decl.name, &mut names);
+                        for name in names.intersection(candidate_names) {
+                            collector.push_mode(Phase2UsageMode::CandidateInit(name.clone()));
+                            init.visit_with(&mut collector);
+                            decl.name.visit_with(&mut collector);
+                            collector.pop_mode();
+                        }
+                        continue;
+                    }
+
                     let mode = match &decl.name {
                         Pat::Ident(binding)
                             if candidate_names.contains(binding.id.sym.as_ref()) =>
@@ -2388,6 +2379,29 @@ fn expr_is_non_destructurable_hook_or_helper_call(expr: &Expr) -> bool {
     })
 }
 
+fn is_reactive_destructure_source(
+    pattern: &Pat,
+    init: &Expr,
+    reactive_names: &HashSet<String>,
+    local_or_param_names: &HashSet<String>,
+) -> bool {
+    !expr_is_phase2_nonlowerable(init)
+        && !expr_is_custom_composable_initializer(init)
+        && !expr_is_non_destructurable_hook_or_helper_call(init)
+        && !expr_has_impure_ops(init, &HashSet::new())
+        && (expr_references_names(init, reactive_names)
+            || expr_reads_external_reactive_access(init, local_or_param_names)
+            || {
+                let mut collector =
+                    Phase2UsageCollector::new(reactive_names, HashMap::new(), HashMap::new());
+                collector.push_mode(Phase2UsageMode::Dynamic);
+                pattern.visit_with(&mut collector);
+                let mut external = ExternalReactiveAccessDetector::new(local_or_param_names);
+                pattern.visit_with(&mut external);
+                !collector.dynamic_names.is_empty() || external.found
+            })
+}
+
 fn expand_phase2_reactive_const_destructurings(
     block: &mut BlockStmt,
     ret_idx: usize,
@@ -2396,48 +2410,6 @@ fn expand_phase2_reactive_const_destructurings(
 ) -> bool {
     let mut reactive_names = reactive_inputs.clone();
     let empty_locals = HashSet::new();
-
-    // Propagate helper function reactivity first so destructuring from a reactive helper call works.
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for stmt in block.stmts.iter().take(ret_idx) {
-            match stmt {
-                Stmt::Decl(Decl::Var(var)) => {
-                    for decl in &var.decls {
-                        let Pat::Ident(binding) = &decl.name else {
-                            continue;
-                        };
-                        let Some(init) = &decl.init else {
-                            continue;
-                        };
-                        if matches!(
-                            crate::utils::unwrap_expr(init.as_ref()),
-                            Expr::Arrow(_) | Expr::Fn(_)
-                        ) && (expr_references_names(init.as_ref(), &reactive_names)
-                            || expr_reads_external_reactive_access(
-                                init.as_ref(),
-                                local_or_param_names,
-                            ))
-                        {
-                            changed |= reactive_names.insert(binding.id.sym.to_string());
-                        }
-                    }
-                }
-                Stmt::Decl(Decl::Fn(fn_decl)) => {
-                    if function_references_names(&fn_decl.function, &reactive_names)
-                        || function_reads_external_reactive_access(
-                            &fn_decl.function,
-                            local_or_param_names,
-                        )
-                    {
-                        changed |= reactive_names.insert(fn_decl.ident.sym.to_string());
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
 
     let mut all_destructured_names = HashSet::new();
     let mut potential_candidate_names = HashSet::new();
@@ -2472,6 +2444,14 @@ fn expand_phase2_reactive_const_destructurings(
         return false;
     }
 
+    propagate_phase2_dependencies(
+        block,
+        ret_idx,
+        &mut reactive_names,
+        local_or_param_names,
+        false,
+        true,
+    );
     let mutated_names = collect_phase2_mutated_candidate_names(block, &all_destructured_names);
     let live_destructured_names =
         select_phase2_live_derived_const_names(block, ret_idx, &potential_candidate_names);
@@ -2498,19 +2478,6 @@ fn expand_phase2_reactive_const_destructurings(
 
         let mut rebuilt_decls = Vec::with_capacity(var.decls.len());
         for decl in std::mem::take(&mut var.decls) {
-            if let Pat::Ident(binding) = &decl.name {
-                if let Some(init) = &decl.init
-                    && !expr_is_phase2_nonlowerable(init.as_ref())
-                    && !expr_has_impure_ops(init.as_ref(), &empty_locals)
-                    && (expr_references_names(init.as_ref(), &reactive_names)
-                        || expr_reads_external_reactive_access(init.as_ref(), local_or_param_names))
-                {
-                    reactive_names.insert(binding.id.sym.to_string());
-                }
-                rebuilt_decls.push(decl);
-                continue;
-            }
-
             if !matches!(&decl.name, Pat::Object(_) | Pat::Array(_)) {
                 rebuilt_decls.push(decl);
                 continue;
@@ -2521,14 +2488,12 @@ fn expand_phase2_reactive_const_destructurings(
                 continue;
             };
 
-            let is_eligible_init = !expr_is_phase2_nonlowerable(init.as_ref())
-                && !expr_is_custom_composable_initializer(init.as_ref())
-                && !expr_is_non_destructurable_hook_or_helper_call(init.as_ref())
-                && !expr_has_impure_ops(init.as_ref(), &empty_locals)
-                && (expr_references_names(init.as_ref(), &reactive_names)
-                    || expr_reads_external_reactive_access(init.as_ref(), local_or_param_names));
-
-            if !is_eligible_init {
+            if !is_reactive_destructure_source(
+                &decl.name,
+                init,
+                &reactive_names,
+                local_or_param_names,
+            ) {
                 rebuilt_decls.push(decl);
                 continue;
             }
@@ -2556,9 +2521,6 @@ fn expand_phase2_reactive_const_destructurings(
 
             used_names = trial_used;
             counter = trial_counter;
-            for name in bound_names {
-                reactive_names.insert(name);
-            }
             rebuilt_decls.extend(expanded_decls);
             did_expand = true;
         }
@@ -2571,8 +2533,7 @@ fn expand_phase2_reactive_const_destructurings(
     did_expand
 }
 
-#[allow(dead_code)]
-fn apply_phase2_props_derived_const_lowering(
+pub(crate) fn apply_phase2_props_derived_const_lowering(
     block: &mut BlockStmt,
     ret_idx: usize,
     reactive_inputs: &HashSet<String>,

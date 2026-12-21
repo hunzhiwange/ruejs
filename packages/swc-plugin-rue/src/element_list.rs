@@ -166,7 +166,11 @@ impl VisitMut for CompileListBlockReturns<'_> {
             return;
         };
         strip_compiled_list_row_keys(&mut result);
-        let Some(compiled) = crate::element_expr::compiled_branch_result(self.vt, &result) else {
+        let Some(compiled) =
+            crate::element_expr::compiled_branch_result(self.vt, &result).or_else(|| {
+                crate::element_expr::jsx_expr_to_slot_expr(self.vt, utils::unwrap_expr(&result))
+            })
+        else {
             self.failed = true;
             return_stmt.arg = Some(result);
             return;
@@ -178,8 +182,103 @@ impl VisitMut for CompileListBlockReturns<'_> {
     }
 }
 
-fn compiled_list_block_factory(vt: &mut VaporTransform, block: &BlockStmt) -> Option<Expr> {
-    let mut block = block.clone();
+// Keep derived values in the row owner. A branch selector may run many times
+// while the retained child still reads the first closure. Treat the entire
+// render tail as one consumer so declarations after a guard stay conditional.
+fn lower_row_prefix(
+    block: &mut BlockStmt,
+    leading: usize,
+    item: &Ident,
+    index: &Ident,
+) -> Vec<Stmt> {
+    if leading == 0 || leading >= block.stmts.len() {
+        return Vec::new();
+    }
+    let tail = block.stmts.split_off(leading);
+    block.stmts.push(Stmt::Block(BlockStmt { stmts: tail, ..Default::default() }));
+    let inputs = std::collections::HashSet::from([item.sym.to_string(), index.sym.to_string()]);
+    let lowered = crate::pre::apply_phase2_props_derived_const_lowering(block, leading, &inputs);
+    let Some(Stmt::Block(tail)) = block.stmts.pop() else {
+        unreachable!("row lowering preserves the render block")
+    };
+    if lowered {
+        std::mem::replace(&mut block.stmts, tail.stmts)
+    } else {
+        block.stmts.extend(tail.stmts);
+        Vec::new()
+    }
+}
+
+// A retained branch keeps its first closure. Evaluate guarded declarations
+// only in the selector, publishing their results to stable row signals.
+// Independent computed effects could run after the guard becomes false.
+fn lower_guarded_row_values(
+    vt: &mut VaporTransform,
+    block: &mut BlockStmt,
+    prefix: &mut Vec<Stmt>,
+) {
+    let guards = block.stmts.iter().take_while(|stmt| matches!(stmt,
+        Stmt::If(guard) if guard.alt.is_none() && (matches!(guard.cons.as_ref(), Stmt::Return(_))
+            || matches!(guard.cons.as_ref(), Stmt::Block(body) if matches!(body.stmts.as_slice(), [Stmt::Return(_)])))
+    )).count();
+    let [declarations @ .., Stmt::Return(ReturnStmt { arg: Some(result), .. })] =
+        &mut block.stmts[guards..]
+    else {
+        return;
+    };
+    if guards == 0 || declarations.is_empty() {
+        return;
+    }
+    struct Bindings(Vec<Ident>);
+    impl Visit for Bindings {
+        fn visit_binding_ident(&mut self, binding: &BindingIdent) {
+            self.0.push(binding.id.clone());
+        }
+        // Defaults and computed keys can contain unrelated nested scopes.
+        fn visit_expr(&mut self, _: &Expr) {}
+    }
+    let mut bindings = Bindings(Vec::new());
+    for stmt in declarations {
+        let Stmt::Decl(Decl::Var(var)) = stmt else { return };
+        if var.kind != VarDeclKind::Const {
+            return;
+        }
+        for decl in &var.decls {
+            decl.name.visit_with(&mut bindings);
+        }
+    }
+    let mut aliases = std::collections::HashMap::new();
+    let mut updates = Vec::new();
+    for binding in bindings.0 {
+        let signal = vt.next_slot_ident();
+        prefix.push(const_decl(signal.clone(), call_ident("_$compiledSignal", vec![])));
+        updates.push(Stmt::Expr(ExprStmt {
+            span: DUMMY_SP,
+            expr: Box::new(call_member(signal.clone(), "set", vec![Expr::Ident(binding.clone())])),
+        }));
+        aliases.insert(binding.sym.to_string(), call_member(signal, "get", vec![]));
+    }
+    rewrite_alias_exprs_in_expr(result, &aliases);
+    let end = block.stmts.len() - 1;
+    block.stmts.splice(end..end, updates);
+}
+
+fn compiled_list_block_factory(vt: &mut VaporTransform, mut block: BlockStmt) -> Option<Expr> {
+    // A ternary with opaque JSX children uses the same keyed cases as
+    // two explicit returns when the scalar slot fast path cannot handle it.
+    if let Some(Stmt::Return(ReturnStmt { arg: Some(arg), .. })) = block.stmts.last()
+        && let Expr::Cond(cond) = utils::unwrap_expr(arg)
+    {
+        let cond = cond.clone();
+        block.stmts.pop();
+        block.stmts.push(Stmt::If(IfStmt {
+            span: cond.span,
+            test: cond.test,
+            cons: Box::new(Stmt::Return(ReturnStmt { span: cond.span, arg: Some(cond.cons) })),
+            alt: None,
+        }));
+        block.stmts.push(Stmt::Return(ReturnStmt { span: cond.span, arg: Some(cond.alt) }));
+    }
     let mut compiler = CompileListBlockReturns { vt, next_key: 0, failed: false };
     block.visit_mut_with(&mut compiler);
     if compiler.failed || compiler.next_key == 0 {
@@ -463,20 +562,6 @@ fn prop_access_expr(base: Expr, key: &PropName) -> Expr {
     }
 }
 
-fn defaulted_param_expr(value_expr: Expr, default_expr: Expr) -> Expr {
-    Expr::Cond(CondExpr {
-        span: DUMMY_SP,
-        test: Box::new(Expr::Bin(BinExpr {
-            span: DUMMY_SP,
-            op: BinaryOp::EqEqEq,
-            left: Box::new(value_expr.clone()),
-            right: Box::new(Expr::Ident(ident("undefined"))),
-        })),
-        cons: Box::new(default_expr),
-        alt: Box::new(value_expr),
-    })
-}
-
 fn collect_alias_exprs_from_pat(
     pat: &Pat,
     source_expr: Expr,
@@ -501,13 +586,16 @@ fn collect_alias_exprs_from_pat(
             for prop in &obj.props {
                 match prop {
                     ObjectPatProp::Assign(assign) => {
-                        out.insert(
-                            assign.key.sym.to_string(),
-                            prop_access_expr(
-                                source_expr.clone(),
-                                &PropName::Ident(assign.key.clone().into()),
-                            ),
+                        let mut read = prop_access_expr(
+                            source_expr.clone(),
+                            &PropName::Ident(assign.key.clone().into()),
                         );
+                        if let Some(default) = &assign.value {
+                            let mut fallback = *default.clone();
+                            rewrite_alias_exprs_in_expr(&mut fallback, out);
+                            read = crate::pre::with_default_expr(read, fallback);
+                        }
+                        out.insert(assign.key.sym.to_string(), read);
                     }
                     ObjectPatProp::KeyValue(kv) => {
                         collect_alias_exprs_from_pat(
@@ -523,9 +611,11 @@ fn collect_alias_exprs_from_pat(
             }
         }
         Pat::Assign(assign) => {
+            let mut fallback = *assign.right.clone();
+            rewrite_alias_exprs_in_expr(&mut fallback, out);
             collect_alias_exprs_from_pat(
                 &assign.left,
-                defaulted_param_expr(source_expr, *assign.right.clone()),
+                crate::pre::with_default_expr(source_expr, fallback),
                 out,
             );
         }
@@ -536,6 +626,7 @@ fn collect_alias_exprs_from_pat(
 
 struct AliasExprRewriter<'a> {
     alias_exprs: &'a std::collections::HashMap<String, Expr>,
+    shadowed: std::collections::HashSet<String>,
 }
 
 fn wrap_alias_expr_if_needed(expr: Expr) -> Expr {
@@ -551,8 +642,36 @@ fn wrap_alias_expr_if_needed(expr: Expr) -> Expr {
 }
 
 impl VisitMut for AliasExprRewriter<'_> {
+    // Nested renderers can reuse the outer row/index names while still
+    // capturing other values from that row.
+    fn visit_mut_arrow_expr(&mut self, arrow: &mut ArrowExpr) {
+        let previous = self.shadowed.clone();
+        for param in &arrow.params {
+            collect_declared_idents_from_pat(param, &mut self.shadowed);
+        }
+        arrow.visit_mut_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_function(&mut self, function: &mut Function) {
+        let previous = self.shadowed.clone();
+        for param in &function.params {
+            collect_declared_idents_from_pat(&param.pat, &mut self.shadowed);
+        }
+        function.visit_mut_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_block_stmt(&mut self, block: &mut BlockStmt) {
+        let previous = self.shadowed.clone();
+        self.shadowed.extend(collect_declared_idents_in_stmts(&block.stmts));
+        block.visit_mut_children_with(self);
+        self.shadowed = previous;
+    }
+
     fn visit_mut_expr(&mut self, expr: &mut Expr) {
         if let Expr::Ident(ident) = expr
+            && !self.shadowed.contains(ident.sym.as_ref())
             && let Some(rewritten) = self.alias_exprs.get(ident.sym.as_ref())
         {
             *expr = wrap_alias_expr_if_needed(rewritten.clone());
@@ -563,6 +682,7 @@ impl VisitMut for AliasExprRewriter<'_> {
 
     fn visit_mut_prop(&mut self, prop: &mut Prop) {
         if let Prop::Shorthand(ident) = prop
+            && !self.shadowed.contains(ident.sym.as_ref())
             && let Some(rewritten) = self.alias_exprs.get(ident.sym.as_ref())
         {
             *prop = Prop::KeyValue(KeyValueProp {
@@ -582,7 +702,7 @@ fn rewrite_alias_exprs_in_expr(
     if alias_exprs.is_empty() {
         return;
     }
-    let mut rewriter = AliasExprRewriter { alias_exprs };
+    let mut rewriter = AliasExprRewriter { alias_exprs, shadowed: Default::default() };
     expr.visit_mut_with(&mut rewriter);
 }
 
@@ -593,7 +713,7 @@ fn rewrite_alias_exprs_in_stmt(
     if alias_exprs.is_empty() {
         return;
     }
-    let mut rewriter = AliasExprRewriter { alias_exprs };
+    let mut rewriter = AliasExprRewriter { alias_exprs, shadowed: Default::default() };
     stmt.visit_mut_with(&mut rewriter);
 }
 
@@ -1527,7 +1647,7 @@ fn try_build_list_from_map_with_anchor(
                         Pat::Ident(binding) => {
                             item_alias_exprs.insert(
                                 binding.id.sym.to_string(),
-                                defaulted_param_expr(
+                                crate::pre::with_default_expr(
                                     Expr::Ident(item_ident.clone()),
                                     *assign.right.clone(),
                                 ),
@@ -1628,10 +1748,16 @@ fn try_build_list_from_map_with_anchor(
                 item_key_expr = key_expr;
             }
 
-            let callback_prefix_stmts =
-                simple_block_render.as_ref().map(|(prefix, _)| prefix.clone()).unwrap_or_default();
-
-            let mut rewritten_callback_prefix_stmts = callback_prefix_stmts.clone();
+            // Key extraction also needs declarations preceding an early return.
+            let mut rewritten_callback_prefix_stmts = match body.as_ref() {
+                BlockStmtOrExpr::BlockStmt(block) => block
+                    .stmts
+                    .iter()
+                    .take_while(|stmt| is_declaration_only_stmt(stmt))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+                BlockStmtOrExpr::Expr(_) => Vec::new(),
+            };
             for stmt in &mut rewritten_callback_prefix_stmts {
                 rewrite_alias_exprs_in_stmt(stmt, &item_alias_exprs);
             }
@@ -1649,7 +1775,7 @@ fn try_build_list_from_map_with_anchor(
             } else {
                 None
             };
-            let render_item_prefix_stmts = if prefix_has_external_reactive_reads
+            let mut render_item_prefix_stmts = if prefix_has_external_reactive_reads
                 && reactive_prefix_inline_alias_exprs.is_some()
             {
                 Vec::new()
@@ -1757,6 +1883,32 @@ fn try_build_list_from_map_with_anchor(
                         aliases.insert(idx_ident.sym.to_string(), getter(&index_signal));
                     }
                     rewrite_alias_exprs_in_expr(&mut compiled_inner, &aliases);
+                    // A retained key receives new item/index signals. Lower derived
+                    // declarations once per row, keeping key extraction independent
+                    // and sharing the result across props, text and event handlers.
+                    if !render_item_prefix_stmts.is_empty() {
+                        let mut prefix = BlockStmt {
+                            stmts: std::mem::take(&mut render_item_prefix_stmts),
+                            ..Default::default()
+                        };
+                        for stmt in &mut prefix.stmts {
+                            rewrite_alias_exprs_in_stmt(stmt, &aliases);
+                        }
+                        let ret = prefix.stmts.len();
+                        prefix.stmts.push(Stmt::Return(ReturnStmt {
+                            span: DUMMY_SP,
+                            arg: Some(Box::new(compiled_inner)),
+                        }));
+                        let inputs = std::collections::HashSet::from([
+                            item_signal.sym.to_string(), index_signal.sym.to_string(),
+                        ]);
+                        crate::pre::apply_phase2_props_derived_const_lowering(&mut prefix, ret, &inputs);
+                        let Some(Stmt::Return(ReturnStmt { arg: Some(result), .. })) = prefix.stmts.pop() else {
+                            return None;
+                        };
+                        compiled_inner = *result;
+                        render_item_prefix_stmts = prefix.stmts;
+                    }
                     let row_template = simple_native_row_patch.then(|| {
                         crate::element_list_patch::mark_simple_native_row_template(
                             &mut compiled_inner,
@@ -1873,6 +2025,11 @@ fn try_build_list_from_map_with_anchor(
                 for stmt in &mut block.stmts {
                     rewrite_alias_exprs_in_stmt(stmt, &aliases);
                 }
+                let leading = block.stmts.iter().take_while(|stmt| {
+                    matches!(stmt, Stmt::Decl(Decl::Var(var)) if var.kind == VarDeclKind::Const)
+                }).count();
+                render_item_prefix_stmts = lower_row_prefix(&mut block, leading, &item_signal, &index_signal);
+                lower_guarded_row_values(vt, &mut block, &mut render_item_prefix_stmts);
                 let mut row_signal_markers = std::collections::HashSet::from([
                     crate::reactive_provenance::signal_value_marker(item_signal.sym.as_ref()),
                 ]);
@@ -1884,7 +2041,7 @@ fn try_build_list_from_map_with_anchor(
                 vt.push_plain_local_scope(row_signal_markers);
                 let static_templates = vt.static_templates;
                 vt.static_templates = false;
-                let factory = compiled_list_block_factory(vt, &block);
+                let factory = compiled_list_block_factory(vt, block);
                 vt.static_templates = static_templates;
                 vt.pop_plain_local_scope();
                 factory.map(|factory| {
@@ -1986,9 +2143,6 @@ fn try_build_list_from_map_with_anchor(
                         type_ann: None,
                     }));
                 }
-                if render_item_direct_expr.is_some() {
-                    render_item_stmts.extend(render_item_prefix_stmts.iter().cloned());
-                }
                 if direct_item_slot {
                     render_item_stmts.push(crate::element_list_patch::direct_row_item_decl(
                         item_signal,
@@ -2018,6 +2172,7 @@ fn try_build_list_from_map_with_anchor(
                         }));
                     }
                 }
+                render_item_stmts.extend(render_item_prefix_stmts);
                 if direct_patch {
                     render_item_stmts.push(Stmt::Decl(Decl::Var(Box::new(VarDecl {
                         span: DUMMY_SP,

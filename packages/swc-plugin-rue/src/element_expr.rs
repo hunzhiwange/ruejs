@@ -180,7 +180,7 @@ fn jsx_fragment_to_slot_expr(vt: &mut VaporTransform, frag: &JSXFragment) -> Exp
     make_vapor_expr_from_child_body(child_body, true)
 }
 
-fn jsx_expr_to_slot_expr(vt: &mut VaporTransform, inner: &Expr) -> Option<Expr> {
+pub(crate) fn jsx_expr_to_slot_expr(vt: &mut VaporTransform, inner: &Expr) -> Option<Expr> {
     match inner {
         Expr::JSXElement(jsx_el) => Some(jsx_element_to_slot_expr(vt, jsx_el)),
         Expr::JSXFragment(frag) => Some(jsx_fragment_to_slot_expr(vt, frag)),
@@ -214,6 +214,8 @@ pub(crate) fn is_compiled_slot_source_expr(expr: &Expr) -> bool {
 
 pub(crate) fn is_compiled_slot_expr(vt: &VaporTransform, expr: &Expr) -> bool {
     is_compiled_slot_source_expr(expr)
+        || matches!(crate::utils::unwrap_expr(expr), Expr::Call(CallExpr {callee: Callee::Expr(callee), ..})
+            if matches!(callee.as_ref(), Expr::Ident(id) if id.sym == *"_$compiledValueFactory"))
         || matches!(crate::utils::unwrap_expr(expr),
         Expr::Member(MemberExpr {obj, ..})
             if matches!(crate::utils::unwrap_expr(obj), Expr::Ident(id)
@@ -2077,7 +2079,8 @@ pub(crate) fn renderable_string_operand(vt: &VaporTransform, expr: &Expr) -> Opt
         }
 
         fn visit_call_expr(&mut self, call: &CallExpr) {
-            self.found |= is_compiled_props_get_call(call);
+            self.found |= is_compiled_props_get_call(call)
+                || crate::compiled_component::is_static_prop_get_call(call);
             call.visit_children_with(self);
         }
     }
@@ -2085,7 +2088,11 @@ pub(crate) fn renderable_string_operand(vt: &VaporTransform, expr: &Expr) -> Opt
     let mut read =
         PropRead { vt, renderable_names: vt.current_renderable_local_names(), found: false };
     operand.visit_with(&mut read);
-    read.found.then_some(operand)
+    read.found.then(|| {
+        // User-written String(value) displays nullish and boolean scalars
+        // while still accepting a JSX factory as a named prop.
+        call_ident("_$compiledValueFactory", vec![operand, Expr::Lit(Lit::Bool(true.into()))])
+    })
 }
 
 pub(crate) fn string_call_operand(expr: &Expr) -> Option<Expr> {
@@ -2139,6 +2146,7 @@ pub(crate) fn normalize_renderable_string_factories(module: &mut Module) {
             let mut read = CompiledPropRead(false);
             operand.visit_with(&mut read);
             if read.0 {
+                call.args.push(ExprOrSpread::from(Box::new(Expr::Lit(Lit::Bool(true.into())))));
                 call.args[0].expr = Box::new(operand);
             }
         }

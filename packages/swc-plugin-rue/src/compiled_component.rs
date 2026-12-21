@@ -1546,6 +1546,7 @@ struct PropsSlotRewriter<'a> {
     rest_prop: Option<&'a str>,
     rest_slot: Option<&'a Ident>,
     shadowed: HashSet<String>,
+    resolving: HashSet<String>,
 }
 
 fn collect_pattern_names(pat: &Pat, names: &mut HashSet<String>) {
@@ -1574,6 +1575,31 @@ fn collect_pattern_names(pat: &Pat, names: &mut HashSet<String>) {
         Pat::Assign(assign) => collect_pattern_names(assign.left.as_ref(), names),
         Pat::Rest(rest) => collect_pattern_names(rest.arg.as_ref(), names),
         _ => {}
+    }
+}
+
+impl PropsSlotRewriter<'_> {
+    fn read_binding(&self, name: &str) -> Option<Expr> {
+        if self.shadowed.contains(name) {
+            return None;
+        }
+        let (key, default) = self.destructured_props.get(name)?;
+        let read = crate::emit::call_member(self.slots.get(key)?.clone(), "get", vec![]);
+        let Some(mut fallback) = default.clone() else { return Some(read) };
+        // Resolve the default in parameter scope, independently of nested
+        // callbacks at the read site. Exclude the active chain from recursion.
+        let mut resolving = self.resolving.clone();
+        resolving.insert(name.to_string());
+        fallback.visit_mut_with(&mut PropsSlotRewriter {
+            props_name: self.props_name,
+            slots: self.slots,
+            destructured_props: self.destructured_props,
+            rest_prop: None,
+            rest_slot: None,
+            shadowed: resolving.clone(),
+            resolving,
+        });
+        Some(crate::pre::with_default_expr(read, fallback))
     }
 }
 
@@ -1618,34 +1644,8 @@ impl VisitMut for PropsSlotRewriter<'_> {
             return;
         }
         if let Prop::Shorthand(ident) = prop
-            && !self.shadowed.contains(ident.sym.as_ref())
-            && let Some((key, default)) = self.destructured_props.get(ident.sym.as_ref())
-            && let Some(slot) = self.slots.get(key)
+            && let Some(value) = self.read_binding(ident.sym.as_ref())
         {
-            let read = crate::emit::call_member(slot.clone(), "get", vec![]);
-            let value = if let Some(default) = default {
-                Expr::Cond(CondExpr {
-                    span: DUMMY_SP,
-                    test: Box::new(Expr::Bin(BinExpr {
-                        span: DUMMY_SP,
-                        op: BinaryOp::EqEqEq,
-                        left: Box::new(read.clone()),
-                        right: Box::new(Expr::Unary(UnaryExpr {
-                            span: DUMMY_SP,
-                            op: UnaryOp::Void,
-                            arg: Box::new(Expr::Lit(Lit::Num(Number {
-                                span: DUMMY_SP,
-                                value: 0.0,
-                                raw: None,
-                            }))),
-                        })),
-                    })),
-                    cons: Box::new(default.clone()),
-                    alt: Box::new(read),
-                })
-            } else {
-                read
-            };
             *prop = Prop::KeyValue(KeyValueProp {
                 key: PropName::Ident(IdentName { span: ident.span, sym: ident.sym.clone() }),
                 value: Box::new(value),
@@ -1726,34 +1726,9 @@ impl VisitMut for PropsSlotRewriter<'_> {
             return;
         }
         if let Expr::Ident(ident) = expr
-            && !self.shadowed.contains(ident.sym.as_ref())
-            && let Some((key, default)) = self.destructured_props.get(ident.sym.as_ref())
-            && let Some(slot) = self.slots.get(key)
+            && let Some(value) = self.read_binding(ident.sym.as_ref())
         {
-            let read = crate::emit::call_member(slot.clone(), "get", vec![]);
-            *expr = if let Some(default) = default {
-                Expr::Cond(CondExpr {
-                    span: DUMMY_SP,
-                    test: Box::new(Expr::Bin(BinExpr {
-                        span: DUMMY_SP,
-                        op: BinaryOp::EqEqEq,
-                        left: Box::new(read.clone()),
-                        right: Box::new(Expr::Unary(UnaryExpr {
-                            span: DUMMY_SP,
-                            op: UnaryOp::Void,
-                            arg: Box::new(Expr::Lit(Lit::Num(Number {
-                                span: DUMMY_SP,
-                                value: 0.0,
-                                raw: None,
-                            }))),
-                        })),
-                    })),
-                    cons: Box::new(default.clone()),
-                    alt: Box::new(read),
-                })
-            } else {
-                read
-            };
+            *expr = value;
             return;
         }
         expr.visit_mut_children_with(self);
@@ -2559,6 +2534,50 @@ impl VisitMut for ReactStateUsageRewriter<'_> {
     }
 }
 
+// A computed forwarding a prop slot is live for the component's entire lifetime.
+// Keep it and its generated alias outside the selector so an unchanged branch
+// can patch child props without destroying local state. Leave eager reads in
+// place: they still subscribe the selector and preserve evaluation order.
+fn is_live_prop_binding(
+    stmt: &Stmt,
+    prop_slots: &HashMap<String, Ident>,
+    live: &mut HashSet<Id>,
+) -> bool {
+    let Stmt::Decl(Decl::Var(var)) = stmt else { return false };
+    let [decl] = var.decls.as_slice() else { return false };
+    let (Pat::Ident(binding), Some(init)) = (&decl.name, decl.init.as_deref()) else {
+        return false;
+    };
+    if var.kind != VarDeclKind::Const {
+        return false;
+    }
+    let stable = match init {
+        Expr::Ident(id) => live.contains(&id.to_id()),
+        Expr::Call(call)
+            if matches!(&call.callee, Callee::Expr(callee)
+            if matches!(callee.as_ref(), Expr::Ident(id) if id.sym == *"computed")) =>
+        {
+            let [arg] = call.args.as_slice() else { return false };
+            let Expr::Arrow(getter) = arg.expr.as_ref() else { return false };
+            let BlockStmtOrExpr::Expr(body) = getter.body.as_ref() else { return false };
+            let Expr::Call(read) = body.as_ref() else { return false };
+            getter.params.is_empty()
+                && !getter.is_async
+                && read.args.is_empty()
+                && matches!(&read.callee, Callee::Expr(callee)
+                    if matches!(callee.as_ref(), Expr::Member(MemberExpr {
+                        obj, prop: MemberProp::Ident(key), ..
+                    }) if key.sym == *"get" && matches!(obj.as_ref(), Expr::Ident(id)
+                        if prop_slots.values().any(|slot| slot.to_id() == id.to_id()))))
+        }
+        _ => false,
+    };
+    if stable {
+        live.insert(binding.id.to_id());
+    }
+    stable
+}
+
 fn lower_branch_render(
     block: &mut BlockStmt,
     candidate: &CompiledComponentCandidate,
@@ -2624,7 +2643,16 @@ fn lower_branch_render(
     let mut unavailable =
         prop_slots.values().map(|ident| ident.sym.to_string()).collect::<HashSet<_>>();
 
+    let mut live_props = HashSet::new();
     for mut stmt in source {
+        if !structured
+            && region_index == 0
+            && is_live_prop_binding(&stmt, prop_slots, &mut live_props)
+        {
+            available.extend(declared_names(&stmt));
+            block.stmts.push(stmt);
+            continue;
+        }
         if structured || matches!(stmt, Stmt::If(_)) {
             let mut sites = nested_setup::Sites {
                 setup: region_param.clone(),
@@ -2742,6 +2770,7 @@ fn rewrite_block(
         destructured_props: &candidate.destructured_props,
         rest_prop: candidate.rest_prop.as_deref(),
         rest_slot: rest_slot.as_ref(),
+        resolving: HashSet::new(),
         shadowed: HashSet::new(),
     });
 

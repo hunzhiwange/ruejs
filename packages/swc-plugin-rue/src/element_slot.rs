@@ -33,6 +33,9 @@ pub(crate) fn render_between_for_slot_at(
 // Lift compiler-created block expressions in fallback value positions into factories.
 // The runtime never guesses whether a slot value is a block or a factory.
 pub(crate) fn closed_slot_value(vt: &mut VaporTransform, expr: &Expr) -> Expr {
+    if let Some(factory) = crate::element_expr::renderable_string_operand(vt, expr) {
+        return factory;
+    }
     // Proven slot sources already carry the target/props/owner factory ABI.
     if crate::element_expr::is_compiled_slot_expr(vt, expr) {
         return expr.clone();
