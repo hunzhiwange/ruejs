@@ -3482,16 +3482,21 @@ const runSwcTransformInWorker = ({ code, id, pluginPath, timeoutMs, isProduction
       return
     }
 
-    worker.once('message', message => {
+    const onMessage = message => {
+      // Node watch mode sends dependency notifications through the worker channel.
+      if (!message?.error && typeof message?.code !== 'string') return
+
+      worker.off('message', onMessage)
       settle(() => {
         if (message?.error) {
           reject(deserializeWorkerError(message.error))
           return
         }
 
-        resolve(String(message?.code ?? ''))
+        resolve(message.code)
       })
-    })
+    }
+    worker.on('message', onMessage)
 
     worker.once('error', error => {
       settle(() => reject(error))
