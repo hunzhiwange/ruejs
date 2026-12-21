@@ -21,6 +21,7 @@ import {
 import { signal, untrack } from '../reactivity'
 import { _$createComponent } from '../compiled-component-call'
 import { _$withCompiledPropsUpdater } from '../compiled-component'
+import { _$compiledPropsSnapshot } from '../compiled-props'
 import { _$compiledRoot } from '../compiled-root'
 import { effect, onEffectCleanup, onOwnerCleanup } from '../internal-reactive'
 import {
@@ -528,24 +529,14 @@ export function useComponent<P = any>(
       })
     let slot = asyncComponentCache.get(loader as any)
     if (!slot) {
-      // 初始化状态槽位：目标组件与错误各自为独立信号
-      const component = signal<FC<P> | null>(null)
-      const err = signal<any>(null)
-      const loadingVisible = signal<boolean>(false)
-      const setComponentState = (next: FC<P> | null) => {
-        if (component.get() !== next) {
-          component.set(next)
-        }
-      }
-      const setErrorState = (next: any) => {
-        if (err.get() !== next) {
-          err.set(next)
-        }
-      }
-      const setLoadingState = (next: boolean) => {
-        if (loadingVisible.get() !== next) {
-          loadingVisible.set(next)
-        }
+      // The loader outlives any one consumer. Keep its result in the cache,
+      // but let each mounted owner manage its own reactive subscription.
+      const state = { component: null as FC<P> | null, error: null as unknown, loading: false }
+      const listeners = new Set<() => void>()
+      const publish = <K extends keyof typeof state>(key: K, value: (typeof state)[K]) => {
+        if (state[key] === value) return
+        state[key] = value
+        for (const notify of Array.from(listeners)) notify()
       }
       /** 启动加载流程 */
       const start = () => {
@@ -555,9 +546,9 @@ export function useComponent<P = any>(
 
         ;(slot as any).attempts = nextAttempt
         ;(slot as any).requestId = loadId
-        setComponentState(null)
-        setErrorState(null)
-        setLoadingState(!!(slot as any).hasCustomLoading && (slot as any).delay <= 0)
+        publish('component', null)
+        publish('error', null)
+        publish('loading', !!(slot as any).hasCustomLoading && (slot as any).delay <= 0)
 
         if ((slot as any).delayTimer) {
           clearTimeout((slot as any).delayTimer)
@@ -589,9 +580,8 @@ export function useComponent<P = any>(
 
           ;(slot as any).requestId = loadId + 1
           clearPendingState()
-          setErrorState(loadError)
-          const activeContexts = (slot as any).activeContexts as Set<object> | undefined
-          if (activeContexts?.size) {
+          publish('error', loadError)
+          if (listeners.size) {
             handleError(loadError)
           } else {
             ;(slot as any).started = false
@@ -642,8 +632,8 @@ export function useComponent<P = any>(
           if ((slot as any).hasCustomLoading && (slot as any).delay > 0) {
             ;(slot as any).delayTimer = setTimeout(
               () => {
-                if ((slot as any).requestId === loadId && !component.get() && !err.get()) {
-                  setLoadingState(true)
+                if ((slot as any).requestId === loadId && !state.component && !state.error) {
+                  publish('loading', true)
                 }
               },
               (slot as any).delay,
@@ -656,10 +646,11 @@ export function useComponent<P = any>(
               if ((slot as any).requestId !== loadId) {
                 return
               }
-              setComponentState(
+              publish(
+                'component',
                 m && (m as any).default ? ((m as any).default as FC<P>) : (m as FC<P>),
               )
-              setErrorState(null)
+              publish('error', null)
             })
             .catch((e: any) => {
               handleLoadError(e)
@@ -704,12 +695,11 @@ export function useComponent<P = any>(
         })
       // 缓存槽位，避免重复初始化
       slot = {
-        component,
-        err,
+        state,
+        listeners,
         start,
         Loading,
         ErrorComp,
-        loadingVisible,
         hasCustomLoading: normalized.hasCustomLoading,
         delay: normalized.delay,
         timeout: normalized.timeout,
@@ -723,21 +713,12 @@ export function useComponent<P = any>(
         requestId: 0,
         attempts: 0,
         started: false,
-        activeContexts: new Set<object>(),
       }
       asyncComponentCache.set(loader as any, slot)
     }
 
-    const {
-      component,
-      err,
-      start,
-      Loading,
-      ErrorComp,
-      hasCustomLoading,
-      suspensible,
-      loadingVisible,
-    } = slot as any
+    const { state, start, Loading, ErrorComp, hasCustomLoading, suspensible } = slot
+    const listeners = slot.listeners as Set<() => void>
 
     const startOnce = () => {
       if ((slot as any).started) {
@@ -756,26 +737,26 @@ export function useComponent<P = any>(
     }
 
     if (isServerRendering()) {
-      const e = err.get()
+      const e = state.error
       if (e) {
         return _$createComponent(ErrorComp as any, { error: e })
       }
 
-      const comp = component.get()
+      const comp = state.component
       if (comp) {
         return _$createComponent(comp as any, props)
       }
 
       registerServerPendingDependency((slot as any).promise)
-      if (hasCustomLoading && loadingVisible.get()) {
+      if (hasCustomLoading && state.loading) {
         return _$createComponent(Loading as any, {})
       }
       const pending = (slot as any).promise as Promise<unknown> | null
       if (pending) {
         return pending.then(() => {
-          const loadError = err.get()
+          const loadError = state.error
           if (loadError) return _$createComponent(ErrorComp as any, { error: loadError })
-          const loaded = component.get()
+          const loaded = state.component
           return loaded ? _$createComponent(loaded as any, props) : null
         }) as unknown as ReturnType<FC<P>>
       }
@@ -797,9 +778,13 @@ export function useComponent<P = any>(
           : createComment('rue-async-component-anchor')
       if (!anchor.parentNode) appendChild(container, anchor)
       appendChild(parent as any, container)
-      const activeContexts = ((slot as any).activeContexts ??= new Set<object>()) as Set<object>
-      const context = { parent: container, anchor }
-      activeContexts.add(context)
+      const revision = signal(0)
+      const notify = () => revision.update(n => n + 1)
+      listeners.add(notify)
+      onOwnerCleanup(() => {
+        listeners.delete(notify)
+        if (!listeners.size && state.error) slot.started = false
+      })
       let hydrationCleanup: (() => void) | undefined
 
       const findSuspenseBoundary = (): SuspenseBoundary | null => {
@@ -813,7 +798,7 @@ export function useComponent<P = any>(
       }
 
       const registerSuspenseDependency = (thenable: Promise<unknown>) => {
-        if ((slot as any).promise !== thenable || component.get() || err.get()) return
+        if ((slot as any).promise !== thenable || state.component || state.error) return
         registerServerPendingDependency(thenable)
         ;(getCurrentSuspenseBoundary() ?? findSuspenseBoundary())?.register(thenable)
       }
@@ -831,7 +816,7 @@ export function useComponent<P = any>(
       }
       if (!shouldStartImmediately) {
         const strategy = (slot as any).hydrate as HydrationStrategy | undefined
-        if (strategy && !(slot as any).started && !component.get() && !err.get()) {
+        if (strategy && !(slot as any).started && !state.component && !state.error) {
           try {
             const cleanup = strategy(activate, cb =>
               forEachHydrationElement({ container, anchorEl: anchor }, cb),
@@ -849,12 +834,11 @@ export function useComponent<P = any>(
 
       let mounted: ReturnType<typeof _$createComponent> | undefined
       effect(() => {
-        const curProps = propsSignal.get()
-        const currentError = err.get()
-        const currentComponent = component.get()
+        revision.get()
+        const currentError = state.error
+        const currentComponent = state.component
         const showLoading =
-          hasCustomLoading &&
-          (((slot as any).hydrate && !(slot as any).started) || loadingVisible.get())
+          hasCustomLoading && (((slot as any).hydrate && !(slot as any).started) || state.loading)
         const pending = (slot as any).promise as Promise<unknown> | null
         // The snapshot already contains the resolved subtree. Keep it connected
         // while its code loads, without mounting and disposing a fallback.
@@ -867,7 +851,12 @@ export function useComponent<P = any>(
         mounted = undefined
         if (currentError) mounted = _$createComponent(ErrorComp as any, { error: currentError })
         else if (currentComponent) {
-          mounted = _$createComponent(currentComponent as any, { ...curProps, key: mountKey })
+          // Track keys and values in the child's props effect. The outer effect
+          // owns the loaded instance and must not remount it on prop changes.
+          mounted = _$createComponent(currentComponent as any, () => ({
+            ..._$compiledPropsSnapshot(propsSignal.get()),
+            key: mountKey,
+          }))
         } else if (showLoading) mounted = _$createComponent(Loading as any, {})
         if (!mounted) return
 
@@ -896,10 +885,6 @@ export function useComponent<P = any>(
         mounted?.dispose()
         mounted = undefined
         committed?.()
-        activeContexts.delete(context)
-        if (activeContexts.size === 0 && err.get()) {
-          ;(slot as any).started = false
-        }
         if (hydrationCleanup) {
           ;((slot as any).hydrationCleanups as Set<() => void>).delete(hydrationCleanup)
           hydrationCleanup()
