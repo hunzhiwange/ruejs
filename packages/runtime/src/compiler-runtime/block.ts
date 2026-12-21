@@ -1,3 +1,5 @@
+import { getSharedReactiveStorage } from '../runtime-core/reactive-kernel/shared-runtime'
+import { schedulerSchedule } from '../runtime-core/reactive-kernel/scheduler-core'
 import { resolvePosition } from './block-position'
 import {
   adoptOwner,
@@ -228,6 +230,37 @@ export const restoreBlockFocus = (block: FocusableBlockRange, focus: FocusState 
   }
 }
 
+let patchingRow = false
+
+export function withRowPatch(patch: () => void): void {
+  const previous = patchingRow
+  patchingRow = true
+  try {
+    patch()
+  } finally {
+    patchingRow = previous
+  }
+}
+
+// An ancestor can already have queued props for a child of this branch.
+// Retire disabled cases during the row patch, before those props read the new row.
+function branchEffect(select: () => void) {
+  let handle: ReturnType<typeof effect> | undefined
+  handle = effect(select, {
+    scheduler: run => {
+      if (!handle) return run()
+      schedulerSchedule(
+        getSharedReactiveStorage().scheduler,
+        handle.id,
+        run,
+        undefined,
+        patchingRow,
+      )
+    },
+  })
+  return handle
+}
+
 /** The selector returns one fixed record shape; only its factory runs untracked. */
 export const _$compiledBranchAt = (
   parent: ParentNode,
@@ -243,7 +276,7 @@ export const _$compiledBranchAt = (
     previous?.dispose()
   }
   onOwnerCleanup(cleanup)
-  const runner = effect(() => {
+  const runner = branchEffect(() => {
     const selected = select()
     if (
       initialized &&

@@ -447,6 +447,14 @@ pub(crate) fn compiled_branch_result(vt: &mut VaporTransform, expr: &Expr) -> Op
         {
             Some(jsx_element_to_slot_expr(vt, element))
         }
+        // Component calls (including useComponent results) return a block
+        // with a live props reader. Keep it mounted while the case is unchanged.
+        Expr::JSXElement(element) if crate::utils::is_component(&element.opening.name) => {
+            let block = jsx_element_to_slot_expr(vt, element);
+            matches!(crate::utils::unwrap_expr(&block), Expr::Call(call)
+                if call_callee_ident_name(call) == Some("_$createComponent"))
+            .then_some(block)
+        }
         Expr::JSXFragment(fragment)
             if crate::element_children::is_compiled_safe_fragment(vt, fragment) =>
         {

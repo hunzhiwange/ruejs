@@ -45,13 +45,14 @@ export function schedulerSchedule(
   id: SchedulerJobId,
   run: SchedulerJobRunner,
   isActive?: () => boolean,
+  immediate = false,
 ): boolean {
   if (isActive && !isActive()) return false
   const runner: SchedulerJob = isActive ? { run, isActive } : run
 
   if (storage.state.batchDepth > 0) return schedulerEnqueue(storage, id, runner)
 
-  if (storage.state.schedulingMode === 'sync') {
+  if (immediate || storage.state.schedulingMode === 'sync') {
     if (
       storage.state.activeJobIds.includes(id) ||
       storage.state.activeEffectIds.includes(id) ||
@@ -113,7 +114,9 @@ export function schedulerEnqueue(
   return true
 }
 export function schedulerLeaveOutermostBatch(storage: ReactiveSchedulerStorage): void {
-  if (storage.pending.size === 0) return
+  // The current drain owns follow-up jobs. Re-entering it from a props batch
+  // can run a list patch while its child is still tracking the previous row.
+  if (storage.flushing || storage.pending.size === 0) return
   if (storage.state.schedulingMode === 'sync') schedulerDrain(storage)
   else schedulerScheduleDefaultDrain(storage)
 }

@@ -15,7 +15,7 @@ import {
   withDOMHostOperations,
 } from './dom.browser'
 import type { BlockFactory } from './block-factory'
-import type { BlockSetup } from './block'
+import { withRowPatch, type BlockSetup } from './block'
 import {
   _$selectorCleanupRegistry,
   type SelectorCleanupRegistry,
@@ -331,7 +331,7 @@ const refreshReusedRow = <T, K>(
   const itemChanged = !Object.is(row.item, item)
   const indexChanged = row.index !== index
   if (itemChanged || (rowUsesIndex && indexChanged)) {
-    row.patch(item, index, false)
+    withRowPatch(() => row.patch(item, index, false))
     if (!(row as CompactCompiledKeyedRow<T, K> & { [directPatch]?: true })[directPatch])
       row.memo?.refresh()
     row.item = item
