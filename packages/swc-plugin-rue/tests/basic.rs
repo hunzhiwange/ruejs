@@ -321,7 +321,11 @@ export default Page;
     std::fs::write("target/vapor_outputs/basic_nullish_jsx_slot.out.js", stripped).ok();
 
     assert!(out.contains("_$mountCompiledSlotAt"));
-    assert!(out.contains("iconConfig.icon ??"));
+    assert_eq!(out.matches("iconConfig.icon").count(), 1, "{out}");
+    assert!(out.contains("const __rue_branch_value = iconConfig.icon;"), "{out}");
+    assert!(out.contains("if (__rue_branch_value != null)"), "{out}");
+    assert!(out.contains("_$compiledValueFactory(__rue_branch_value)"), "{out}");
+    assert!(out.contains("viewBox"), "{out}");
     assert!(!out.contains("_$settextContent("));
 }
 

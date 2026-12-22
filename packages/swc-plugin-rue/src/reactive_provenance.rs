@@ -723,6 +723,30 @@ pub(crate) fn collect_module_scope(module: &Module, outer: &[HashSet<String>]) -
     builder.finish(collect_assigned_names(&module.body))
 }
 
+pub(crate) fn local_scalar_functions(
+    module: &HashSet<String>,
+    locals: &HashSet<String>,
+    stmts: &[Stmt],
+) -> HashSet<String> {
+    if module.is_empty() {
+        return HashSet::new();
+    }
+    let mut scope = ScopeBuilder::new(std::slice::from_ref(module));
+    for name in locals {
+        scope.bind(name, Binding::Unknown);
+    }
+    for stmt in stmts {
+        if let Stmt::Decl(decl) = stmt {
+            scope.bind_decl(decl);
+        }
+    }
+    scope
+        .bindings
+        .into_iter()
+        .filter_map(|(name, binding)| (binding == Binding::ScalarFunction).then_some(name))
+        .collect()
+}
+
 pub(crate) fn collect_stmt_scope<'a>(
     stmts: impl IntoIterator<Item = &'a Stmt>,
     outer: &[HashSet<String>],

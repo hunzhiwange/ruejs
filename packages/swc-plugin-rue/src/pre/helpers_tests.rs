@@ -3044,3 +3044,16 @@ fn expands_and_lowers_reactive_object_and_array_destructurings_while_skipping_mu
     assert!(out.contains("constrestTags=computed("), "{out}");
     assert!(!out.contains("constlocalCopy=computed("), "{out}");
 }
+
+#[test]
+fn snapshots_must_not_cross_their_input_declaration() {
+    for (prefix, expected) in [("", true), ("const seed = ref(0);", false)] {
+        let function = parse_fn_decl(&format!(
+            "function View() {{ {prefix} let cell = null; const value = ref(cell); return <div/>; }}"
+        ));
+        let body = function.function.body.unwrap();
+        let end = find_first_return_index(&body).unwrap();
+        let (_, names, _, _) = collect_setup(&body, end, end, false, &HashSet::new());
+        assert_eq!(names.iter().any(|name| name == "value"), expected, "{prefix}");
+    }
+}

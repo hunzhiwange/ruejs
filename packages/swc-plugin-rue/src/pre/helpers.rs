@@ -73,12 +73,31 @@ fn expr_is_component_renderable(expr: &Expr) -> bool {
             expr_is_component_renderable(cons.as_ref())
                 || expr_is_component_renderable(alt.as_ref())
         }
-        Expr::Array(array) => array.elems.iter().flatten().any(|entry| {
-            entry.spread.is_none() && expr_is_component_renderable(&entry.expr)
-        }),
-        Expr::Bin(BinExpr { op: BinaryOp::LogicalOr | BinaryOp::NullishCoalescing, left, right, .. }) => {
-            expr_is_component_renderable(left) || expr_is_component_renderable(right)
+        Expr::Array(array) => {
+            // A hook can return [api, <Holder />]. Only infer a component when
+            // the siblings are render expressions or primitive children.
+            let mut has_render = false;
+            for entry in array.elems.iter().flatten() {
+                if entry.spread.is_some() {
+                    return false;
+                }
+                match crate::utils::unwrap_expr(&entry.expr) {
+                    Expr::Tpl(_)
+                    | Expr::Lit(
+                        Lit::Str(_) | Lit::Num(_) | Lit::BigInt(_) | Lit::Bool(_) | Lit::Null(_),
+                    ) => {}
+                    expr if expr_is_component_renderable(expr) => has_render = true,
+                    _ => return false,
+                }
+            }
+            has_render
         }
+        Expr::Bin(BinExpr {
+            op: BinaryOp::LogicalOr | BinaryOp::NullishCoalescing,
+            left,
+            right,
+            ..
+        }) => expr_is_component_renderable(left) || expr_is_component_renderable(right),
         Expr::Bin(BinExpr { op: BinaryOp::LogicalAnd, right, .. }) => {
             expr_is_component_renderable(right.as_ref())
         }
@@ -1285,7 +1304,13 @@ fn collect_var_decl_reactive_source_names(var: &VarDecl, names: &mut HashSet<Str
     }
 }
 
-pub fn collect_module_reactive_source_names(module: &Module) -> HashSet<String> {
+#[derive(Default)]
+pub struct ModuleSources {
+    reactive: HashSet<String>,
+    i18n_scope: HashSet<String>,
+}
+
+pub fn collect_module_sources(module: &Module) -> ModuleSources {
     let mut names = HashSet::new();
     let mut top_vars: Vec<&VarDecl> = Vec::new();
 
@@ -1331,7 +1356,15 @@ pub fn collect_module_reactive_source_names(module: &Module) -> HashSet<String> 
         }
     }
 
-    names
+    let i18n_scope = if module.body.iter().any(|item| {
+        matches!(item, ModuleItem::ModuleDecl(ModuleDecl::Import(import))
+            if import.src.value.as_str() == Some("@rue-js/i18n"))
+    }) {
+        crate::reactive_provenance::collect_module_scope(module, &[])
+    } else {
+        HashSet::new()
+    };
+    ModuleSources { reactive: names, i18n_scope }
 }
 
 fn collect_phase2_reactive_source_names(block: &BlockStmt, ret_idx: usize) -> HashSet<String> {
@@ -2413,6 +2446,7 @@ fn expand_phase2_reactive_const_destructurings(
     ret_idx: usize,
     reactive_inputs: &HashSet<String>,
     local_or_param_names: &HashSet<String>,
+    i18n_scope: &HashSet<String>,
 ) -> bool {
     let mut reactive_names = reactive_inputs.clone();
     let empty_locals = HashSet::new();
@@ -2462,6 +2496,13 @@ fn expand_phase2_reactive_const_destructurings(
     let live_destructured_names =
         select_phase2_live_derived_const_names(block, ret_idx, &potential_candidate_names);
 
+    // Preserve resolved translator functions. Rewriting them as computed
+    // tuple projections loses the return type used by scalar text lowering.
+    let scalar_functions = crate::reactive_provenance::local_scalar_functions(
+        i18n_scope,
+        local_or_param_names,
+        &block.stmts[..ret_idx],
+    );
     let mut used_names = collect_block_declared_names(block);
     used_names.extend(reactive_inputs.iter().cloned());
     let mut counter = 0usize;
@@ -2494,6 +2535,14 @@ fn expand_phase2_reactive_const_destructurings(
                 continue;
             };
 
+            if !scalar_functions.is_empty() && matches!(decl.name, Pat::Object(_)) {
+                let mut names = HashSet::new();
+                collect_pat_declared_names(&decl.name, &mut names);
+                if !names.is_empty() && names.is_subset(&scalar_functions) {
+                    rebuilt_decls.push(decl);
+                    continue;
+                }
+            }
             if !is_reactive_destructure_source(
                 &decl.name,
                 init,
@@ -2544,7 +2593,7 @@ pub(crate) fn apply_phase2_props_derived_const_lowering(
     ret_idx: usize,
     reactive_inputs: &HashSet<String>,
 ) -> bool {
-    let empty = HashSet::new();
+    let empty = ModuleSources::default();
     let mut local_or_param_names = collect_block_declared_names(block);
     local_or_param_names.extend(reactive_inputs.iter().cloned());
     apply_phase2_props_derived_const_lowering_with_sources(
@@ -2561,7 +2610,7 @@ fn apply_phase2_props_derived_const_lowering_with_sources(
     block: &mut BlockStmt,
     ret_idx: usize,
     reactive_inputs: &HashSet<String>,
-    external_reactive_sources: &HashSet<String>,
+    external_reactive_sources: &ModuleSources,
     local_or_param_names: &HashSet<String>,
     preserve_compiled_branch_signal_snapshots: bool,
 ) -> bool {
@@ -2572,6 +2621,7 @@ fn apply_phase2_props_derived_const_lowering_with_sources(
         ret_idx,
         reactive_inputs,
         &local_or_param_names,
+        &external_reactive_sources.i18n_scope,
     ) {
         let Some(updated_ret_idx) = find_phase2_return_index(block) else {
             return false;
@@ -2598,7 +2648,7 @@ fn apply_phase2_props_derived_const_lowering_with_sources(
         block,
         ret_idx,
         &candidate_names,
-        external_reactive_sources,
+        &external_reactive_sources.reactive,
         &local_or_param_names,
     );
 
@@ -2746,7 +2796,7 @@ pub fn lower_props_derived_consts_in_arrow_with_inputs(
     lower_props_derived_consts_in_arrow_with_sources(
         arrow,
         additional_inputs,
-        &HashSet::new(),
+        &ModuleSources::default(),
         false,
     )
 }
@@ -2754,7 +2804,7 @@ pub fn lower_props_derived_consts_in_arrow_with_inputs(
 pub fn lower_props_derived_consts_in_arrow_with_sources(
     arrow: &mut ArrowExpr,
     additional_inputs: HashSet<String>,
-    module_reactive_sources: &HashSet<String>,
+    module_reactive_sources: &ModuleSources,
     preserve_compiled_branch_signal_snapshots: bool,
 ) -> bool {
     let BlockStmtOrExpr::BlockStmt(block) = arrow.body.as_mut() else {
@@ -2770,7 +2820,7 @@ pub fn lower_props_derived_consts_in_arrow_with_sources(
 
     let mut reactive_inputs = param_idents;
     reactive_inputs.extend(additional_inputs);
-    reactive_inputs.extend(module_reactive_sources.iter().cloned());
+    reactive_inputs.extend(module_reactive_sources.reactive.iter().cloned());
     reactive_inputs.extend(collect_phase2_reactive_source_names(block, ret_idx));
     apply_phase2_props_derived_const_lowering_with_sources(
         block,
@@ -2794,7 +2844,7 @@ pub fn lower_props_derived_consts_in_function_with_inputs(
     lower_props_derived_consts_in_function_with_sources(
         func,
         additional_inputs,
-        &HashSet::new(),
+        &ModuleSources::default(),
         false,
     )
 }
@@ -2802,7 +2852,7 @@ pub fn lower_props_derived_consts_in_function_with_inputs(
 pub fn lower_props_derived_consts_in_function_with_sources(
     func: &mut Function,
     additional_inputs: HashSet<String>,
-    module_reactive_sources: &HashSet<String>,
+    module_reactive_sources: &ModuleSources,
     preserve_compiled_branch_signal_snapshots: bool,
 ) -> bool {
     let Some(block) = &mut func.body else {
@@ -2819,7 +2869,7 @@ pub fn lower_props_derived_consts_in_function_with_sources(
 
     let mut reactive_inputs = param_idents;
     reactive_inputs.extend(additional_inputs);
-    reactive_inputs.extend(module_reactive_sources.iter().cloned());
+    reactive_inputs.extend(module_reactive_sources.reactive.iter().cloned());
     reactive_inputs.extend(collect_phase2_reactive_source_names(block, ret_idx));
     apply_phase2_props_derived_const_lowering_with_sources(
         block,
@@ -3103,6 +3153,9 @@ fn collect_setup_with_locals(
     // 组件参数本身就是 setup 输入，不应再被视作 useSetup 收集阶段的 unavailable local。
     let mut available: HashSet<String> = initial_available.clone();
     let mut known_locals: HashSet<String> = initial_known.clone();
+    // Snapshot initializers may read outer locals, but not bindings declared
+    // between the setup insertion point and their original position.
+    let mut crossed_locals = HashSet::new();
 
     struct AssignedNameCollector {
         names: HashSet<String>,
@@ -3196,41 +3249,35 @@ fn collect_setup_with_locals(
         known_locals: &HashSet<String>,
         available: &HashSet<String>,
     ) -> bool {
-        struct AssignedTargetCollector {
-            names: HashSet<String>,
+        // Setup can run synchronously. Visit the whole statement, including control
+        // flow, shorthand properties, computed keys and destructuring defaults.
+        struct LocalUse<'a> {
+            known: &'a HashSet<String>,
+            available: &'a HashSet<String>,
+            found: bool,
         }
 
-        impl Visit for AssignedTargetCollector {
-            fn visit_assign_expr(&mut self, assign: &AssignExpr) {
-                if let AssignTarget::Simple(SimpleAssignTarget::Ident(binding)) = &assign.left {
-                    self.names.insert(binding.id.sym.to_string());
+        impl Visit for LocalUse<'_> {
+            fn visit_ident(&mut self, ident: &Ident) {
+                let name = ident.sym.as_ref();
+                self.found |= self.known.contains(name) && !self.available.contains(name);
+            }
+
+            fn visit_binding_ident(&mut self, _: &BindingIdent) {}
+            fn visit_ts_type(&mut self, _: &TsType) {}
+
+            fn visit_simple_assign_target(&mut self, target: &SimpleAssignTarget) {
+                if let SimpleAssignTarget::Ident(binding) = target {
+                    self.visit_ident(&binding.id);
+                } else {
+                    target.visit_children_with(self);
                 }
-                assign.visit_children_with(self);
             }
         }
 
-        let mut refs = HashSet::new();
-        match stmt {
-            Stmt::Decl(Decl::Var(var)) => {
-                for decl in &var.decls {
-                    if let Some(init) = &decl.init {
-                        collect_idents_in_expr(init.as_ref(), &mut refs);
-                    }
-                }
-            }
-            Stmt::Expr(expr_stmt) => {
-                collect_idents_in_expr(expr_stmt.expr.as_ref(), &mut refs);
-            }
-            _ => return false,
-        }
-
-        // The general expression dependency collector intentionally focuses on assignment values.
-        // Setup extraction must additionally treat assignment targets as lexical dependencies.
-        let mut assigned_targets = AssignedTargetCollector { names: HashSet::new() };
-        stmt.visit_with(&mut assigned_targets);
-        refs.extend(assigned_targets.names);
-
-        refs.into_iter().any(|ident| known_locals.contains(&ident) && !available.contains(&ident))
+        let mut usage = LocalUse { known: known_locals, available, found: false };
+        stmt.visit_with(&mut usage);
+        usage.found
     }
 
     fn expr_contains_jsx(expr: &Expr) -> bool {
@@ -3390,6 +3437,11 @@ fn collect_setup_with_locals(
                                 if initial_available.contains(id.sym.as_ref()))
                         })
                 }) {
+                    // Earlier bindings are initialized before the first setup statement.
+                    if !collected.is_empty() {
+                        crossed_locals.extend(declared_names.iter().cloned());
+                        known_locals.extend(declared_names);
+                    }
                     continue;
                 }
                 // Moving mutable bindings into the setup closure and exporting their current
@@ -3409,7 +3461,10 @@ fn collect_setup_with_locals(
                 {
                     // The declaration stays in the render scope, but later statements still need
                     // to know that its binding is unavailable to the extracted setup closure.
-                    known_locals.extend(declared_names.iter().cloned());
+                    if !collected.is_empty() {
+                        crossed_locals.extend(declared_names.iter().cloned());
+                    }
+                    known_locals.extend(declared_names);
                     continue;
                 }
                 if var_decl_contains_jsx(var) {
@@ -3421,8 +3476,11 @@ fn collect_setup_with_locals(
                     break;
                 }
                 let is_hoistable_computed = var_decl_is_hoistable_computed(var);
-                let is_snapshot_initializer = var_decl_is_snapshot_initializer(var);
-                if !uses_unavailable_locals || is_hoistable_computed || is_snapshot_initializer {
+                if !uses_unavailable_locals
+                    || is_hoistable_computed
+                    || (var_decl_is_snapshot_initializer(var)
+                        && !stmt_uses_unavailable_locals(s, &crossed_locals, &available))
+                {
                     // 收集变量声明，并从解构模式中递归提取所有绑定的标识符名称
                     collected.push(s.clone());
                     for vd in &var.decls {
@@ -3440,11 +3498,13 @@ fn collect_setup_with_locals(
                 }
             }
             Stmt::Decl(Decl::Fn(fun)) => {
-                // 函数声明作为只读导出（等同于 const），安全搬迁
-                collected.push(s.clone());
-                let nm = fun.ident.sym.to_string();
-                names_const.push(nm.clone());
-                available.insert(nm);
+                // A later initializer may call the function synchronously.
+                if !uses_unavailable_locals {
+                    collected.push(s.clone());
+                    let nm = fun.ident.sym.to_string();
+                    names_const.push(nm.clone());
+                    available.insert(nm);
+                }
             }
             Stmt::Return(_) => {
                 // skip
@@ -3461,6 +3521,9 @@ fn collect_setup_with_locals(
         }
 
         for name in declared_names {
+            if !collected.is_empty() && !available.contains(&name) {
+                crossed_locals.insert(name.clone());
+            }
             known_locals.insert(name);
         }
     }

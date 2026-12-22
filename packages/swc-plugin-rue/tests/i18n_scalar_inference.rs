@@ -12,6 +12,7 @@ fn infers_translation_calls_without_string_conversion() {
         "const { _ } = useI18n();",
         "const { _: _ } = useI18n();",
         "const composer = useI18n(); const { _ } = composer;",
+        "const composer = useI18n(); const { _: _, n } = composer;",
     ] {
         let out = compile(&format!(
             r#"
@@ -45,6 +46,7 @@ const App: FC = () => {
 #[test]
 fn unknown_and_shadowed_translators_keep_dynamic_rendering() {
     for source in [
+        "import { useI18n } from '@rue-js/i18n'; const App = (useI18n) => { const composer = useI18n(); const { _ } = composer; return <span>{_('hello')}</span>; };",
         "import { useI18n } from './custom'; const App = () => { const { _ } = useI18n(); return <span>{_('hello')}</span>; };",
         "import { useI18n } from '@rue-js/i18n'; const App = (useI18n) => { const { _ } = useI18n(); return <span>{_('hello')}</span>; };",
         "import { useI18n } from '@rue-js/i18n'; const App = () => { let { _ } = useI18n(); _ = arbitrary; return <span>{_('hello')}</span>; };",

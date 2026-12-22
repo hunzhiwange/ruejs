@@ -35,12 +35,10 @@ export default SpreadProps;
     let output = utils::strip_marker(&out);
 
     assert!(output.contains("@rue-js/rue/internal"), "{output}");
+    assert_eq!(output.matches("_$compiledText(").count(), 1, "{output}");
     assert!(output.contains("_$compiledRoot"), "{output}");
     assert!(output.contains("_$mountCompiledSlotAt"), "{output}");
-    assert!(
-        output.contains("_$compiledValueFactory(_$compiledPropsGet(props, \"text\"))"),
-        "{output}"
-    );
+    assert!(output.contains("()=>_$compiledPropsGet(props, \"text\")"), "{output}");
     assert!(output.contains("_$compiledPropsGet(props, \"className\")"), "{output}");
     assert!(output.contains("...base"), "{output}");
     assert!(output.contains("...extra"), "{output}");

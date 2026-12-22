@@ -80,15 +80,17 @@ export default OrCases;
     std::fs::create_dir_all("target/vapor_outputs").ok();
     std::fs::write("target/vapor_outputs/spec44.out.js", strip_marker(&out)).ok();
     let normalized = normalize(&strip_marker(&out));
-    assert_eq!(
-        normalized.matches("_$compiledRoot(").count()
-            + normalized.matches("_$compiledStaticRoot(").count(),
-        5
-    );
-    assert_eq!(normalized.matches("return [").count(), 5);
+    // Each logical OR evaluates its left operand once and selects a keyed branch.
+    assert_eq!(normalized.matches("_$compiledBranchAt(").count(), 2, "{out}");
+    assert_eq!(normalized.matches("_$compiledBranch(").count(), 1, "{out}");
+    assert_eq!(normalized.matches("if (__rue_branch_value)").count(), 2, "{out}");
+    for operand in ["show", "b"] {
+        let read = format!("const __rue_branch_value = {operand};");
+        assert_eq!(normalized.matches(&read).count(), 1, "{out}");
+    }
+    assert!(normalized.contains("if (a)"), "{out}");
+    assert!(normalized.contains("_$compiledValueFactory(__rue_branch_value)"), "{out}");
+    assert_eq!(normalized.matches("return [").count(), 6, "{out}");
     assert!(normalized.contains("const show = ref(false)"), "{out}");
-    assert!(normalized.contains("_$compiledBranchAt("), "{out}");
-    assert!(normalized.contains("_$compiledValueFactory(b ||"), "{out}");
-    assert!(!normalized.contains("_$compiledBranch(()=>"), "{out}");
     assert!(normalized.contains("_$mountCompiledSlotAt"), "{out}");
 }

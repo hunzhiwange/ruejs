@@ -13,7 +13,7 @@ use swc_core::plugin::proxies::PluginCommentsProxy;
 
 use super::for_directive;
 use super::helpers::{
-    arrow_has_reactive_render_control, collect_module_reactive_source_names, collect_param_idents,
+    arrow_has_reactive_render_control, collect_module_sources, collect_param_idents,
     has_component_render_return_in_block, is_arrow_component_expr, is_fc_pat,
     is_untyped_arrow_component_decl, is_untyped_fn_expr_component_decl,
     lower_props_derived_consts_in_arrow_with_sources,
@@ -74,7 +74,7 @@ pub struct PreTransform {
     hook_index_stack: Vec<usize>,
     compiled_runtime_bindings: HashSet<String>,
     compiled_component_names: HashSet<String>,
-    module_reactive_sources: HashSet<String>,
+    module_reactive_sources: super::helpers::ModuleSources,
     in_compiled_component: bool,
 }
 
@@ -149,7 +149,7 @@ impl VisitMut for PreTransform {
                 _ => None,
             })
             .collect();
-        self.module_reactive_sources = collect_module_reactive_source_names(m);
+        self.module_reactive_sources = collect_module_sources(m);
         // 进入模块作用域：记录 scope，并初始化当前作用域的 hook 索引
         self.next_scope += 1;
         self.scope_stack.push(self.next_scope);

@@ -472,9 +472,10 @@ export default DocDetail;"##;
     std::fs::write("target/vapor_outputs/spec34.out.js", strip_marker(&out)).ok();
     let normalized = normalize(&strip_marker(&out));
     assert!(normalized.contains("return _$createComponent(SidebarPlayground"));
-    assert!(normalized.contains("type: sidebarType"));
+    assert!(normalized.contains("type: sidebarType.get()"));
     assert!(
-        normalized.contains("children: [ __child1, currentIndex >= 0 ? __child2 : undefined ]")
+        normalized
+            .contains("children: [ __child1, currentIndex.get() >= 0 ? __child2 : undefined ]")
     );
     assert!(!normalized.contains(" h("));
 }

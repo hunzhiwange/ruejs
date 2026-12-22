@@ -35,13 +35,11 @@ export default Components;
     let output = utils::strip_marker(&out);
 
     assert!(output.contains("@rue-js/rue/internal"), "{output}");
+    assert_eq!(output.matches("_$compiledScalarText(").count(), 1, "{output}");
     assert!(output.contains("_$compiledRoot"), "{output}");
     assert_eq!(output.matches("_$compiledText(").count(), 0, "{output}");
     assert!(output.contains("_$mountCompiledSlotAt"), "{output}");
-    assert!(
-        output.contains("()=>_$compiledValueFactory(_$compiledPropsGet(props, \"name\"))"),
-        "{output}"
-    );
+    assert!(output.contains("()=>_$compiledPropsGet(props, \"name\")"), "{output}");
     assert_eq!(output.matches("_$compiledComponent(Hello").count(), 2, "{output}");
     assert!(output.contains("_$compiledComponent(RouterLink"), "{output}");
     assert!(!output.contains("const __slot = (_$compiledPropsGet(props, \"name\"))"), "{output}");

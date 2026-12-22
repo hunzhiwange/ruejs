@@ -39,11 +39,9 @@ export default Children;
     let output = utils::strip_marker(&out);
 
     assert!(output.contains("@rue-js/rue/internal"), "{output}");
+    assert_eq!(output.matches("_$compiledText(").count(), 1, "{output}");
     assert!(output.contains("_$compiledRoot"), "{output}");
-    assert!(
-        output.contains("_$compiledValueFactory(_$compiledPropsGet(props, \"title\"))"),
-        "{output}"
-    );
+    assert!(output.contains("()=>_$compiledPropsGet(props, \"title\")"), "{output}");
     assert!(output.contains("const __rue_first = _$compiledCreateTextNode(\"\")"), "{output}");
     assert!(output.contains("_$compiledComponent(Box"), "{output}");
     assert!(output.contains("_$compiledComponent(RouterLink"), "{output}");
