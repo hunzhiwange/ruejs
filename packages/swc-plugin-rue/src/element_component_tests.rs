@@ -1667,9 +1667,18 @@ fn hardens_slot_lowering_static_empty_conditional_and_text_misses() {
         lower_slot_value(&mut complex_vt, &complex_host.children).expect("complex slot fallback");
     let complex_out = compact(&emit_stmts(complex.stmts));
 
-    assert!(complex_out.contains("condition?"), "{complex_out}");
-    assert!(complex_out.contains("_$createComponent(A"), "{complex_out}");
-    assert!(complex_out.contains("_$createComponent(B"), "{complex_out}");
+    assert!(complex_out.contains("_$compiledBranch("), "{complex_out}");
+    assert!(
+        complex_out.contains(
+            "if(condition)return{__rue_compiled_branch_key:true,create:()=>_$createComponent(A,"
+        ),
+        "{complex_out}"
+    );
+    assert!(
+        complex_out
+            .contains("return{__rue_compiled_branch_key:false,create:()=>_$createComponent(B,"),
+        "{complex_out}"
+    );
 }
 
 #[test]
