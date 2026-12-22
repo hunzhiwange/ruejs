@@ -1,4 +1,5 @@
 export {
+  _$compiledFragmentRef,
   _$compiledRoot,
   _$compiledStaticRoot,
   _$compiledBranch,

@@ -1,3 +1,4 @@
+import { commitFragment } from './fragment-updates'
 import {
   createOwner,
   disposeOwner,
@@ -234,6 +235,7 @@ export const _$mountCompiledSlotAt = <Props extends object>(
           throw error
         }
       }
+      commitFragment(target.before)
       if (mounted) restoreBlockFocus(mounted, focus)
     })
   })

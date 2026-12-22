@@ -156,6 +156,12 @@ fn component_function_spans(module: &Module) -> Vec<swc_core::common::Span> {
     spans
 }
 
+fn normalize_terminal_return(block: &mut BlockStmt) {
+    if let Some(Stmt::Return(ReturnStmt { arg: Some(expr), .. })) = block.stmts.last_mut() {
+        crate::element_expr::normalize_component_return(expr);
+    }
+}
+
 /// 访问器核心：
 /// - 将表达式体或 `return` 返回的 JSX/Fragment 包裹进 `_$compiledRoot(() => { ... })`
 /// - 通过 `jsx_to_block/fragment_to_block` 生成块体，避免运行时解析 JSX
@@ -220,13 +226,23 @@ impl VisitMut for VaporTransform {
             crate::reactive_provenance::collect_parameter_scope(arrow.params.iter())
         });
         self.push_plain_local_scope(scalar_scope);
+        if is_component && !arrow.is_async {
+            match &mut *arrow.body {
+                BlockStmtOrExpr::Expr(expr) => {
+                    crate::element_expr::normalize_component_return(expr)
+                }
+                BlockStmtOrExpr::BlockStmt(block) => normalize_terminal_return(block),
+            }
+        }
         match &mut *arrow.body {
             BlockStmtOrExpr::Expr(expr) => {
                 let inner = unwrap_expr(expr.as_ref());
                 match inner {
                     Expr::JSXElement(el) => {
                         log::debug("rue-swc: arrow JSXElement");
-                        if crate::utils::is_component(&el.opening.name) {
+                        if let Some(branch) = crate::element_expr::keyed_native_branch(self, el) {
+                            **expr = branch;
+                        } else if crate::utils::is_component(&el.opening.name) {
                             **expr = crate::element_expr::make_expr_for_slot(self, inner);
                         } else if !self.current_function_is_async()
                             && crate::element_children::is_compiled_safe_element(self, el.as_ref())
@@ -320,6 +336,13 @@ impl VisitMut for VaporTransform {
             )
         });
         self.push_plain_local_scope(scalar_scope);
+        if is_component
+            && !function.is_async
+            && !function.is_generator
+            && let Some(body) = &mut function.body
+        {
+            normalize_terminal_return(body);
+        }
         function.visit_mut_children_with(self);
         self.pop_plain_local_scope();
         self.pop_function_scope();
@@ -332,7 +355,9 @@ impl VisitMut for VaporTransform {
             match inner {
                 Expr::JSXElement(el) => {
                     log::debug("rue-swc: nested return JSXElement");
-                    if crate::utils::is_component(&el.opening.name) {
+                    if let Some(branch) = crate::element_expr::keyed_native_branch(self, el) {
+                        **expr = branch;
+                    } else if crate::utils::is_component(&el.opening.name) {
                         **expr = crate::element_expr::make_expr_for_slot(self, inner);
                     } else if !self.current_function_is_async()
                         && crate::element_children::is_compiled_safe_element(self, el.as_ref())

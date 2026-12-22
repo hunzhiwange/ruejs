@@ -16,8 +16,22 @@ pub(crate) fn helper(vt: &VaporTransform, element: &JSXElement) -> Option<&'stat
 }
 
 pub(crate) fn build(vt: &mut VaporTransform, element: &JSXElement) -> Option<Expr> {
-    if matches!(&element.opening.name, JSXElementName::Ident(name) if canonical_name(vt, name) == Some("Template"))
+    let JSXElementName::Ident(id) = &element.opening.name else { return None };
+    let builtin = canonical_name(vt, id)?;
+    if builtin == "Fragment"
+        && let Some(reference) = crate::element_component::dynamic_attr_expr(element, "ref")
     {
+        let parent = vt.next_slot_ident();
+        let mut stmts = Vec::new();
+        crate::element_fragment::emit_fragment_children(vt, &parent, &element.children, &mut stmts);
+        let render = Expr::Arrow(ArrowExpr {
+            params: vec![Pat::Ident(parent.into())],
+            body: Box::new(BlockStmtOrExpr::BlockStmt(BlockStmt { stmts, ..Default::default() })),
+            ..Default::default()
+        });
+        return Some(call_ident("_$compiledFragmentRef", vec![reference, render]));
+    }
+    if builtin == "Template" {
         let fragment = Expr::JSXFragment(JSXFragment {
             span: DUMMY_SP,
             opening: JSXOpeningFragment { span: DUMMY_SP },
@@ -219,6 +233,11 @@ pub(crate) fn build(vt: &mut VaporTransform, element: &JSXElement) -> Option<Exp
     Some(call_ident(name, vec![read_props]))
 }
 
+pub(crate) fn is_plain_fragment(vt: &VaporTransform, element: &JSXElement) -> bool {
+    element.opening.attrs.is_empty()
+        && matches!(&element.opening.name, JSXElementName::Ident(id) if canonical_name(vt, id) == Some("Fragment"))
+}
+
 pub(crate) fn mount(
     vt: &mut VaporTransform,
     element: &JSXElement,
@@ -226,6 +245,11 @@ pub(crate) fn mount(
     anchor: Option<&Ident>,
     stmts: &mut Vec<Stmt>,
 ) -> bool {
+    // Flatten nested unadorned fragments without creating another owner or ref.
+    if anchor.is_none() && is_plain_fragment(vt, element) {
+        crate::element_fragment::emit_fragment_children(vt, parent, &element.children, stmts);
+        return true;
+    }
     let Some(block) = build(vt, element) else { return false };
     let args = vec![
         Expr::Ident(parent.clone()),
@@ -299,6 +323,7 @@ pub(crate) fn register(vt: &mut VaporTransform, program: &Program) {
                     | "KeepAlive"
                     | "Suspense"
                     | "Template"
+                    | "Fragment"
             ) {
                 vt.el_tag_by_ident.insert(
                     format!("\0builtin:{}:{:?}", spec.local.sym, spec.local.ctxt),

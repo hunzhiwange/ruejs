@@ -37,9 +37,9 @@ const Demo: FC = () => (
 
     let out = compile(src, "slots_named_default");
 
-    assert!(out.contains("_$compiledComponent(Panel, ()=>({"), "{out}");
+    assert!(out.contains("_$compiledComponent(Panel, (()=>{ const __child"), "{out}");
     assert!(out.contains("__rue_slots"));
-    assert!(out.contains(&utils::normalize("\"title\": (target, slotProps, owner)=>")));
+    assert!(out.contains("\"title\": __child"), "{out}");
     assert!(out.contains(&utils::normalize("children: (target, slotProps, owner)=>")));
 }
 
@@ -102,12 +102,12 @@ const Demo: FC = () => {
 
     let out = compile(src, "slots_conditional_named");
 
-    assert!(out.contains("_$compiledBranch"));
-    assert!(out.contains("showTitle.value"));
-    assert!(out.contains("showActions.value"));
-    assert!(out.contains("children: (target, slotProps, owner)=>"));
+    assert!(out.contains("__rue_slots:"), "{out}");
+    assert!(out.contains("\"title\": showTitle.value ? __child"), "{out}");
+    assert!(out.contains("\"actions\": showActions.value ? __child"), "{out}");
+    assert!(out.contains(&utils::normalize("children: (target, slotProps, owner)=>")));
     assert!(!out.contains(&utils::normalize("createComponent(Template")));
-    assert!(out.contains(&utils::normalize("\"slot\", \"actions\"")));
+    assert!(!out.contains(&utils::normalize("\"slot\", \"actions\"")));
 }
 
 #[test]
@@ -134,9 +134,11 @@ const Demo: FC = () => {
 
     let out = compile(src, "slots_conditional_default");
 
-    assert!(out.contains(&utils::normalize("children: (target, slotProps, owner)=>")));
-    assert!(out.contains("_$compiledBranch"));
-    assert!(out.contains("_$compiledComponent(Panel, ()=>({"), "{out}");
+    assert!(
+        out.contains("_$compiledComponent(Panel, ()=>({ children: showBody.value ? (target, slotProps, owner)=>"),
+        "{out}"
+    );
+    assert!(out.contains("} : undefined }));"), "{out}");
 }
 
 #[test]
@@ -171,7 +173,8 @@ const Demo: FC = () => {
     let out = compile(src, "slots_conditional_default_map");
 
     assert!(out.contains(&utils::normalize("children: (target, slotProps, owner)=>")));
-    assert!(out.contains(&utils::normalize("const label = item.label.toUpperCase();")));
+    assert!(out.contains("const label = computed(()=>_$rowItem1.get().label.toUpperCase());"), "{out}");
+    assert!(out.contains("_$compiledValueFactory(label.get())"), "{out}");
     assert!(out.contains("_$reconcileKeyed"));
     assert!(!out.contains("_jsxDEV("));
 }

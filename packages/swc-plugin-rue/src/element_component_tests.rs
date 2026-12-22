@@ -367,7 +367,8 @@ const View = () => <SidebarPlayground><Template slot="sidebar"><aside><strong>To
     assert!(compact.contains("const_$getTemplate1=_$template("), "{output}");
     assert!(compact.contains("<aside><strong>Tools</strong></aside>"), "{output}");
     assert_eq!(compact.matches(".content.cloneNode(true)").count(), 1, "{output}");
-    assert!(compact.contains("__rue_slots:{\"sidebar\":(target,slotProps,owner)=>{"), "{output}");
+    assert!(compact.contains("const__child1=(target,slotProps,owner)=>{"), "{output}");
+    assert!(compact.contains("__rue_slots:{\"sidebar\":__child1"), "{output}");
     assert!(compact.contains("target==null?__slot"), "{output}");
     assert!(compact.contains("_$mountCompiledSlotFactory("), "{output}");
     assert!(!compact.contains("_$createElement(\"aside\""), "{output}");
@@ -544,9 +545,9 @@ fn rewrites_named_slot_expression_branches_and_default_function_slot_bag() {
     let stmts = compact(&emit_stmts(rewrite.stmts));
     let mount = compact(&emit_expr(build_component_mount_expr(&host)));
 
-    assert!(stmts.contains("const__child1=_$compiledRoot(()=>{"));
-    assert!(stmts.contains("const__child2=_$compiledRoot(()=>{"));
-    assert!(stmts.contains("const__child3=_$compiledRoot(()=>{"));
+    assert!(stmts.contains("const__child1=(target,slotProps,owner)=>{"));
+    assert!(stmts.contains("const__child2=(target,slotProps,owner)=>{"));
+    assert!(stmts.contains("const__child3=(target,slotProps,owner)=>{"));
     assert!(host.children.is_empty());
     assert!(host.opening.self_closing);
     assert!(mount.contains("__rue_slots:{"));
@@ -1266,8 +1267,8 @@ fn hardens_slot_empty_alt_array_fallback_and_empty_named_slots() {
     assert!(logical_or_stmts.contains("_$createDocumentFragment"));
     let _logical_or_expr = compact(&emit_expr(logical_or_lowered.expr));
     assert!(logical_or_stmts.contains("_$mountCompiledSlotAt("), "{logical_or_stmts}");
-    assert!(!logical_or_stmts.contains("__rue_compiled_branch_key"), "{logical_or_stmts}");
-    assert!(logical_or_stmts.contains("_$mountCompiledSlotAt("), "{logical_or_stmts}");
+    assert!(logical_or_stmts.contains("__rue_compiled_branch_key:false"), "{logical_or_stmts}");
+    assert!(logical_or_stmts.contains("_$compiledValueFactory(__rue_branch_value)"), "{logical_or_stmts}");
 
     let mut named_alt_vt = new_vt();
     let (slot_name, named_lowered) = lower_named_slot_expr(
@@ -1714,7 +1715,7 @@ fn hardens_slot_lowering_rejected_conditionals_and_jsx_expr_fallbacks() {
     let mixed = lower_slot_value(&mut mixed_vt, &mixed_host.children).expect("mixed fallback");
     let mixed_out = compact(&emit_stmts(mixed.stmts));
 
-    assert!(mixed_out.contains("ok?"), "{mixed_out}");
+    assert!(mixed_out.contains("if(ok)return{__rue_compiled_branch_key:true"), "{mixed_out}");
     assert!(mixed_out.contains("_$createComponent(A"), "{mixed_out}");
     assert!(mixed_out.contains("_$compiledValueFactory(value)"), "{mixed_out}");
     assert!(compact(&emit_expr(mixed.expr)).contains("__child"), "{mixed_out}");

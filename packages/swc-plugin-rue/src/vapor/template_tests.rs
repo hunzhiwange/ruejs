@@ -422,7 +422,7 @@ const NamedSlot = () => <SidebarPlayground><Template slot="sidebar"><aside>Sideb
     assert!(!compact.contains("_$createElement(\"aside\""), "{output}");
     assert!(compact.contains("_$compiledCreateElement(\"article\""), "{output}");
     assert!(compact.contains("_$compiledComponent(Layout,()=>({"), "{output}");
-    assert!(compact.contains("_$compiledComponent(SidebarPlayground,()=>({"), "{output}");
+    assert!(compact.contains("_$compiledComponent(SidebarPlayground,(()=>{const__child"), "{output}");
     assert!(compact.contains("\"sidebar\":"), "{output}");
     assert!(!compact.contains("_$template('<Layout"), "{output}");
     assert!(!compact.contains("_$template('<SidebarPlayground"), "{output}");

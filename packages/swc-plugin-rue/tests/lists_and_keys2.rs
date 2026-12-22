@@ -107,7 +107,9 @@ export default TodoApp
     let normalized = utils::normalize(&utils::strip_marker(&out));
     assert!(normalized.contains("_$reconcileKeyed"), "{normalized}");
     assert!(normalized.contains("_$mountCompiledKeyedRow"), "{normalized}");
-    assert!(normalized.contains("_$compiledComponent(Fragment"), "{normalized}");
+    assert!(!normalized.contains("_$compiledComponent(Fragment"), "{normalized}");
+    let (_, row) = normalized.split_once("_$mountCompiledKeyedRow(").expect("keyed row factory");
+    assert!(row.contains(".firstChild") && row.contains(".lastChild"), "{normalized}");
     assert!(normalized.contains("_$compiledValueFactory(_$rowItem1.get().id)"), "{normalized}");
     assert!(normalized.contains("_$compiledValueFactory(_$rowItem1.get().text)"), "{normalized}");
     assert!(!normalized.contains("_$compiledKeyedList"), "{normalized}");

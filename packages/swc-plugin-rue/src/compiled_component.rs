@@ -646,6 +646,7 @@ fn render_expr_is_safe(expr: &Expr) -> bool {
                                         | "_$compiledStaticRoot"
                                         | "_$compiledScalarRoot"
                                         | "_$compiledBranch"
+                                        | "_$compiledFragmentRef"
                                         | "_$compiledComponent"
                                 )
                         )
@@ -865,6 +866,7 @@ impl VisitMut for KeyCompiledBranchReturns {
             .arg
             .take()
             .unwrap_or_else(|| Box::new(Expr::Lit(Lit::Null(Null { span: DUMMY_SP }))));
+        crate::element_expr::normalize_component_return(&mut result);
         if crate::utils::is_static_empty_like(result.as_ref()) {
             result = Box::new(Expr::JSXFragment(JSXFragment {
                 span: DUMMY_SP,
@@ -947,7 +949,7 @@ impl Visit for JsxDetector {
     }
 }
 
-fn contains_jsx(expr: &Expr) -> bool {
+pub(crate) fn contains_jsx(expr: &Expr) -> bool {
     let mut detector = JsxDetector::default();
     expr.visit_with(&mut detector);
     detector.found
@@ -2741,11 +2743,25 @@ fn lower_branch_render(
     Some(has_setup_regions)
 }
 
+// A compiled Slot mounts in its own component scope. Resolve the source
+// lexically, before the outlet is turned into a component factory.
+struct SlotSource(Ident);
+
+impl VisitMut for SlotSource {
+    fn visit_mut_jsx_element(&mut self, element: &mut JSXElement) {
+        crate::element_component::bind_slot_source(element, &self.0);
+        element.visit_mut_children_with(self);
+    }
+
+    fn visit_mut_fn_decl(&mut self, _: &mut FnDecl) {}
+}
+
 fn rewrite_block(
     block: &mut BlockStmt,
+    props_param: Option<&Pat>,
     candidate: &CompiledComponentCandidate,
     setup_imports: &nested_setup::SetupBindings,
-) {
+) -> Option<Pat> {
     let mut scalar_detector = ScalarSetupDetector::default();
     block.visit_with(&mut scalar_detector);
     let scalar_only = scalar_detector.signal && !scalar_detector.other && !candidate.branching;
@@ -2795,7 +2811,7 @@ fn rewrite_block(
         let Some(has_setup_regions) =
             lower_branch_render(block, candidate, &mut used.names, &slots, setup_imports)
         else {
-            return;
+            return None;
         };
         let _ = has_setup_regions;
     }
@@ -2863,6 +2879,16 @@ fn rewrite_block(
     }
     slot_declarations.append(&mut block.stmts);
     block.stmts = slot_declarations;
+    if !used.names.contains("Slot") {
+        return None;
+    }
+    let props = match props_param {
+        Some(Pat::Ident(binding)) => binding.id.clone(),
+        None => unique_ident("_$rueProps", &mut used.names),
+        _ => return None,
+    };
+    block.visit_mut_with(&mut SlotSource(props.clone()));
+    props_param.is_none().then_some(Pat::Ident(BindingIdent { id: props, type_ann: None }))
 }
 
 fn rewrite_arrow(
@@ -2889,7 +2915,9 @@ fn rewrite_arrow(
         }));
     }
     if let BlockStmtOrExpr::BlockStmt(block) = arrow.body.as_mut() {
-        rewrite_block(block, candidate, setup_imports);
+        if let Some(props) = rewrite_block(block, arrow.params.first(), candidate, setup_imports) {
+            arrow.params.push(props);
+        }
     }
 }
 
@@ -2914,7 +2942,11 @@ fn rewrite_function(
         }
     }
     if let Some(block) = &mut function.body {
-        rewrite_block(block, candidate, setup_imports);
+        if let Some(pat) =
+            rewrite_block(block, function.params.first().map(|p| &p.pat), candidate, setup_imports)
+        {
+            function.params.push(Param { span: DUMMY_SP, decorators: vec![], pat });
+        }
     }
 }
 
@@ -3087,6 +3119,7 @@ impl Visit for CompiledUpdaterDetector {
                 "_$withCompiledPropsUpdater"
                     | "_$compiledRoot"
                     | "_$compiledBranch"
+                    | "_$compiledFragmentRef"
                     | "_$compiledComponent"
             )
         {

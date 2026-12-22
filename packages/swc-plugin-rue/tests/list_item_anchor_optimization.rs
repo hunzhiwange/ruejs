@@ -106,7 +106,9 @@ const Page: FC<{ items: Array<{ id: string; title: string }> }> = props => (
 
     assert!(out.contains("_$reconcileKeyed"), "{out}");
     assert!(out.contains("_$mountCompiledKeyedRow"), "{out}");
-    assert!(out.contains("_$compiledComponent(Fragment"), "{out}");
+    assert!(!out.contains("_$compiledComponent(Fragment"), "{out}");
+    let (_, row) = out.split_once("_$mountCompiledKeyedRow(").expect("keyed row factory");
+    assert!(row.contains(".firstChild") && row.contains(".lastChild"), "{out}");
     assert!(!out.contains("renderAnchor("), "{out}");
 }
 

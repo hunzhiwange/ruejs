@@ -10,3 +10,4 @@ export {
 } from '../block-factory'
 
 export type { BlockFactory } from '../block-factory'
+export { _$compiledFragmentRef } from '../fragment-ref'

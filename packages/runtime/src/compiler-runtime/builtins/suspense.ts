@@ -1,3 +1,4 @@
+import { commitFragment } from '../fragment-updates'
 import { _$compiledRoot, type BlockRecord } from '../block'
 import {
   renderEffect as effect,
@@ -73,6 +74,7 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
         block?.dispose()
         block = next
         if (block) moveCompiledBlock(block, targetBefore(anchor))
+        commitFragment(anchor)
         props.onResolve?.()
       } catch (error) {
         next?.dispose()
@@ -83,6 +85,7 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
           timer = undefined
           block?.dispose()
           block = mountSlot(props.fallback, targetBefore(anchor), owner)
+          commitFragment(anchor)
           props.onFallback?.()
         }
         const timeout = Math.max(0, Number(props.timeout ?? 0))

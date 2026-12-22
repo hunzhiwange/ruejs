@@ -1,3 +1,4 @@
+import { commitFragment } from './fragment-updates'
 import { getSharedReactiveStorage } from '../runtime-core/reactive-kernel/shared-runtime'
 import { schedulerSchedule } from '../runtime-core/reactive-kernel/scheduler-core'
 import { resolvePosition } from './block-position'
@@ -295,6 +296,7 @@ export const _$compiledBranchAt = (
         throw error
       }
       active = next
+      commitFragment(before)
       restoreBlockFocus(next, focus)
     })
     key = selected.__rue_compiled_branch_key

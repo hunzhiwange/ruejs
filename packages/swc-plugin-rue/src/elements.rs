@@ -47,6 +47,14 @@ fn build_element_with_anchor(
     stmts: &mut Vec<Stmt>,
 ) {
     log::debug("elements: build_element");
+    if let Some(branch) = crate::element_expr::keyed_native_branch(vt, jsx_el) {
+        if let Some(anchor) = anchor {
+            crate::element_slot::render_between_for_slot_at(vt, parent, anchor, &branch, stmts);
+        } else {
+            crate::element_slot::render_between_for_slot(vt, parent, &branch, false, stmts);
+        }
+        return;
+    }
     if crate::vapor::template::emit_marked_template_child(vt, jsx_el, parent, stmts) {
         log::debug("elements: static html template branch");
         return;

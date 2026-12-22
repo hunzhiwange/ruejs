@@ -674,6 +674,9 @@ fn serialize_element(
     path: &mut Vec<usize>,
 ) -> Option<()> {
     let tag = html_tag_name(&element.opening.name)?;
+    if !path.is_empty() && crate::element_expr::extract_reactive_jsx_key_expr(element).is_some() {
+        return None;
+    }
     if matches!(tag, "body" | "head" | "html" | "iframe" | "noscript" | "math")
         || crate::custom_element::is_custom_element_tag(tag)
     {
@@ -836,7 +839,7 @@ fn marker_value(element: &JSXElement) -> Option<&str> {
 }
 
 fn marker_scalar_coercions(element: &JSXElement) -> Option<Vec<Option<&'static str>>> {
-    let (_, encoded) = marker_value(element)?.split_once('|')?;
+    let encoded = marker_value(element)?.split('|').nth(1)?;
     Some(
         encoded
             .split(',')
@@ -860,6 +863,9 @@ pub(crate) fn marked_dynamic_template(
     element: &JSXElement,
 ) -> Option<(usize, Vec<MarkedTextHole<'_>>, Vec<MarkedAttrTarget<'_>>)> {
     fn serializes_as_template_root(element: &JSXElement) -> bool {
+        if crate::element_expr::extract_reactive_jsx_key_expr(element).is_some() {
+            return false;
+        }
         let mut html = String::new();
         let mut holes = Vec::new();
         let mut targets = Vec::new();
@@ -919,6 +925,9 @@ pub(crate) fn marked_dynamic_template(
         return None;
     }
     let original_scalar_coercions = marker_scalar_coercions(element);
+    // Row lowering can turn an identifier into a signal read. The hoisted HTML
+    // still has its original comment or text node, regardless of the new expression.
+    let original_text_nodes = marker_value(element)?.split('|').nth(2).map(str::as_bytes);
     let marked_holes = holes
         .into_iter()
         .zip(sources)
@@ -933,7 +942,9 @@ pub(crate) fn marked_dynamic_template(
                 path: plan.path,
                 parent_path: plan.parent_path,
                 before_path: plan.before_path,
-                reuse_text: plan.reuse_text,
+                reuse_text: original_text_nodes
+                    .and_then(|nodes| nodes.get(position))
+                    .map_or(plan.reuse_text, |node| *node == b'1'),
                 scalar_coercion: original_scalar_coercions
                     .as_ref()
                     .and_then(|coercions| coercions.get(position).copied().flatten())
@@ -1048,9 +1059,16 @@ impl VisitMut for StaticTemplateCollector {
                 ),
                 StaticTemplateKind::Pure => None,
             };
+            let text_nodes: String = match &template.kind {
+                StaticTemplateKind::Dynamic { holes, .. } => holes
+                    .iter()
+                    .map(|hole| if hole.reuse_text { '1' } else { '0' })
+                    .collect(),
+                StaticTemplateKind::Pure => String::new(),
+            };
             let id = self.intern(template);
             let marker = scalar_coercions
-                .map(|coercions| format!("{id}|{coercions}"))
+                .map(|coercions| format!("{id}|{coercions}|{text_nodes}"))
                 .unwrap_or_else(|| id.to_string());
             element.opening.attrs.push(JSXAttrOrSpread::JSXAttr(JSXAttr {
                 span: DUMMY_SP,

@@ -31,7 +31,7 @@ import { type FC } from '@rue-js/rue'
 
 const chartW = 700
 const chartH = 220
-const cPad = { t: 20, l: 16 }
+const cPad = { t: 20, l: 16, r: 16 }
 const plotH = chartH - cPad.t - 36
 const maxLatency = 80
 
@@ -52,9 +52,13 @@ const Demo: FC = () => (
 
     let out = compile(src, "list_block_scope");
 
-    assert!(out.contains("(step, idx)=>{"), "{out}");
-    assert!(out.contains("const y = cPad.t + plotH - step * plotH;"), "{out}");
-    assert!(out.contains("_el3.setAttribute(\"y1\", String(__child2_next))"), "{out}");
+    assert!(out.contains("(step, idx)=>step"), "{out}");
+    assert!(out.contains("const y = computed(()=>cPad.t + plotH - "), "{out}");
+    assert!(out.contains(".get() * plotH"), "{out}");
+    for attr in ["y1", "y2"] {
+        assert!(out.contains(&format!("setAttribute(\"{attr}\"")), "{out}");
+    }
+    assert!(out.contains("y.get() - 6"), "{out}");
     assert!(!out.contains("_$compiledKeyedList"), "{out}");
 }
 
@@ -87,8 +91,9 @@ const Demo: FC = () => (
     let out = compile(src, "list_block_scope_destructure");
 
     assert!(out.contains("(item, idx)=>item.id"), "{out}");
-    assert!(out.contains("const rowKey = item.id;"), "{out}");
-    assert!(out.contains("const label = item.value * 2;"), "{out}");
+    assert!(out.contains("const label = computed("), "{out}");
+    assert!(out.contains(".get().value * 2"), "{out}");
+    assert!(out.contains("_$compiledValueFactory(label.get())"), "{out}");
     assert!(!out.contains("_$compiledKeyedList"), "{out}");
     let removed_factory = ["_$compiledCreate", "V", "Node", "(__slot)"];
     assert!(!out.contains(&removed_factory.concat()));
@@ -124,22 +129,19 @@ const Demo: FC = () => (
 
     let out = compile(src, "list_block_scope_fragment");
 
-    assert!(out.contains("const base = row.value * 10;"), "{out}");
-    assert!(out.contains("const label = base.toFixed(0);"), "{out}");
-    assert!(out.contains("const __child1 = _$compiledRoot("), "{out}");
-    assert!(out.contains("const __child2 = _$compiledRoot("), "{out}");
+    assert!(out.contains("const base = computed(") && out.contains(".get().value * 10"), "{out}");
+    assert!(out.contains("const label = computed(") && out.contains(".get().toFixed(0)"), "{out}");
+    let (_, row) = out.split_once("_$mountCompiledKeyedRow(").expect("keyed row factory");
+    assert_eq!(row.matches("_$compiledRoot(").count(), 1, "{out}");
+    assert!(row.contains("label.get()") && row.contains("base.get()"), "{out}");
+    assert!(row.contains(".firstChild") && row.contains(".lastChild"), "{out}");
+    assert!(!row.contains("_$compiledComponent(Fragment"), "{out}");
     assert!(!out.contains("_$compiledKeyedList"), "{out}");
 }
 
 #[test]
-/// 覆盖“条件 return”的复杂 block 场景。
-///
-/// 这个用例不是要求 direct _$compiledRoot 快路径继续吃下所有控制流，
-/// 而是要求编译器在复杂 block 下切到更保守的 raw-slot fallback：
-/// 保留原 if/else 结构，先算出 `__slot`，再直接交给 `renderAnchor(__slot, ...)`。
-///
-/// 这样才能保证多分支 return 的原始语义不被破坏。
-fn preserves_conditional_returns_via_slot_fallback() {
+/// 条件分支共享行内派生值，每个 return 对应一个可独立挂载的分支。
+fn preserves_conditional_returns_as_compiled_branches() {
     let src = r##"
 import { type FC } from '@rue-js/rue'
 
@@ -160,9 +162,11 @@ const Demo: FC = () => (
 
     let out = compile(src, "list_block_scope_conditional");
 
-    assert!(out.contains("const label = row.value.toFixed(0);"), "{out}");
-    assert!(out.contains("if (row.hot)"), "{out}");
-    assert_eq!(out.matches("return _$compiledRoot(").count(), 2, "{out}");
+    assert!(out.contains(".get().value.toFixed(0)"), "{out}");
+    let (_, branch) = out.split_once("_$compiledBranch(").expect("compiled row branch");
+    assert!(branch.contains(".get().hot)"), "{out}");
+    assert_eq!(branch.matches("__rue_compiled_branch_key:").count(), 2, "{out}");
+    assert_eq!(branch.matches("_$compiledValueFactory(label.get())").count(), 2, "{out}");
     assert!(!out.contains("_$compiledKeyedList"), "{out}");
     let removed_factory = ["_$compiledCreate", "V", "Node", "(__slot)"];
     assert!(!out.contains(&removed_factory.concat()));

@@ -130,3 +130,23 @@ export default Fragments;
     assert!(norm_out.contains("_$compiledComponent(RouterLink"));
     assert!(norm_out.contains("_$mountCompiledSlotFactory"));
 }
+
+#[test]
+fn only_imported_fragment_refs_need_a_live_range() {
+    let out = compile(
+        r#"
+import { Fragment as Group, useRef } from '@rue-js/rue';
+export function Example() {
+  const nodes = useRef(null);
+  return <Group ref={nodes}><input/><button/></Group>;
+}
+"#,
+        "fragment-ref",
+    );
+    assert!(utils::normalize(&out).contains("_$compiledFragmentRef(nodes,"), "{out}");
+    let plain = compile(
+        "import { Fragment } from '@rue-js/rue'; export const Example = () => <Fragment><i/></Fragment>;",
+        "fragment-no-ref",
+    );
+    assert!(!plain.contains("_$compiledFragmentRef"), "{plain}");
+}

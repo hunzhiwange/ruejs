@@ -1,3 +1,4 @@
+import { commitFragment } from '../fragment-updates'
 import { _$compiledRoot, type BlockRecord } from '../block'
 import {
   renderEffect as effect,
@@ -72,6 +73,7 @@ export const _$keepAlive = (readProps: () => CompiledKeepAliveProps): BlockRecor
           active = cache.get(key)
           if (active) moveCompiledBlock(active, targetBefore(anchor))
           else active = mountSlot(props.children, targetBefore(anchor), owner)
+          commitFragment(anchor)
           activeKey = key
           initialized = true
           if (active) runOwnerLifecycleTree(active.owner, 'activated')

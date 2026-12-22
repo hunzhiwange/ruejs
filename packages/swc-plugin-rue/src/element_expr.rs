@@ -1,6 +1,7 @@
 // SWC 常量与上下文：DUMMY_SP（稳定 span）、SyntaxContext（统一 empty）
 use std::collections::HashSet;
 
+use swc_core::common::util::take::Take;
 use swc_core::common::{DUMMY_SP, SyntaxContext};
 // SWC ECMAScript AST 节点类型集合（JSXExprContainer/CondExpr/BinExpr/ArrowExpr 等）
 use swc_core::ecma::ast::*;
@@ -431,10 +432,57 @@ pub(crate) fn refreshing_compiled_branch_case(key: Expr, result: Expr) -> Expr {
     compiled_branch_case_with_refresh(key, result, true)
 }
 
+// Mixed component returns bypass the closed-component pass. Give the
+// remaining conditional the same reactive boundary as a JSX child, while
+// leaving ordinary helper functions and already lowered roots alone.
+pub(crate) fn normalize_component_return(expr: &mut Box<Expr>) {
+    let inner = crate::utils::unwrap_expr(expr);
+    if !matches!(
+        inner,
+        Expr::Cond(_)
+            | Expr::Bin(BinExpr {
+                op: BinaryOp::LogicalAnd | BinaryOp::LogicalOr | BinaryOp::NullishCoalescing,
+                ..
+            })
+    ) || !crate::compiled_component::contains_jsx(inner)
+    {
+        return;
+    }
+    let span = DUMMY_SP;
+    **expr = Expr::JSXFragment(JSXFragment {
+        span,
+        opening: JSXOpeningFragment { span },
+        closing: JSXClosingFragment { span },
+        children: vec![JSXElementChild::JSXExprContainer(JSXExprContainer {
+            span,
+            expr: JSXExpr::Expr(expr.take()),
+        })],
+    });
+}
+
+pub(crate) fn keyed_branch(key: Expr, result: Expr) -> Expr {
+    compiled_branch_factory(vec![return_expr(compiled_branch_case(key, result))])
+}
+
+pub(crate) fn keyed_native_branch(vt: &mut VaporTransform, element: &JSXElement) -> Option<Expr> {
+    if crate::utils::is_component(&element.opening.name) || vt.is_once_context() {
+        return None;
+    }
+    let key = extract_reactive_jsx_key_expr(element)?;
+    let mut unkeyed = element.clone();
+    crate::element_component::remove_jsx_attr_ident(&mut unkeyed.opening.attrs, "key");
+    Some(keyed_branch(key, jsx_element_to_slot_expr(vt, &unkeyed)))
+}
+
 pub(crate) fn compiled_branch_result(vt: &mut VaporTransform, expr: &Expr) -> Option<Expr> {
     let source_inner = crate::utils::unwrap_expr(expr);
     let renderable_string = renderable_string_operand(vt, source_inner);
     let inner = renderable_string.as_ref().unwrap_or(source_inner);
+    if let Expr::JSXElement(element) = inner
+        && let Some(branch) = keyed_native_branch(vt, element)
+    {
+        return Some(branch);
+    }
     match inner {
         Expr::JSXElement(element)
             if crate::element_component::build_compiled_dynamic_component_expr(vt, element)
@@ -454,7 +502,7 @@ pub(crate) fn compiled_branch_result(vt: &mut VaporTransform, expr: &Expr) -> Op
         Expr::JSXElement(element) if crate::utils::is_component(&element.opening.name) => {
             let block = jsx_element_to_slot_expr(vt, element);
             matches!(crate::utils::unwrap_expr(&block), Expr::Call(call)
-                if call_callee_ident_name(call) == Some("_$createComponent"))
+                if matches!(call_callee_ident_name(call), Some("_$createComponent" | "_$compiledBranch")))
             .then_some(block)
         }
         Expr::JSXFragment(fragment)
@@ -590,6 +638,34 @@ pub(crate) fn try_make_compiled_literal_sibling_branch_expr(
     Some(compiled_branch_factory(stmts))
 }
 
+// A branch can own a normal Vapor root even when some of its children need
+// dynamic slots. Keep those slots inside the selected case so their updates
+// do not replace the entire branch.
+fn conditional_arm(vt: &mut VaporTransform, expr: &Expr, sibling_is_jsx: bool) -> Option<Expr> {
+    let inner = crate::utils::unwrap_expr(expr);
+    compiled_branch_result(vt, inner).or_else(|| {
+        if vt.is_once_context() {
+            return None;
+        }
+        match inner {
+            Expr::JSXFragment(fragment) => Some(jsx_fragment_to_slot_expr(vt, fragment)),
+            Expr::JSXElement(element) if !crate::utils::is_component(&element.opening.name) => {
+                Some(jsx_element_to_slot_expr(vt, element))
+            }
+            Expr::Array(_) => jsx_expr_to_slot_expr(vt, inner),
+            // Keep non-JSX values behind the same slot boundary regardless of
+            // their expression syntax. A raw object is not a renderable child.
+            _ if sibling_is_jsx
+                && !matches!(inner, Expr::Object(_))
+                && !crate::compiled_component::contains_jsx(inner) =>
+            {
+                Some(renderable_value_compiled_root_expr(vt, inner.clone()))
+            }
+            _ => None,
+        }
+    })
+}
+
 pub(crate) fn try_make_compiled_branch_expr(vt: &mut VaporTransform, expr: &Expr) -> Option<Expr> {
     if vt.current_function_is_async() {
         return None;
@@ -602,11 +678,11 @@ pub(crate) fn try_make_compiled_branch_expr(vt: &mut VaporTransform, expr: &Expr
         Expr::Cond(cond) => {
             let consequent = compiled_branch_case(
                 Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })),
-                compiled_branch_result(vt, cond.cons.as_ref())?,
+                conditional_arm(vt, &cond.cons, contains_jsx_in_expr(&cond.alt))?,
             );
             let alternate = compiled_branch_case(
                 Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: false })),
-                compiled_branch_result(vt, cond.alt.as_ref())?,
+                conditional_arm(vt, &cond.alt, contains_jsx_in_expr(&cond.cons))?,
             );
             Some(compiled_branch_factory(vec![
                 Stmt::If(IfStmt {
@@ -624,19 +700,21 @@ pub(crate) fn try_make_compiled_branch_expr(vt: &mut VaporTransform, expr: &Expr
                 BinaryOp::LogicalAnd | BinaryOp::LogicalOr | BinaryOp::NullishCoalescing
             ) =>
         {
-            if binary.op != BinaryOp::LogicalAnd
-                && !is_static_empty_like(binary.left.as_ref())
-                && !crate::vapor::is_compiled_reactive_scalar_expr(
-                    vt,
-                    binary.left.as_ref(),
-                    &shadows,
-                )
+            let dynamic_left = binary.op != BinaryOp::LogicalAnd
+                && !is_static_empty_like(&binary.left)
+                && !crate::vapor::is_compiled_reactive_scalar_expr(vt, &binary.left, &shadows);
+            // The left operand may itself be a node, array or slot factory. Capture
+            // it once in the selector and keep its identity separate from the fallback.
+            if dynamic_left
+                && (vt.is_once_context()
+                    || !contains_jsx_in_expr(&binary.right)
+                    || contains_jsx_in_expr(&binary.left))
             {
                 return None;
             }
             let value = ident("__rue_branch_value");
             let value_expr = Expr::Ident(value.clone());
-            let right = compiled_branch_result(vt, binary.right.as_ref())?;
+            let right = conditional_arm(vt, &binary.right, false)?;
             let mut stmts = vec![const_decl(value, *binary.left.clone())];
             match binary.op {
                 BinaryOp::LogicalAnd => {
@@ -670,40 +748,34 @@ pub(crate) fn try_make_compiled_branch_expr(vt: &mut VaporTransform, expr: &Expr
                         empty_compiled_root_expr(),
                     )));
                 }
-                BinaryOp::LogicalOr => {
-                    stmts.push(Stmt::If(IfStmt {
-                        span: DUMMY_SP,
-                        test: Box::new(value_expr.clone()),
-                        cons: Box::new(return_expr(compiled_branch_case(
+                BinaryOp::LogicalOr | BinaryOp::NullishCoalescing => {
+                    let null = Expr::Lit(Lit::Null(Null { span: DUMMY_SP }));
+                    let (test, fallback_key) = if binary.op == BinaryOp::LogicalOr {
+                        (
                             value_expr.clone(),
-                            scalar_compiled_root_expr(value_expr),
-                        ))),
-                        alt: None,
-                    }));
-                    stmts.push(return_expr(compiled_branch_case(
-                        Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: false })),
-                        right,
-                    )));
-                }
-                BinaryOp::NullishCoalescing => {
-                    stmts.push(Stmt::If(IfStmt {
-                        span: DUMMY_SP,
-                        test: Box::new(Expr::Bin(BinExpr {
+                            Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: false })),
+                        )
+                    } else {
+                        let present = Expr::Bin(BinExpr {
                             span: DUMMY_SP,
                             op: BinaryOp::NotEq,
                             left: Box::new(value_expr.clone()),
-                            right: Box::new(Expr::Lit(Lit::Null(Null { span: DUMMY_SP }))),
-                        })),
-                        cons: Box::new(return_expr(compiled_branch_case(
-                            value_expr.clone(),
-                            scalar_compiled_root_expr(value_expr),
-                        ))),
+                            right: Box::new(null.clone()),
+                        });
+                        (present, null)
+                    };
+                    let selected = if dynamic_left {
+                        renderable_value_compiled_root_expr(vt, value_expr.clone())
+                    } else {
+                        scalar_compiled_root_expr(value_expr.clone())
+                    };
+                    stmts.push(Stmt::If(IfStmt {
+                        span: DUMMY_SP,
+                        test: Box::new(test),
+                        cons: Box::new(return_expr(compiled_branch_case(value_expr, selected))),
                         alt: None,
                     }));
-                    stmts.push(return_expr(compiled_branch_case(
-                        Expr::Lit(Lit::Null(Null { span: DUMMY_SP })),
-                        right,
-                    )));
+                    stmts.push(return_expr(compiled_branch_case(fallback_key, right)));
                 }
                 _ => unreachable!(),
             }
@@ -936,6 +1008,7 @@ fn call_returns_jsx_renderable(call: &CallExpr) -> bool {
                     | "_$compiledStaticRoot"
                     | "_$compiledScalarRoot"
                     | "_$compiledBranch"
+                    | "_$compiledFragmentRef"
                     | "_$compiledComponent"
             )
         )

@@ -44,7 +44,7 @@ const Demo: FC<{ ok: boolean }> = props => (
 }
 
 #[test]
-fn unsafe_nested_slots_keep_vapor_fallbacks() {
+fn nested_dynamic_slots_keep_their_own_branch_boundaries() {
     let src = r##"
 const Child = () => <i />
 const holder = { get() {} }
@@ -57,13 +57,10 @@ const Demo = (props) => <div>
 
     let out = compile(src, "expr_unsafe_vapor_slots");
 
-    assert!(
-        out.contains(&utils::normalize(
-            "props.ok ? (target, slotProps, owner)=>_$mountCompiledSlotFactory(target, owner, ()=>_$createComponent(Child, ()=>({})))"
-        )),
-        "{out}"
-    );
-    assert!(out.contains("props.more ? (target, slotProps, owner)=>"), "{out}");
+    assert!(out.contains("if (props.ok) return { __rue_compiled_branch_key: true"), "{out}");
+    assert!(out.contains("_$compiledComponent(Child,"), "{out}");
+    assert!(out.contains("_$compiledValueFactory(holder.get())"), "{out}");
+    assert!(out.contains("const __rue_branch_value = props.more;"), "{out}");
 }
 
 #[test]
@@ -96,8 +93,8 @@ const Demo: FC<{ ok: boolean; label: string }> = props => (
     let out = compile(src, "expr_fragment_slot_conditional");
 
     assert!(out.contains(&utils::normalize("_$mountCompiledSlotAt(")));
-    assert!(out.contains("_$compiledPropsGet(props, \"ok\") ?"), "{out}");
-    assert!(out.contains("_$createElement(\"span\")"), "{out}");
+    assert!(out.contains("if (_$compiledPropsGet(props, \"ok\"))"), "{out}");
+    assert!(out.contains("_$createElement(\"span\""), "{out}");
     assert!(out.contains("_$compiledCreateElement(\"em\""), "{out}");
     assert!(out.contains("fallback"), "{out}");
     assert!(!out.contains("renderAnchor"));
@@ -116,7 +113,7 @@ const Demo: FC<{ ok: boolean; label: string }> = props => (
     let out = compile(src, "expr_fragment_slot_logical_and");
 
     assert!(out.contains(&utils::normalize("_$mountCompiledSlotAt(")));
-    assert!(out.contains("_$compiledPropsGet(props, \"ok\") ?"), "{out}");
+    assert!(out.contains("const __rue_branch_value = _$compiledPropsGet(props, \"ok\");"), "{out}");
     assert!(!out.contains("renderAnchor"));
 }
 
@@ -193,7 +190,8 @@ const Demo: FC = () => {
     assert!(out.contains("showList.value"), "{out}");
     assert!(!out.contains(&utils::normalize("_$compiledKeyedList({")));
     assert!(out.contains("_$reconcileKeyed"), "{out}");
-    assert!(out.contains(&utils::normalize("const label = item.label.toUpperCase();")));
+    assert!(out.contains("const label = computed(()=>_$rowItem1.get().label.toUpperCase());"), "{out}");
+    assert!(out.contains("_$compiledValueFactory(label.get())"), "{out}");
     assert!(out.contains("_$compiledRoot("), "{out}");
     assert!(out.contains("_$compiledBranchAt"), "{out}");
     assert!(
@@ -231,7 +229,8 @@ const Demo: FC = () => {
     assert!(out.contains("showList.value"), "{out}");
     assert!(!out.contains(&utils::normalize("_$compiledKeyedList({")));
     assert!(out.contains("_$reconcileKeyed"), "{out}");
-    assert!(out.contains(&utils::normalize("const label = item.label.toUpperCase();")));
+    assert!(out.contains("const label = computed(()=>_$rowItem1.get().label.toUpperCase());"), "{out}");
+    assert!(out.contains("_$compiledValueFactory(label.get())"), "{out}");
     assert!(out.contains("_$mountCompiledKeyedRow"), "{out}");
     assert!(!out.contains("_jsxDEV("));
 }

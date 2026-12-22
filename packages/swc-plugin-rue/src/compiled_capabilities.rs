@@ -137,6 +137,7 @@ const RUNTIME_CAPABILITIES: &[RuntimeCapability] = &[
     capability("_$compiledDelegateEvent", RuntimeImportEntry::Events, true),
     capability("_$compiledDelegateEventOwnerless", RuntimeImportEntry::Events, true),
     capability("_$compiledBranch", RuntimeImportEntry::Block, true),
+    capability("_$compiledFragmentRef", RuntimeImportEntry::Block, true),
     capability("_$compiledBranchAt", RuntimeImportEntry::Block, true),
     capability("_$compiledRootFactory", RuntimeImportEntry::Block, true),
     capability("_$withCompiledPropsUpdater", RuntimeImportEntry::Component, true),

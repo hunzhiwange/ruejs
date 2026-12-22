@@ -196,6 +196,324 @@ afterEach(() => {
 })
 
 describe('compiled reactive branches', () => {
+  const keyed = '<Child key={name.value[0]} name={name.value} />'
+  const nested =
+    'name.value ? (name.value[0] === "a" ? <Child name={name.value} /> : <Child name={name.value} />) : null'
+  it.each([
+    ['root key', keyed],
+    ['explicit source override', '<Override><Template slot="title">wrong</Template></Override>'],
+    ['prop key', '<Keyed id={name.value[0]} name={name.value}/>'],
+    ['slot outlet key', '<Outlet>{name.value && ' + keyed + '}</Outlet>'],
+    [
+      'named reactive parent',
+      '<Panel value={name.value}><Template slot="title">' + keyed + '</Template></Panel>',
+    ],
+    ['native root key', '<div key={name.value[0]}><Child name={name.value}/></div>'],
+    ['native direct key', '<main><div key={name.value[0]}><Child name={name.value}/></div></main>'],
+    [
+      'nested and',
+      'name.value && (name.value[0] === "a" ? <Child name={name.value}/> : <Child name={name.value}/>)',
+    ],
+    [
+      'named switch',
+      '<Panel>{name.value[0] === "a" ? <Child slot="title" name={name.value}/> : <Child slot="title" name={name.value}/>}</Panel>',
+    ],
+    ['direct key', '<main>' + keyed + '</main>'],
+    ['conditional key', '<main>{name.value ? ' + keyed + ' : null}</main>'],
+    ['nested key', '<main>{name.value && (name.value.length ? ' + keyed + ' : null)}</main>'],
+    [
+      'native key',
+      '<main>{name.value ? <div key={name.value[0]}><Child name={name.value}/></div> : null}</main>',
+    ],
+    ['nested root', nested],
+    ['nested element', '<main>{' + nested + '}</main>'],
+    ['nested slot', '<Box>{' + nested + '}</Box>'],
+    ['named nested', '<Panel><Template slot="title">{' + nested + '}</Template></Panel>'],
+    ['implicit named slot', '<Implicit><Template slot="title">' + keyed + '</Template></Implicit>'],
+    ['named key', '<Panel><Child slot="title" key={name.value[0]} name={name.value}/></Panel>'],
+    [
+      'named conditional',
+      '<Panel>{name.value && <Template slot="title">' + keyed + '</Template>}</Panel>',
+    ],
+  ])('tracks branch identity for %s', async (_, view) => {
+    compiledRuntime.setReactiveScheduling('sync')
+    runtimeRoot.setReactiveScheduling('sync')
+    const compiled = evaluateSource<ReactiveBranchModule>(`
+      import { type FC, ref, onUnmounted, Slot, Template } from '@rue-js/rue'
+      const name = ref('a1')
+      export const trace = { setupRuns: 0, cleanupRuns: 0, set(value: string) { name.value = value } }
+      const Child: FC<{ name: string }> = props => {
+        trace.setupRuns++
+        onUnmounted(() => { trace.cleanupRuns++ })
+        return <details>{props.name}</details>
+      }
+      const Box = props => <main>{props.children}</main>
+      const Keyed = props => <Child key={props.id} name={props.name} />
+      const Outlet = props => <main><Slot source={props}>missing</Slot></main>
+      const Override = () => <main><Slot source={{ title: <Child key={name.value[0]} name={name.value} /> }} name="title">missing</Slot></main>
+      const Implicit = () => <main><Slot name="title">missing</Slot></main>
+      const Panel = props => <main><Slot source={props} name="title">missing</Slot></main>
+      export const Example: FC = () => ${view}
+    `)
+    const host = document.createElement('div')
+    const dispose = mount(compiled, host)
+    try {
+      expect(host.textContent).toBe('a1')
+      const first = host.querySelector('details')!
+      first.open = true
+      compiled.trace.set('a2')
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      expect(host.textContent).toBe('a2')
+      expect(host.querySelector('details')).toBe(first)
+      expect(first.open).toBe(true)
+      expect(compiled.trace.setupRuns).toBe(1)
+      compiled.trace.set('b1')
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      expect(host.textContent).toBe('b1')
+      expect(host.querySelector('details')).not.toBe(first)
+      expect(compiled.trace.cleanupRuns).toBe(1)
+      expect(compiled.trace.setupRuns).toBe(2)
+    } finally {
+      dispose()
+    }
+    expect(compiled.trace.cleanupRuns).toBe(2)
+  })
+
+  const title = '<Child slot="title" name={name.value} />'
+  it.each([
+    ['and', 'name.value && ' + title],
+    ['ternary', 'name.value ? ' + title + ' : null'],
+    ['reverse', '!name.value ? null : ' + title],
+    ['template', 'name.value && <Template slot="title"><Child name={name.value} /></Template>'],
+    ['nested', 'name.value ? (name.value.length ? ' + title + ' : null) : null'],
+  ])('tracks branch identity for optional named slot %s', async (_, view) => {
+    compiledRuntime.setReactiveScheduling('sync')
+    runtimeRoot.setReactiveScheduling('sync')
+    const compiled = evaluateSource<ReactiveBranchModule>(`
+      import { type FC, ref, onUnmounted, Slot, Template } from '@rue-js/rue'
+      const name = ref('')
+      export const trace = { setupRuns: 0, cleanupRuns: 0, set(value: string) { name.value = value } }
+      const Child: FC<{ name: string }> = props => {
+        trace.setupRuns++
+        onUnmounted(() => { trace.cleanupRuns++ })
+        return <details>{props.name}</details>
+      }
+      function Panel() { return <main><Slot name="title">missing</Slot></main> }
+      export const Example: FC = () => <Panel>{${view}}</Panel>
+    `)
+    const host = document.createElement('div')
+    const dispose = mount(compiled, host)
+    try {
+      expect(host.textContent).toBe('missing')
+      expect(compiled.trace.setupRuns).toBe(0)
+      for (const value of ['one', 'two', '', 'three']) {
+        compiled.trace.set(value)
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        expect(host.textContent).toBe(value || 'missing')
+        expect(compiled.trace.setupRuns).toBe(value === 'three' ? 2 : 1)
+        expect(compiled.trace.cleanupRuns).toBe(value === '' || value === 'three' ? 1 : 0)
+      }
+    } finally {
+      dispose()
+    }
+    expect(compiled.trace.cleanupRuns).toBe(2)
+  })
+
+  const contexts = {
+    root: (expr: string) => expr,
+    element: (expr: string) => '<div>{' + expr + '}</div>',
+    fragment: (expr: string) => '<>{opaque.read().slice(0,0)}{' + expr + '}</>',
+    slot: (expr: string) => '<Wrapper title={data.value?.name}>{' + expr + '}</Wrapper>',
+    row: (expr: string) => '<div>{[1].map(id => <div key={id}>{' + expr + '}</div>)}</div>',
+  }
+  const child = '<Child name={data.value.name} />'
+  const variants: [string, string, string][] = [
+    ['ternary', 'data.value ? @ : null', ''],
+    ['and', 'data.value && @', ''],
+    ['reverse', '!data.value ? null : @', ''],
+    ['mixed', 'data.value ? @ : opaque.read()', 'empty'],
+    ['optional', 'data.value ? @ : opaque?.read()', 'empty'],
+    ['nested', 'data.value ? @ : opaque.read() ? "fallback" : "other"', 'fallback'],
+    ['array', 'data.value ? @ : [opaque.read()]', 'empty'],
+    ['unary', 'data.value ? @ : +opaque.read().length', '5'],
+    ['sequence', 'data.value ? @ : (0, opaque.read())', 'empty'],
+    ['child array', 'data.value ? [@] : null', ''],
+    ['child fragment', 'data.value ? <>{@}</> : null', ''],
+    ['array and', 'data.value && [@]', ''],
+    ['nullish', '(data.value ? null : "empty") ?? @', 'empty'],
+    ['or', '(data.value ? "" : "empty") || @', 'empty'],
+  ]
+  const branchCases = Object.entries(contexts).flatMap(([context, wrap]) =>
+    variants.map(([name, expr, empty]) => [
+      context + '/' + name,
+      wrap(expr.replace('@', child)),
+      'two',
+      empty,
+    ]),
+  )
+  it.each([
+    ...branchCases,
+    [
+      'and default slot',
+      '<Panel title={data.value?.name}>{data.value && <Child name={data.value.name} />}</Panel>',
+      'two',
+      'missing',
+    ],
+    [
+      'nested conditional',
+      '<div>{data.value ? (data.value.name ? <Child name={data.value.name} /> : null) : null}</div>',
+      'two',
+      '',
+    ],
+    [
+      'default slot',
+      '<Panel title={data.value?.name}>{data.value ? <Child name={data.value.name} /> : null}</Panel>',
+      'two',
+      'missing',
+    ],
+    [
+      'keyed row',
+      '<div>{(data.value ? [data.value] : []).map(row => <Child key="stable" name={row.name} />)}</div>',
+      'two',
+      '',
+    ],
+    [
+      'conditional row',
+      '<div>{[data.value].map(row => row ? <Child key="stable" name={row.name} /> : null)}</div>',
+      'two',
+      '',
+    ],
+    [
+      'optional alternate',
+      '<div>{data.value ? <Child name={data.value.name} /> : opaque?.read()}</div>',
+      'two',
+      'empty',
+    ],
+    [
+      'computed alternate',
+      '<div>{data.value ? <Child name={data.value.name} /> : opaque.read() + "!"}</div>',
+      'two',
+      'empty!',
+    ],
+    [
+      'reverse default slot',
+      '<Panel title={data.value?.name}>{!data.value ? null : <Child name={data.value.name} />}</Panel>',
+      'two',
+      'missing',
+    ],
+    [
+      'ordinary slot',
+      '<Panel title={data.value?.name}><div>{data.value && <Child name={data.value.name} />}</div></Panel>',
+      'two',
+      '',
+    ],
+    [
+      'fragment sibling',
+      '<>{opaque.read()}{data.value ? <Child name={data.value.name} /> : null}</>',
+      'twotwo',
+      'empty',
+    ],
+    [
+      'fragment arm',
+      '<div>{data.value ? <><Child name={data.value.name} />{opaque.read()}</> : null}</div>',
+      'twotwo',
+      '',
+    ],
+    [
+      'element arm',
+      '<div>{data.value && <section><Child name={data.value.name} />{opaque.read()}</section>}</div>',
+      'twotwo',
+      '',
+    ],
+    [
+      'opaque alternate',
+      '<div>{data.value ? <Child name={data.value.name} /> : opaque.read()}</div>',
+      'two',
+      'empty',
+    ],
+  ])('preserves the conditional child with %s', async (_, view, activeText, inactiveText) => {
+    compiledRuntime.setReactiveScheduling('sync')
+    runtimeRoot.setReactiveScheduling('sync')
+    const compiled = evaluateSource<ReactiveBranchModule>(`
+      import { type FC, ref, onUnmounted } from '@rue-js/rue'
+      const data = ref<{ name: string } | null>({ name: 'one' })
+      export const trace = {
+        setupRuns: 0, cleanupRuns: 0,
+        set(name: string) { data.value = name ? { name } : null },
+      }
+      const Child: FC<{ name: string }> = ({ name }) => {
+        trace.setupRuns++
+        onUnmounted(() => { trace.cleanupRuns++ })
+        return <details><summary>{name}</summary></details>
+      }
+      const Wrapper = props => <div title={props.title}>{props.children}</div>
+      const Panel = props => <div title={props.title}>{props.children ?? 'missing'}</div>
+      const opaque = Object.freeze({ read: () => data.value?.name ?? "empty" })
+      export const Example: FC = () => ${view}
+    `)
+    const host = document.createElement('main')
+    const dispose = mount(compiled, host)
+    const details = host.querySelector('details')!
+    details.open = true
+    compiled.trace.set('two')
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    expect(compiled.trace.setupRuns).toBe(1)
+    expect(compiled.trace.cleanupRuns).toBe(0)
+    expect(host.querySelector('details')).toBe(details)
+    expect(details.open).toBe(true)
+    expect(details.textContent).toBe('two')
+    expect(host.textContent?.trim()).toBe(activeText)
+    compiled.trace.set('')
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    expect(host.textContent?.trim()).toBe(inactiveText)
+    expect(host.querySelector('details')).toBeNull()
+    expect(compiled.trace.cleanupRuns).toBe(1)
+    compiled.trace.set('three')
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    expect(compiled.trace.setupRuns).toBe(2)
+    expect(host.querySelector('details')?.textContent).toBe('three')
+    dispose()
+    expect(compiled.trace.cleanupRuns).toBe(2)
+  })
+
+  it.each(['??', '||'])('keeps the %s fallback mounted across equivalent inputs', operator => {
+    compiledRuntime.setReactiveScheduling('sync')
+    runtimeRoot.setReactiveScheduling('sync')
+    const compiled = evaluateSource<ReactiveBranchModule>(`
+      import { type FC, ref, onUnmounted } from '@rue-js/rue'
+      const data = ref({ content: null as unknown })
+      export const trace = {
+        setupRuns: 0, cleanupRuns: 0,
+        set(name: string) {
+          data.value = { content: name === 'missing' ? undefined : name === 'zero' ? 0 : [name] }
+        },
+      }
+      const Child: FC = () => {
+        trace.setupRuns++
+        onUnmounted(() => { trace.cleanupRuns++ })
+        return <details>fallback</details>
+      }
+      export const Example: FC = () => <div>{data.value.content ${operator} <Child />}</div>
+    `)
+    const host = document.createElement('main')
+    const dispose = mount(compiled, host)
+    const details = host.querySelector('details')!
+    details.open = true
+    compiled.trace.set('missing')
+    expect(compiled.trace.setupRuns).toBe(1)
+    expect(host.querySelector('details')).toBe(details)
+    expect(details.open).toBe(true)
+    compiled.trace.set('zero')
+    expect(host.textContent).toBe(operator === '??' ? '0' : 'fallback')
+    compiled.trace.set('provided')
+    expect(host.textContent).toBe('provided')
+    expect(compiled.trace.cleanupRuns).toBe(1)
+    compiled.trace.set('missing')
+    expect(compiled.trace.setupRuns).toBe(2)
+    dispose()
+    expect(compiled.trace.cleanupRuns).toBe(2)
+  })
+
   it('reuses a real sibling boundary through 1,000 branch switches and one cleanup', async () => {
     const source = `
       import { onScopeDispose, signal } from '@rue-js/rue'
@@ -400,7 +718,7 @@ export function Example() {
     expect(insertBefore).toHaveBeenCalledTimes(writesBeforeDispose)
   })
 
-  it('updates a props conditional index-key list but currently mounts an empty region', async () => {
+  it('updates a conditional index-key list and restores its empty state', async () => {
     const source = `
 
       type Video = { title: string; desc: string }
@@ -477,7 +795,7 @@ export function Example() {
     compiledRuntime.disposeOwner(owner)
   })
 
-  it('refreshes a same-path component branch but currently retains the stale snapshot', () => {
+  it('refreshes a same-path component branch that captures a snapshot', () => {
     const source = `
       import { signal } from '@rue-js/rue'
 

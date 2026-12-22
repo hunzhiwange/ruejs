@@ -220,7 +220,9 @@ const App: FC = () => <ul>{rows.value.map(row => {
 })}</ul>;
 "##,
     );
-    assert!(output.contains("const registerRefCleanup = row.label"), "{output}");
+    assert!(output.contains("const registerRefCleanup = computed("), "{output}");
+    assert!(output.contains(".get().label)"), "{output}");
+    assert!(output.contains("registerRefCleanup.get() && rowRef("), "{output}");
     assert!(output.contains("onOwnerCleanup"), "{output}");
 }
 

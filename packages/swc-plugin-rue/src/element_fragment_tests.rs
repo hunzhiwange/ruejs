@@ -81,6 +81,17 @@ fn compile_fragment_children(src: &str) -> String {
 }
 
 #[test]
+fn keeps_conditional_components_in_stable_branches_beside_slots() {
+    let out = compile_fragment_children(
+        "<>{props.children}{data.value ? <Child name={data.value.name} /> : null}</>",
+    );
+
+    assert_eq!(out.matches("_$mountCompiledSlotAt(").count(), 1, "{out}");
+    assert!(out.contains("_$compiledBranch("), "{out}");
+    assert!(out.contains("__rue_compiled_branch_key: true"), "{out}");
+}
+
+#[test]
 fn preserves_children_slots_and_map_lists_inside_fragments() {
     let out = compile_fragment_children(
         "<>{props.children}{items.map(item => <span key={item.id}>{item.label}</span>)}</>",

@@ -47,6 +47,20 @@ pub fn emit_fragment_children(
                         continue;
                     }
 
+                    // Keep a stable branch identity even when a sibling forces fragment fallback.
+                    if !is_children
+                        && let Some(branch) =
+                            crate::element_expr::try_make_compiled_branch_expr(vt, inner_top)
+                    {
+                        crate::element_slot::render_compiled_branch_for_slot(
+                            vt,
+                            parent_ident,
+                            &branch,
+                            stmts,
+                        );
+                        continue;
+                    }
+
                     // children 槽值直接渲染；其它表达式统一改写为可挂载槽值表达式
                     let expr_for_slot = if is_children {
                         inner_top.clone()

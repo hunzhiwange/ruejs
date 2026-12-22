@@ -102,48 +102,50 @@ fn reactive_call_slot_factory(vt: &mut VaporTransform, call: &Expr) -> Expr {
     crate::element_slot::closed_slot_value(vt, &handle)
 }
 
-fn strip_compiled_list_row_keys(expr: &mut Expr) {
+fn strip_fragment_child_keys(fragment: &mut JSXFragment) {
+    for child in &mut fragment.children {
+        if let JSXElementChild::JSXElement(element) = child {
+            crate::element_component::remove_jsx_attr_ident(&mut element.opening.attrs, "key");
+        }
+    }
+}
+
+fn normalize_compiled_list_row(vt: &VaporTransform, expr: &mut Expr) {
     match expr {
+        Expr::Paren(paren) => normalize_compiled_list_row(vt, &mut paren.expr),
         Expr::JSXElement(element) => {
-            element.opening.attrs.retain(|attr| {
-                !matches!(attr, JSXAttrOrSpread::JSXAttr(JSXAttr { name: JSXAttrName::Ident(name), .. }) if name.sym == *"key")
-            });
+            crate::element_component::remove_jsx_attr_ident(&mut element.opening.attrs, "key");
+            // The reconciler already owns the key. Compile an imported Fragment as
+            // one sibling range, leaving ref-bearing fragments to their own helper.
+            if crate::element_builtin::is_plain_fragment(vt, element) {
+                let span = element.span;
+                *expr = Expr::JSXFragment(JSXFragment {
+                    span,
+                    opening: JSXOpeningFragment { span },
+                    closing: JSXClosingFragment { span },
+                    children: std::mem::take(&mut element.children),
+                });
+                return;
+            }
             for child in &mut element.children {
                 match child {
-                    JSXElementChild::JSXElement(element) => {
-                        strip_compiled_list_row_keys(&mut Expr::JSXElement(element.clone()));
-                    }
-                    JSXElementChild::JSXFragment(fragment) => {
-                        let mut nested = Expr::JSXFragment(fragment.clone());
-                        strip_compiled_list_row_keys(&mut nested);
-                        if let Expr::JSXFragment(next) = nested {
-                            *fragment = next;
-                        }
-                    }
+                    JSXElementChild::JSXFragment(fragment) => strip_fragment_child_keys(fragment),
                     JSXElementChild::JSXExprContainer(container) => {
                         if let JSXExpr::Expr(expr) = &mut container.expr {
-                            strip_compiled_list_row_keys(expr);
+                            normalize_compiled_list_row(vt, expr);
                         }
                     }
                     _ => {}
                 }
             }
         }
-        Expr::JSXFragment(fragment) => {
-            for child in &mut fragment.children {
-                if let JSXElementChild::JSXElement(element) = child {
-                    element.opening.attrs.retain(|attr| {
-                        !matches!(attr, JSXAttrOrSpread::JSXAttr(JSXAttr { name: JSXAttrName::Ident(name), .. }) if name.sym == *"key")
-                    });
-                }
-            }
-        }
+        Expr::JSXFragment(fragment) => strip_fragment_child_keys(fragment),
         Expr::Cond(cond) => {
-            strip_compiled_list_row_keys(&mut cond.cons);
-            strip_compiled_list_row_keys(&mut cond.alt);
+            normalize_compiled_list_row(vt, &mut cond.cons);
+            normalize_compiled_list_row(vt, &mut cond.alt);
         }
         Expr::Bin(bin) if matches!(bin.op, BinaryOp::LogicalAnd | BinaryOp::LogicalOr) => {
-            strip_compiled_list_row_keys(&mut bin.right);
+            normalize_compiled_list_row(vt, &mut bin.right);
         }
         _ => {}
     }
@@ -165,7 +167,7 @@ impl VisitMut for CompileListBlockReturns<'_> {
             self.failed = true;
             return;
         };
-        strip_compiled_list_row_keys(&mut result);
+        normalize_compiled_list_row(self.vt, &mut result);
         let Some(compiled) =
             crate::element_expr::compiled_branch_result(self.vt, &result).or_else(|| {
                 crate::element_expr::jsx_expr_to_slot_expr(self.vt, utils::unwrap_expr(&result))
@@ -1857,7 +1859,7 @@ fn try_build_list_from_map_with_anchor(
                         || matches!(inner, Expr::Call(_));
                 if needs_block_range {
                     let mut compiled_inner = inner.clone();
-                    strip_compiled_list_row_keys(&mut compiled_inner);
+                    normalize_compiled_list_row(vt, &mut compiled_inner);
                     let row_scope = vt.next_map;
                     let item_signal = ident(&format!("_$rowItem{row_scope}"));
                     let index_signal = ident(&format!("_$rowIndex{row_scope}"));

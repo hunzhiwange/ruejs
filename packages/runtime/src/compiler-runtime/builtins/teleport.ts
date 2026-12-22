@@ -1,3 +1,4 @@
+import { commitFragment } from '../fragment-updates'
 import { _$compiledRoot, type BlockRecord } from '../block'
 import {
   renderEffect as effect,
@@ -43,6 +44,7 @@ export const _$teleport = (readProps: () => CompiledTeleportProps): BlockRecord 
         const target = props.disabled ? targetBefore(anchor) : { parent: destination, before: null }
         if (!block) block = mountSlot(props.children, target, owner)
         else moveCompiledBlock(block, target)
+        commitFragment(anchor)
       }
       if (props.defer) queueMicrotask(apply)
       else untrack(apply)

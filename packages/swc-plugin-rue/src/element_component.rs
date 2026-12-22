@@ -211,15 +211,21 @@ fn current_instance_props_ro_expr() -> Expr {
     })
 }
 
-fn make_source_attr() -> JSXAttrOrSpread {
+fn make_source_attr(source: Expr) -> JSXAttrOrSpread {
     JSXAttrOrSpread::JSXAttr(JSXAttr {
         span: DUMMY_SP,
         name: JSXAttrName::Ident(IdentName { span: DUMMY_SP, sym: Atom::from("source") }),
         value: Some(JSXAttrValue::JSXExprContainer(JSXExprContainer {
             span: DUMMY_SP,
-            expr: JSXExpr::Expr(Box::new(current_instance_props_ro_expr())),
+            expr: JSXExpr::Expr(Box::new(source)),
         })),
     })
+}
+
+pub(crate) fn bind_slot_source(element: &mut JSXElement, props: &Ident) {
+    if is_slot_component(element) && !jsx_attrs_has_ident(&element.opening.attrs, "source") {
+        element.opening.attrs.insert(0, make_source_attr(Expr::Ident(props.clone())));
+    }
 }
 
 fn is_function_literal_expr(expr: &Expr) -> bool {
@@ -642,9 +648,13 @@ pub(crate) fn slot_prop_name(name_expr: Expr) -> PropName {
 pub(crate) fn build_component_mount_expr(comp_el: &JSXElement) -> Expr {
     let type_expr = jsx_name_to_expr(&comp_el.opening.name).unwrap_or_else(|| string_expr("div"));
     let mut attrs = comp_el.opening.attrs.clone();
+    let key = crate::element_expr::extract_reactive_jsx_key_expr(comp_el);
+    if key.is_some() {
+        remove_jsx_attr_ident(&mut attrs, "key");
+    }
     if is_slot_component(comp_el) && !jsx_attrs_has_ident(&attrs, "source") {
         // <Slot> 默认从当前实例的只读 props 上取 slot source，调用方未传时自动补齐。
-        attrs.push(make_source_attr());
+        attrs.push(make_source_attr(current_instance_props_ro_expr()));
     }
     let props = attrs
         .iter()
@@ -702,10 +712,14 @@ pub(crate) fn build_component_mount_expr(comp_el: &JSXElement) -> Expr {
         return_type: None,
         ctxt: SyntaxContext::empty(),
     });
-    call_ident("_$createComponent", vec![type_expr, read_props])
+    let mount = call_ident("_$createComponent", vec![type_expr, read_props]);
+    match key {
+        Some(key) => crate::element_expr::keyed_branch(key, mount),
+        None => mount,
+    }
 }
 
-fn dynamic_attr_expr(element: &JSXElement, target: &str) -> Option<Expr> {
+pub(crate) fn dynamic_attr_expr(element: &JSXElement, target: &str) -> Option<Expr> {
     element.opening.attrs.iter().find_map(|attr| {
         let JSXAttrOrSpread::JSXAttr(attr) = attr else { return None };
         let JSXAttrName::Ident(name) = &attr.name else { return None };
@@ -977,6 +991,109 @@ pub(crate) fn try_build_compiled_component_element_at(
     try_build_compiled_component_element_with_anchor(vt, element, parent, Some(anchor), stmts)
 }
 
+// Keep an absent default slot undefined for fallback resolution. Reading
+// parent props must not instantiate the child on the active side.
+fn optional_default_slot(vt: &mut VaporTransform, children: &[JSXElementChild]) -> Option<Expr> {
+    let [JSXElementChild::JSXExprContainer(JSXExprContainer { expr: JSXExpr::Expr(expr), .. })] =
+        children
+    else {
+        return None;
+    };
+    optional_slot_factory(vt, expr)
+}
+
+fn optional_slot_factory(vt: &mut VaporTransform, expr: &Expr) -> Option<Expr> {
+    let empty = |arm: &Expr| crate::utils::is_static_empty_like(crate::utils::unwrap_expr(arm));
+    let (test, content, reverse) = match crate::utils::unwrap_expr(expr) {
+        Expr::Cond(cond) if empty(&cond.alt) => (&cond.test, &cond.cons, false),
+        Expr::Cond(cond) if empty(&cond.cons) => (&cond.test, &cond.alt, true),
+        Expr::Bin(BinExpr { op: BinaryOp::LogicalAnd, left, right, .. }) => (left, right, false),
+        _ => return None,
+    };
+    if !crate::compiled_component::contains_jsx(content) {
+        return None;
+    }
+    let factory = optional_slot_factory(vt, content)
+        .or_else(|| crate::element_expr::compiled_slot_factory_expr(vt, content))?;
+    let (cons, alt) =
+        if reverse { (undefined_expr(), factory) } else { (factory, undefined_expr()) };
+    Some(Expr::Cond(CondExpr {
+        test: test.clone(),
+        cons: Box::new(cons),
+        alt: Box::new(alt),
+        span: DUMMY_SP,
+    }))
+}
+
+// Strip the routing attribute before compiling either arm. Keep the selector
+// inside the slot when both arms populate the same name.
+fn named_content(expr: &Expr) -> Option<(Expr, Expr)> {
+    match crate::utils::unwrap_expr(expr) {
+        Expr::JSXElement(element) => {
+            let name = extract_slot_name_expr(&element.opening.attrs)?;
+            let mut child = element.clone();
+            remove_jsx_attr_ident(&mut child.opening.attrs, "slot");
+            let content = if is_slot_carrier_wrapper(&child) {
+                Expr::JSXFragment(JSXFragment {
+                    span: DUMMY_SP,
+                    opening: JSXOpeningFragment { span: DUMMY_SP },
+                    closing: JSXClosingFragment { span: DUMMY_SP },
+                    children: child.children,
+                })
+            } else {
+                Expr::JSXElement(child)
+            };
+            Some((name, content))
+        }
+        Expr::Bin(bin) if bin.op == BinaryOp::LogicalAnd => {
+            let (name, right) = named_content(&bin.right)?;
+            Some((name, Expr::Bin(BinExpr { right: Box::new(right), ..bin.clone() })))
+        }
+        Expr::Cond(cond) => {
+            let mut result = cond.clone();
+            let mut name = None;
+            for arm in [&mut result.cons, &mut result.alt] {
+                if crate::utils::is_static_empty_like(crate::utils::unwrap_expr(arm)) {
+                    continue;
+                }
+                let (current, content) = named_content(arm)?;
+                if let Some(previous) = &name
+                    && !matches!((previous, &current), (Expr::Lit(Lit::Str(a)), Expr::Lit(Lit::Str(b))) if a.value == b.value)
+                {
+                    return None;
+                }
+                name = Some(current);
+                **arm = content;
+            }
+            Some((name?, Expr::Cond(result)))
+        }
+        _ => None,
+    }
+}
+
+fn named_factory(vt: &mut VaporTransform, expr: &Expr) -> Option<(Expr, LoweredSlotValue)> {
+    let (name, content) = named_content(expr)?;
+    let factory = optional_slot_factory(vt, &content)
+        .or_else(|| crate::element_expr::compiled_slot_factory_expr(vt, &content))?;
+    // Slot uses the factory identity as its branch key. Allocate the factory
+    // once per parent mount, while keeping presence checks in readProps.
+    let mut value = factory;
+    let mut leaf = &mut value;
+    while let Expr::Cond(cond) = leaf {
+        leaf = if crate::utils::is_static_empty_like(&cond.cons) {
+            &mut cond.alt
+        } else {
+            &mut cond.cons
+        };
+    }
+    let id = vt.next_child_ident();
+    let factory = std::mem::replace(leaf, Expr::Ident(id.clone()));
+    Some((
+        name,
+        LoweredSlotValue { stmts: vec![const_decl(id, factory)], expr: value, is_function: false },
+    ))
+}
+
 pub(crate) fn build_compiled_component_read_props(
     vt: &mut VaporTransform,
     element: &JSXElement,
@@ -1048,33 +1165,26 @@ pub(crate) fn build_compiled_component_read_props(
             }))))
         })
         .collect();
+    let mut slot_stmts = Vec::new();
     let mut substantive_children = Vec::new();
     let mut named_slots = Vec::new();
     for child in element.children.iter().filter(|child| is_substantive_slot_child(child)) {
-        if let JSXElementChild::JSXElement(child) = child
-            && let Some(name) = extract_jsx_attr_expr(child, "slot")
-        {
-            let name = match name {
-                Expr::Lit(Lit::Str(name)) => PropName::Str(name),
-                expr => {
-                    PropName::Computed(ComputedPropName { span: DUMMY_SP, expr: Box::new(expr) })
-                }
-            };
-            let mut child = *child.clone();
-            child.opening.attrs.retain(|attr| !matches!(attr, JSXAttrOrSpread::JSXAttr(JSXAttr { name: JSXAttrName::Ident(name), .. }) if name.sym == "slot"));
-            let content = if matches!(&child.opening.name, JSXElementName::Ident(id) if id.sym == "Template")
+        let named = match child {
+            JSXElementChild::JSXElement(el)
+                if extract_slot_name_expr(&el.opening.attrs).is_some() =>
             {
-                Expr::JSXFragment(JSXFragment {
-                    span: DUMMY_SP,
-                    opening: JSXOpeningFragment { span: DUMMY_SP },
-                    closing: JSXClosingFragment { span: DUMMY_SP },
-                    children: child.children,
-                })
-            } else {
-                Expr::JSXElement(Box::new(child))
-            };
-            let factory = crate::element_expr::compiled_slot_factory_expr(vt, &content)
-                .unwrap_or_else(|| panic!("Rue named slots require a compiler-proven factory"));
+                named_factory(vt, &Expr::JSXElement(el.clone()))
+            }
+            JSXElementChild::JSXExprContainer(JSXExprContainer {
+                expr: JSXExpr::Expr(expr),
+                ..
+            }) => named_factory(vt, expr),
+            _ => None,
+        };
+        if let Some((name, lowered)) = named {
+            slot_stmts.extend(lowered.stmts);
+            let factory = lowered.expr;
+            let name = slot_prop_name(name);
             named_slots.push(PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
                 key: name,
                 value: Box::new(factory),
@@ -1090,68 +1200,16 @@ pub(crate) fn build_compiled_component_read_props(
         }))));
     }
     if !substantive_children.is_empty() {
-        let nullish_conditional = if substantive_children.len() == 1 {
-            match &substantive_children[0] {
-                JSXElementChild::JSXExprContainer(JSXExprContainer {
-                    expr: JSXExpr::Expr(expr),
-                    ..
-                }) => match crate::utils::unwrap_expr(expr.as_ref()) {
-                    Expr::Cond(CondExpr { cons, alt, .. })
-                        if crate::utils::is_static_empty_like(crate::utils::unwrap_expr(
-                            cons.as_ref(),
-                        )) || crate::utils::is_static_empty_like(crate::utils::unwrap_expr(
-                            alt.as_ref(),
-                        )) =>
-                    {
-                        lower_expr_slot_value(vt, expr.as_ref())
-                    }
-                    _ => None,
-                },
-                _ => None,
-            }
+        let children = if let Some(slot) = optional_default_slot(vt, &substantive_children) {
+            slot
         } else {
-            None
-        };
-        let compile_children = |vt: &mut VaporTransform, children: Vec<JSXElementChild>| {
             let fragment = Expr::JSXFragment(JSXFragment {
                 span: DUMMY_SP,
                 opening: JSXOpeningFragment { span: DUMMY_SP },
-                children,
+                children: substantive_children,
                 closing: JSXClosingFragment { span: DUMMY_SP },
             });
-            crate::element_expr::compiled_slot_factory_expr(vt, &fragment)
-        };
-        let children = if let Some(lowered) = nullish_conditional {
-            let mut body = lowered.stmts;
-            body.push(Stmt::Return(ReturnStmt {
-                span: DUMMY_SP,
-                arg: Some(Box::new(lowered.expr)),
-            }));
-            Expr::Call(CallExpr {
-                span: DUMMY_SP,
-                callee: Callee::Expr(Box::new(Expr::Paren(ParenExpr {
-                    span: DUMMY_SP,
-                    expr: Box::new(Expr::Arrow(ArrowExpr {
-                        span: DUMMY_SP,
-                        params: vec![],
-                        body: Box::new(BlockStmtOrExpr::BlockStmt(BlockStmt {
-                            span: DUMMY_SP,
-                            ctxt: SyntaxContext::empty(),
-                            stmts: body,
-                        })),
-                        is_async: false,
-                        is_generator: false,
-                        type_params: None,
-                        return_type: None,
-                        ctxt: SyntaxContext::empty(),
-                    })),
-                }))),
-                args: vec![],
-                type_args: None,
-                ctxt: SyntaxContext::empty(),
-            })
-        } else {
-            compile_children(vt, substantive_children)?
+            crate::element_expr::compiled_slot_factory_expr(vt, &fragment)?
         };
         props.push(PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
             key: PropName::Ident(ident_name("children")),
@@ -1189,7 +1247,7 @@ pub(crate) fn build_compiled_component_read_props(
             }))));
         }
     }
-    Some(Expr::Arrow(ArrowExpr {
+    let reader = Expr::Arrow(ArrowExpr {
         span: DUMMY_SP,
         params: vec![],
         body: Box::new(BlockStmtOrExpr::Expr(Box::new(Expr::Paren(ParenExpr {
@@ -1201,7 +1259,8 @@ pub(crate) fn build_compiled_component_read_props(
         type_params: None,
         return_type: None,
         ctxt: SyntaxContext::empty(),
-    }))
+    });
+    Some(component_expr_with_prelude(slot_stmts, reader))
 }
 
 fn try_build_compiled_component_element_with_anchor(
@@ -1630,8 +1689,8 @@ pub(crate) fn rewrite_component_children_to_props(
                 }
                 JSXElementChild::JSXExprContainer(ec) => {
                     if let JSXExpr::Expr(expr) = &ec.expr
-                        && let Some((slot_name_expr, lowered)) =
-                            lower_named_slot_expr(vt, expr.as_ref())
+                        && let Some((slot_name_expr, lowered)) = named_factory(vt, expr)
+                            .or_else(|| lower_named_slot_expr(vt, expr.as_ref()))
                     {
                         // 条件/逻辑表达式包着具名 slot 时，同样保留 slot 名并 lowering 分支内容。
                         named_slots.push((slot_name_expr, lowered));
@@ -1643,7 +1702,9 @@ pub(crate) fn rewrite_component_children_to_props(
             }
         }
 
-        let default_slot = lower_slot_value(vt, &default_children);
+        let default_slot = optional_default_slot(vt, &default_children)
+            .map(|expr| LoweredSlotValue { stmts: vec![], expr, is_function: false })
+            .or_else(|| lower_slot_value(vt, &default_children));
         let has_named_slots = !named_slots.is_empty();
         let default_requires_slot_bag =
             default_slot.as_ref().map(|slot| slot.is_function).unwrap_or(false);

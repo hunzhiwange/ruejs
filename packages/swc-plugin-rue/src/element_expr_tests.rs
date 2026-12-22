@@ -1036,7 +1036,7 @@ fn hardens_slot_rewrite_false_edges_for_hook_runners_and_nullish_logic() {
 }
 
 #[test]
-fn builds_compiled_branch_factories_only_for_closed_result_sets() {
+fn builds_stable_branch_factories_with_local_dynamic_slots() {
     let mut vt = new_vt();
     let conditional =
         try_make_compiled_branch_expr(&mut vt, &parse_expr("true ? <span>yes</span> : null", true))
@@ -1058,13 +1058,14 @@ fn builds_compiled_branch_factories_only_for_closed_result_sets() {
     assert!(logical_out.contains("__rue_compiled_branch_key:false"), "{logical_out}");
     assert!(logical_out.contains("_$compiledCreateTextNode"), "{logical_out}");
 
-    assert!(
-        try_make_compiled_branch_expr(
-            &mut vt,
-            &parse_expr("true ? <span>safe</span> : renderNode()", true),
-        )
-        .is_none()
-    );
+    let mixed = try_make_compiled_branch_expr(
+        &mut vt,
+        &parse_expr("true ? <span>safe</span> : renderNode()", true),
+    )
+    .expect("the alternate should own its dynamic slot");
+    let mixed_out = compact(&emit_expr(mixed));
+    assert!(mixed_out.contains("__rue_compiled_branch_key:false"), "{mixed_out}");
+    assert!(mixed_out.contains("_$compiledValueFactory(renderNode())"), "{mixed_out}");
 }
 
 #[test]

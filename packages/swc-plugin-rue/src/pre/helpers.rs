@@ -73,7 +73,13 @@ fn expr_is_component_renderable(expr: &Expr) -> bool {
             expr_is_component_renderable(cons.as_ref())
                 || expr_is_component_renderable(alt.as_ref())
         }
-        Expr::Bin(BinExpr { op: BinaryOp::LogicalAnd | BinaryOp::LogicalOr, right, .. }) => {
+        Expr::Array(array) => array.elems.iter().flatten().any(|entry| {
+            entry.spread.is_none() && expr_is_component_renderable(&entry.expr)
+        }),
+        Expr::Bin(BinExpr { op: BinaryOp::LogicalOr | BinaryOp::NullishCoalescing, left, right, .. }) => {
+            expr_is_component_renderable(left) || expr_is_component_renderable(right)
+        }
+        Expr::Bin(BinExpr { op: BinaryOp::LogicalAnd, right, .. }) => {
             expr_is_component_renderable(right.as_ref())
         }
         other => expr_is_component_render_call(other),

@@ -1,3 +1,4 @@
+import { commitFragment } from '../fragment-updates'
 import { resumeElement } from '../block-hydration'
 import { _$compiledRoot, type BlockRecord } from '../block'
 import {
@@ -155,10 +156,12 @@ export const _$transitionGroup = (readProps: () => CompiledTransitionGroupProps)
         insertBefore(parent, snapshot, before?.parentNode === parent ? before : null)
         track(snapshot, 'leave', () => {
           snapshot.remove()
+          commitFragment(anchor)
           leavingSnapshots.delete(snapshot)
           queueMicrotask(() => leaving.delete(snapshot))
         })
       }
+      if (removed.length) commitFragment(anchor)
       const nextPositions = new Map<HTMLElement, { left: number; top: number; offsetTop: number }>()
       for (const element of currentElements()) {
         if (leaving.has(element)) continue

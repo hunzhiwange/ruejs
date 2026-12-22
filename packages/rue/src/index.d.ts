@@ -254,3 +254,4 @@ export {
   /** 渲染命名插槽或默认插槽的内置组件。 */
   Slot,
 } from '@rue-js/runtime'
+export { Fragment } from './jsx-runtime'

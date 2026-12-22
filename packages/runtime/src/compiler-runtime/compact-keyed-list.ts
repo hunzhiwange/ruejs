@@ -1,3 +1,4 @@
+import { commitFragment } from './fragment-updates'
 import { isClaiming, hasPositions, markListBatch } from './block-position'
 import {
   _$collectCompiledOwnerCleanups,
@@ -562,7 +563,10 @@ export const _$reconcileKeyed = <T, K>(
   rowUsesIndex = true,
   ownerless = false,
 ): CompactCompiledKeyedRow<T, K>[] => {
+  // A fragment may have moved from its staging parent since the list was created.
+  parent = before?.parentNode ?? parent
   let result: CompactCompiledKeyedRow<T, K>[] = []
+  let stablePrefixLength: number | undefined
   withDOMHostOperations(parent, () => {
     result = (() => {
       if (items.length === 0) {
@@ -594,6 +598,7 @@ export const _$reconcileKeyed = <T, K>(
           ) {
             throw new Error('duplicate key')
           }
+          stablePrefixLength = previous.length
           return mountStableAppend(parent, before, previous, items, tailKeys, mount, ownerless)
         }
       }
@@ -617,6 +622,13 @@ export const _$reconcileKeyed = <T, K>(
         }
         if (stableRemoval) {
           const removed = previous[removedIndex]
+          if (
+            removedIndex === items.length &&
+            lastNode(removed) === removed.node &&
+            removed.node.nodeType === 1
+          ) {
+            stablePrefixLength = items.length
+          }
           disposeRow(parent, removed)
           const next = previous.slice(0, removedIndex).concat(previous.slice(removedIndex + 1))
           for (let index = 0; index < next.length; index += 1) {
@@ -723,6 +735,7 @@ export const _$reconcileKeyed = <T, K>(
       return next
     })()
   })
+  commitFragment(before, result, stablePrefixLength)
   return result
 }
 

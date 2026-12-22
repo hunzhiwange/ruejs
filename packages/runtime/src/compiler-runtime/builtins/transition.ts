@@ -1,3 +1,4 @@
+import { commitFragment } from '../fragment-updates'
 import { _$compiledRoot, type BlockRecord } from '../block'
 import {
   renderEffect as effect,
@@ -52,6 +53,7 @@ export const _$transition = (readProps: () => CompiledTransitionProps): BlockRec
         if (snapshot && element?.parentNode)
           insertBefore(element.parentNode, snapshot, previous!.first)
         previous?.dispose()
+        commitFragment(anchor)
         block = undefined
         disposeLeaving = () => snapshot?.remove()
         const leave = (done: () => void) => {
@@ -61,12 +63,14 @@ export const _$transition = (readProps: () => CompiledTransitionProps): BlockRec
           }
           leaving = runTransitionPhase(snapshot, props, 'leave', () => {
             snapshot.remove()
+            commitFragment(anchor)
             done()
           })
         }
         const mount = (done?: () => void) => {
           if (version !== generation) return
           block = mountSlot(props.children, targetBefore(anchor), owner)
+          commitFragment(anchor)
           const next = firstElement(block)
           if (next)
             entering = runTransitionPhase(

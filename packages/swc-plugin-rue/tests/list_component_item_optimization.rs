@@ -89,8 +89,9 @@ const Page: FC<{ items: number[] }> = props => (
     let program = apply(program);
     let out = utils::normalize(&utils::strip_marker(&utils::emit(program, cm)));
 
-    assert!(out.contains("const label = `#${item}`;"), "{out}");
-    assert!(out.contains("_$compiledComponent(Row, ()=>({ label: label }))"), "{out}");
+    assert!(out.contains("const label = computed(()=>`#${"), "{out}");
+    assert!(out.contains(".get()}`)"), "{out}");
+    assert!(out.contains("_$compiledComponent(Row, ()=>({ label: label.get() }))"), "{out}");
     assert!(out.contains("_$mountCompiledKeyedRow"), "{out}");
     assert!(!out.contains("_$compiledKeyedList"), "{out}");
 }

@@ -48,6 +48,7 @@ pub(crate) fn closed_slot_value(vt: &mut VaporTransform, expr: &Expr) -> Expr {
                     name.sym.as_ref(),
                     "_$compiledRoot"
                         | "_$compiledBranch"
+                        | "_$compiledFragmentRef"
                         | "_$compiledWithKey"
                         | "_$createComponent"
                         | "_$compiledComponent"
