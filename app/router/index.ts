@@ -258,6 +258,10 @@ const flatRoutes: RouteRecordRaw[] = [
     component: routeComponent(() => import('../pages/examples/MapListRendering')),
   },
   {
+    path: '/examples/fragment-refs',
+    component: routeComponent(() => import('../pages/examples/FragmentRefs')),
+  },
+  {
     path: '/examples/jsx-array-children',
     component: routeComponent(() => import('../pages/examples/JSXArrayChildren')),
   },

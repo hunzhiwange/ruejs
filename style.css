@@ -72,6 +72,10 @@
   width: 848px;
 }
 
+.sidebar-playground-examples > .component-preview {
+  max-width: 100%;
+}
+
 .component-preview > .prose {
   max-width: 100%;
 }

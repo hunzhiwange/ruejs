@@ -86,6 +86,9 @@ export default Refs;`}
           </div>
         )}
       </div>
+      <a className="link link-primary mt-5 inline-block" href="/examples/fragment-refs">
+        实战示例：用 Fragment ref 批量校验邮箱
+      </a>
     </SidebarPlayground>
   )
 }

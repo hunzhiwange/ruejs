@@ -45,6 +45,40 @@ onUpdated(() => {
 
 另请参见：[为模板引用添加类型](/guide/guide/typescript/composition-api#typing-template-refs) <sup class="vt-badge ts" />
 
+## Fragment 上的引用 {#fragment-refs}
+
+需要同时访问多个元素时，可以给显式导入的 `<Fragment>` 绑定 `ref`。它不会添加包装元素。`<>...</>` 简写不能传入属性。
+
+```tsx
+import { Fragment, onMounted, useRef } from '@rue-js/rue'
+
+function MessageList({ messages }: { messages: { id: number; text: string }[] }) {
+  const articles = useRef<readonly Element[] | null>(null)
+
+  onMounted(() => {
+    const first = articles.current?.[0]
+    if (first instanceof HTMLElement) first.focus()
+  })
+
+  return (
+    <Fragment ref={articles}>
+      {messages.map(msg => (
+        <article key={msg.id} tabIndex={-1}>
+          {msg.text}
+        </article>
+      ))}
+    </Fragment>
+  )
+}
+```
+
+`current` 按 DOM 顺序包含顶层元素。嵌套 Fragment 和多根组件渲染出的顶层元素也会包含在内。文本、注释和元素内部的后代不计入集合。
+
+- 挂载后，没有元素时得到空数组。增删或重排节点时，Rue 原地更新同一个数组。请将它视为只读集合，需要快照时使用 `Array.from(articles.current ?? [])`。
+- 初始元素在挂载时可用。Rue 在更新 DOM 时同步集合。修改列表数据后，如果渲染还在队列中，可以用 `await nextTick()` 等待这次渲染完成。数组变化不会触发响应式更新。
+- 集合跟随 Rue 的渲染结果。直接调用原生 DOM 方法增删或移动元素不会通知 Rue，请通过更新数据来调整列表。
+- 卸载时，Rue 清空数组并将 `current` 设为 `null`。函数 ref 在挂载时收到数组，在卸载时收到 `null`，列表变化不会重复调用它。
+
 ## 组件上的引用 {#ref-on-component}
 
 > 本部分假设你了解 [组件](/guide/guide/essentials/component-basics)。如果你还不熟悉，可以跳过并在之后回来查看。

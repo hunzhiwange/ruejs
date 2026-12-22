@@ -407,6 +407,11 @@ export const SECTIONS_BY_TYPE: Record<'examples', SidebarSection[]> = {
           href: '/examples/map-list-rendering',
         },
         {
+          id: 'fragment-refs',
+          title: 'Fragment ref 批量校验',
+          href: '/examples/fragment-refs',
+        },
+        {
           id: 'jsx-array-children',
           title: 'JSX 数组子节点',
           href: '/examples/jsx-array-children',
