@@ -326,11 +326,11 @@
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/event-directives.spec.ts",
+      "originalPath": "packages/runtime/__tests__/jsxEvents.spec.ts",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/event-directives.spec.ts",
+      "evidencePath": "packages/runtime/__tests__/jsxEvents.spec.ts",
       "failingTests": []
     },
     {
@@ -1491,14 +1491,6 @@
       "targetTask": 5,
       "status": "migrated-passing",
       "evidencePath": "packages/runtime/__tests__/vModelAndRModel.actual.spec.tsx",
-      "failingTests": []
-    },
-    {
-      "originalPath": "packages/runtime/__tests__/vOnAndROn.actual.spec.tsx",
-      "classification": "migrate",
-      "targetTask": 5,
-      "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vOnAndROn.actual.spec.tsx",
       "failingTests": []
     },
     {

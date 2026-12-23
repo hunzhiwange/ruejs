@@ -241,57 +241,6 @@ JSX 等价写法：
 
 完整交互示例见 [`v-for / r-for` 指令页面](/jsx/v-for-r-for)。
 
-## `v-on` / `r-on` {#v-on}
-
-绑定事件监听器。可以使用命名空间写法 `v-on:click`，也可以使用安全属性名写法 `v-on:click-stop-prevent` / `r-on:input`。
-
-```tsx
-import { ref } from '@rue-js/rue'
-
-const count = ref(0)
-const keyword = ref('')
-
-function increment() {
-  count.value += 1
-}
-
-function updateKeyword(event: Event) {
-  keyword.value = (event.target as HTMLInputElement).value
-}
-
-export default function Demo() {
-  return (
-    <section>
-      <button v-on:click="increment">点击 {count.value}</button>
-
-      <input value={keyword.value} r-on:input="updateKeyword($event)" />
-
-      <a href="/submit" v-on:click-stop-prevent="increment">
-        阻止跳转并计数
-      </a>
-    </section>
-  )
-}
-```
-
-常用修饰符可以直接写在指令名上：
-
-```tsx
-<button v-on:click-once="submit" />
-<div v-on:click-self="selectPanel" />
-<input v-on:keyup-enter="submit" />
-<button r-on:click-meta-exact="openCommandMenu" />
-```
-
-JSX 等价写法：
-
-```tsx
-<button onClick={increment}>点击 {count.value}</button>
-<input value={keyword.value} onInput={updateKeyword} />
-```
-
-完整交互示例见 [`v-on / r-on` 指令页面](/jsx/v-on-r-on)。
-
 ## `v-model` / `r-model` {#v-model}
 
 在原生表单元素或组件上创建双向绑定。原生输入会被编译为对应的 `value` / `checked` 与输入事件；组件会被编译为 `modelValue` / `onUpdateModelValue` 或带参数的 prop 组合。
@@ -479,7 +428,6 @@ Rue 使用编译后的 JSX/TSX 运行，通常不需要 `v-cloak`。如果应用
 | `v-else-if` / `r-else-if` | `<div v-else-if={pending.value}>Pending</div>`     | 三元表达式的中间分支                                              |
 | `v-else` / `r-else`       | `<div v-else>Fallback</div>`                       | 三元表达式的兜底分支                                              |
 | `v-for` / `r-for`         | `<li v-for="item in items.value" key={item.id} />` | `items.value.map(item => <li key={item.id} />)`                   |
-| `v-on` / `r-on`           | `<button v-on:click="save" />`                     | `<button onClick={save} />`                                       |
 | `v-model` / `r-model`     | `<input v-model={text.value} />`                   | `value` + `onInput`                                               |
 | `v-slot`                  | 使用 JSX children / render props                   | `<Panel><div slot="header" /></Panel>`                            |
 | `v-pre` / `r-pre`         | `<div v-pre><span v-if={raw} /></div>`             | 不参与 Rue 指令改写                                               |

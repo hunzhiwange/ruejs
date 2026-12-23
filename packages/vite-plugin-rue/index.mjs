@@ -2,7 +2,7 @@
 架构设计总览
 - 插件目标：在 Vite transform 阶段使用 SWC + Rue wasm 插件转换 TSX/JSX。
 - 转换管线：先预处理 Rue 指令语法，再调用 SWC wasm 插件，最后追加转换标记。
-- 指令预处理：把 JSX 解析器无法直接接受的 @ / v-on / v-model / v-slot 等语法改写为安全属性。
+- 指令预处理：把 JSX 解析器无法直接接受的 v-model / v-slot 等语法改写为安全属性。
 - v-model 降级：组件模型降级为 prop + onUpdateX；原生元素模型降级为 value/checked + 事件处理器。
 - Vapor 配置：不再向 wasm 插件传递显式开关，由编译器内部固定执行 Vapor 深编译。
 - wasm 加载策略：优先使用项目默认路径，并通过环境变量 RUE_SWC_PLUGIN 共享给转换流程。
@@ -52,10 +52,8 @@ const CLIENT_DIRECTIVE_STRATEGIES = new Set([
 
 /** 判断字符是否可作为 JSX 标签名开头。 */
 const isAlpha = ch => /[A-Za-z]/.test(ch)
-/** 事件指令内部 token 的历史字符判断，保留给兼容调试。 */
-const _isDirectiveEventChar = ch => /[A-Za-z0-9:_-]/.test(ch)
-/** 事件指令属性名允许的字符集合。 */
-const isEventDirectiveAttrChar = ch => /[A-Za-z0-9:_.-]/.test(ch)
+/** model 指令属性名允许的字符集合。 */
+const isModelDirectiveAttrChar = ch => /[A-Za-z0-9:_.-]/.test(ch)
 /** slot 指令属性名允许的字符集合。 */
 const isSlotDirectiveAttrChar = ch => /[A-Za-z0-9_.-]/.test(ch)
 /** v-model 安全属性名前缀，避免 SWC JSX parser 误读 `v-model:*`。 */
@@ -66,61 +64,6 @@ const MODEL_DIRECTIVE_SAFE_MODIFIERS_MARKER = '__mods__'
 const rawModelModifierNames = new Set(['trim', 'number', 'lazy'])
 /** JSX scoped style 生成的 DOM 作用域属性名前缀。 */
 const RUE_SCOPED_STYLE_ATTR_PREFIX = 'data-rue-scope-'
-/** v-on / @ 支持识别为修饰符的常见 token。 */
-const directiveModifierNames = new Set([
-  'stop',
-  'prevent',
-  'self',
-  'once',
-  'capture',
-  'passive',
-  'native',
-  'ctrl',
-  'shift',
-  'alt',
-  'meta',
-  'exact',
-  'enter',
-  'tab',
-  'delete',
-  'esc',
-  'space',
-  'up',
-  'down',
-  'left',
-  'right',
-  'middle',
-])
-/** 使用连字符写法时允许剥离修饰符的事件名集合。 */
-const hyphenModifierEventNames = new Set([
-  'click',
-  'dblclick',
-  'keyup',
-  'keydown',
-  'keypress',
-  'input',
-  'change',
-  'submit',
-  'focus',
-  'blur',
-  'mousedown',
-  'mouseup',
-  'mousemove',
-  'mouseover',
-  'mouseout',
-  'mouseenter',
-  'mouseleave',
-  'wheel',
-  'scroll',
-  'contextmenu',
-  'pointerdown',
-  'pointerup',
-  'pointermove',
-  'touchstart',
-  'touchmove',
-  'touchend',
-])
-
 /** 判断当前位置的 `<` 是否是 JSX 标签起点，而不是小于号或泛型语法。 */
 const startsJsxTag = (code, index) => {
   const next = code[index + 1]
@@ -225,76 +168,6 @@ const preserveRscDirectivePrologue = (source, transformed) => {
   return `${JSON.stringify(directive)};\n${normalized}`
 }
 
-/** 判断事件指令 token 是否可视为修饰符。 */
-const isDirectiveModifierToken = raw =>
-  /^\d+$/.test(raw) || directiveModifierNames.has(raw.toLowerCase())
-
-/**
- * 拆分事件指令名和修饰符。
- * 支持 `click.stop` 以及常见事件的 `click-stop` 写法，同时保留未知连字符事件名。
- */
-const splitDirectiveEventAndModifiers = raw => {
-  const trimmed = raw.trim()
-
-  if (!trimmed) {
-    return null
-  }
-
-  if (trimmed.includes('.')) {
-    const [eventName, ...modifierNames] = trimmed.split('.')
-    return { eventName, modifierNames }
-  }
-
-  const hyphenTokens = trimmed.split('-').filter(Boolean)
-  if (hyphenTokens.length > 1) {
-    const modifierNames = []
-    let splitIndex = hyphenTokens.length
-
-    while (splitIndex > 1) {
-      const nextToken = hyphenTokens[splitIndex - 1]
-      if (!isDirectiveModifierToken(nextToken)) {
-        break
-      }
-      modifierNames.unshift(nextToken)
-      splitIndex -= 1
-    }
-
-    if (modifierNames.length > 0) {
-      const eventName = hyphenTokens.slice(0, splitIndex).join('-')
-      const normalizedEventName = normalizeDirectiveToken(eventName).toLowerCase()
-      if (hyphenModifierEventNames.has(normalizedEventName)) {
-        return { eventName, modifierNames }
-      }
-    }
-  }
-
-  return { eventName: trimmed, modifierNames: [] }
-}
-
-/** 把 `@click.stop` / `v-on:click-stop` 编码为 SWC 可解析的安全属性名。 */
-const buildSafeEventDirectiveName = raw => {
-  const parsed = splitDirectiveEventAndModifiers(raw)
-  if (!parsed) {
-    return null
-  }
-
-  const safeEvent = normalizeDirectiveToken(parsed.eventName || '')
-
-  if (!safeEvent) {
-    return null
-  }
-
-  const safeModifiers = parsed.modifierNames
-    .map(modifier => normalizeDirectiveToken(modifier).toLowerCase())
-    .filter(Boolean)
-
-  if (safeModifiers.length === 0) {
-    return `__rue_on__${safeEvent}`
-  }
-
-  return `__rue_on__${safeEvent}__mods__${safeModifiers.join('__')}`
-}
-
 /**
  * 拆分 `v-model` 参数与修饰符。
  * 这里先把 `v-model:trim-title` 记录为修饰符 `trim` + 参数 `title`，
@@ -359,43 +232,6 @@ const buildSafeModelDirectiveName = raw => {
   return `${MODEL_DIRECTIVE_SAFE_PREFIX}${safeArgument}${MODEL_DIRECTIVE_SAFE_MODIFIERS_MARKER}${safeModifiers.join('__')}`
 }
 
-/** 从源码游标位置尝试解析事件指令属性名。 */
-const parseEventDirectiveName = (code, index) => {
-  if (code[index] === '@' && isAlpha(code[index + 1] || '')) {
-    let end = index + 1
-    while (end < code.length && isEventDirectiveAttrChar(code[end])) {
-      end += 1
-    }
-
-    const safeName = buildSafeEventDirectiveName(code.slice(index + 1, end))
-    if (!safeName) {
-      return null
-    }
-
-    return { end, safeName }
-  }
-
-  for (const prefix of ['v-on:', 'r-on:']) {
-    if (!code.startsWith(prefix, index)) {
-      continue
-    }
-
-    let end = index + prefix.length
-    while (end < code.length && isEventDirectiveAttrChar(code[end])) {
-      end += 1
-    }
-
-    const safeName = buildSafeEventDirectiveName(code.slice(index + prefix.length, end))
-    if (!safeName) {
-      return null
-    }
-
-    return { end, safeName }
-  }
-
-  return null
-}
-
 /** 从源码游标位置尝试解析 model 指令属性名。 */
 const parseModelDirectiveName = (code, index) => {
   for (const prefix of ['v-model', 'r-model']) {
@@ -404,7 +240,7 @@ const parseModelDirectiveName = (code, index) => {
     }
 
     let end = index + prefix.length
-    while (end < code.length && isEventDirectiveAttrChar(code[end])) {
+    while (end < code.length && isModelDirectiveAttrChar(code[end])) {
       end += 1
     }
 
@@ -2855,19 +2691,6 @@ const rewriteDirectiveAttributes = code => {
         if (code[spaceEnd] !== '=') {
           output += slotDirective.replacement
           index = slotDirective.end
-          continue
-        }
-      }
-
-      const directive = parseEventDirectiveName(code, index)
-      if (directive) {
-        let spaceEnd = directive.end
-        while (spaceEnd < code.length && /\s/.test(code[spaceEnd])) {
-          spaceEnd += 1
-        }
-        if (code[spaceEnd] === '=') {
-          output += directive.safeName
-          index = directive.end
           continue
         }
       }

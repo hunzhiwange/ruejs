@@ -673,8 +673,8 @@ const VModelAndRModel: FC = () => {
         <div className="space-y-3">
           <h1 className="text-5xl font-semibold">v-model / r-model</h1>
           <p className="text-base-content/70 max-w-3xl">
-            这页直接对齐 v-on 页面：一边给真实 Rue TSX 写法，一边给手写 value / checked / modelValue
-            的等价实现，预览里也直接跑真实 v-model / r-model。
+            本页对比双向绑定指令与手写 value / checked / modelValue 的等价实现，预览里也直接跑真实
+            v-model / r-model。
           </p>
         </div>
 

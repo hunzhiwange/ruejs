@@ -303,8 +303,8 @@ export const View = (props) => (
   <section
     onFocus={props.onFocus}
     onBlur={props.onBlur}
-    onFocusCaptureOncePassive={props.onFocusCapture}
-    onBlurPassiveOnceCapture={props.onBlurCapture}
+    onFocusCapture={props.onFocusCapture}
+    onBlurCapture={props.onBlurCapture}
   />
 );
 "#,
@@ -323,8 +323,20 @@ export const View = (props) => (
     assert!(out.contains(".addEventListener(\"blur\", __event4, __event4_options)"), "{output}");
     assert!(out.contains(".removeEventListener(\"blur\", __event4, __event4_options)"), "{output}");
     assert_eq!(out.matches("capture: true").count(), 2, "{output}");
-    assert_eq!(out.matches("once: true").count(), 2, "{output}");
-    assert_eq!(out.matches("passive: true").count(), 2, "{output}");
+}
+
+#[test]
+fn preserves_pointer_capture_event_names_in_both_phases() {
+    for (prop, name, capture) in [
+        ("onGotPointerCapture", "gotpointercapture", false),
+        ("onGotPointerCaptureCapture", "gotpointercapture", true),
+        ("onLostPointerCapture", "lostpointercapture", false),
+        ("onLostPointerCaptureCapture", "lostpointercapture", true),
+    ] {
+        let spec = compiled_event_spec(prop).unwrap();
+        assert_eq!(spec.name, name);
+        assert_eq!(spec.capture, capture);
+    }
 }
 
 #[test]
@@ -336,8 +348,6 @@ export const View = () => (
     <button onClick={() => select(1)}>Delegated</button>
     <button onClick={(event) => selectEvent(event)}>Event parameter</button>
     <button onClickCapture={() => capture()}>Capture</button>
-    <button onClickOnce={() => once()}>Once</button>
-    <button onClickPassive={() => passive()}>Passive</button>
     <button onMouseEnter={() => enter()}>Non bubbling</button>
     <button onClick={dynamicHandler}>Dynamic</button>
   </section>
@@ -348,8 +358,8 @@ export const View = () => (
 
     assert_eq!(out.matches("_$compiledDelegateEvent(").count(), 1, "{output}");
     assert!(out.contains("_$compiledDelegateEvent("), "{output}");
-    assert_eq!(out.matches(".addEventListener(").count(), 6, "{output}");
-    assert_eq!(out.matches(".removeEventListener(").count(), 6, "{output}");
+    assert_eq!(out.matches(".addEventListener(").count(), 4, "{output}");
+    assert_eq!(out.matches(".removeEventListener(").count(), 4, "{output}");
     assert!(out.contains("capture: true"), "{output}");
     assert!(out.contains("()=>()=>select(1)"), "{output}");
 }
@@ -358,22 +368,21 @@ export const View = () => (
 fn compiles_complex_events_and_refs_without_legacy_fallback() {
     let output = transform_module(
         r#"
-export const Modified = () => <button r-on:click-stop={handleClick}>Modified</button>;
+export const Modified = () => <button onClick={e => { e.stopPropagation(); handleClick(e); }}>Modified</button>;
 export const DynamicEvents = () => <button {...eventProps}>Dynamic</button>;
 export const DynamicRef = () => <button ref={chooseRef()}>Ref</button>;
 import { Panel } from './compiled-components';
 export const ComponentRef = () => <Panel ref={panelRef} />;
-export const EventBoundary = () => <div r-on:click={handleClick}><Panel /></div>;
+export const EventBoundary = () => <div onClick={handleClick}><Panel /></div>;
 "#,
     );
     let out = normalize(&output);
 
     assert!(out.contains("from \"@rue-js/rue/internal"), "{output}");
-    assert!(out.contains("_$compiledWithEventModifiers"), "{output}");
+    assert!(out.contains("stopPropagation"), "{output}");
     assert!(out.contains("_$compiledSpreadAttributes"), "{output}");
     assert!(out.contains("_$compiledBindUseRef"), "{output}");
     assert!(out.contains("_$createComponent"), "{output}");
-    assert!(!out.contains("_$compiledWithNativeEvents"), "{output}");
     assert!(out.contains("_$compiledRoot"), "{output}");
 }
 
@@ -701,14 +710,6 @@ export const View = () => <section style={String(state.get())}>
     assert!(!output.contains("_$setValue"), "{output}");
     assert!(output.contains(".required ="), "{output}");
     assert!(output.contains("setAttribute(\"class\""), "{output}");
-}
-
-#[test]
-#[should_panic(expected = "requires an explicit DOM event boundary")]
-fn rejects_component_native_events_without_a_dom_boundary() {
-    transform_module(
-        "import Panel from './Panel'; export const View = () => <Panel r-on:click-native={handleClick} />;",
-    );
 }
 
 #[test]

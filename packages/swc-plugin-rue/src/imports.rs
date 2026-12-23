@@ -556,8 +556,6 @@ pub fn ensure_runtime_imports(m: &mut Module) {
         "_$createTextWrapper",
         "_$compiledShowStyle",
         "_$compiledBindUseRef",
-        "_$compiledWithEventModifiers",
-        "_$compiledWithNativeEvents",
         "_$compiledWithHookId",
         "_$setAttribute",
         "_$addEventListener",

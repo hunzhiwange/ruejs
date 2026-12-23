@@ -9,7 +9,7 @@ const sources = {
   'dynamic-spread': `import {signal} from '@rue-js/rue'; export const View = () => { const props = signal({title:'ready'}); return <input {...props.get()} /> }`,
   'native-fields': `import {signal} from '@rue-js/rue'; export const View = () => { const value = signal(0); return <section><input value={String(value.get())} checked={Boolean(value.get())}/><svg><circle className={String(value.get())}/></svg></section> }`,
   'form-style': `import {signal} from '@rue-js/rue'; export const View = () => { const state = signal({selection:['b'],style:{color:'red'}}); return <section><select multiple value={state.get().selection}><option value="a">A</option><option value="b">B</option></select><p style={state.get().style}/></section> }`,
-  'event-modifiers': `export const View = () => <button v-on:click-stop-prevent={() => { document.body.dataset.clicked = 'yes' }}>click</button>`,
+  'event-handler': `export const View = () => <button onClick={event => { event.stopPropagation(); event.preventDefault(); document.body.dataset.clicked = 'yes' }}>click</button>`,
 }
 const baseline = JSON.parse(
   await readFile('temp/size/compiler-native-dom-task3.json', 'utf8').catch(error => {

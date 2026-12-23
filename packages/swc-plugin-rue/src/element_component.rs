@@ -5,8 +5,6 @@ use swc_core::ecma::atoms::Atom;
 use crate::emit::*;
 use crate::vapor::VaporTransform;
 
-const COMPONENT_NATIVE_EVENT_PREFIX: &str = "__rueNativeOn";
-
 /*
 元素级组件编译：
 - 目标：在父元素下以注释锚点占位，通过 compiled slot ABI 将组件输出插到锚点前；
@@ -670,23 +668,6 @@ pub(crate) fn build_component_mount_expr(comp_el: &JSXElement) -> Expr {
                     None => Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })),
                 };
 
-                if let JSXAttrName::Ident(name) = &attr.name
-                    && let Some(event_name) =
-                        name.sym.as_ref().strip_prefix(COMPONENT_NATIVE_EVENT_PREFIX)
-                {
-                    // Imported components do not expose a statically known DOM event target.
-                    // Require an explicit DOM boundary instead of scanning their runtime output.
-                    let message = format!("Rue component .native event '{event_name}' requires an explicit DOM event boundary; bind the event on a wrapping element instead");
-                    if swc_core::common::errors::HANDLER.is_set() {
-                        swc_core::common::errors::HANDLER.with(|handler| {
-                            handler.struct_span_err(attr.span, &message).emit();
-                        });
-                    } else {
-                        panic!("{message}");
-                    }
-                    return None;
-                }
-
                 let key = jsx_attr_name_to_prop_name(&attr.name)?;
                 Some(PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
                     key,
@@ -907,7 +888,6 @@ pub(crate) fn is_compiled_component_element(vt: &VaporTransform, element: &JSXEl
             JSXAttrName::Ident(name) => {
                 !matches!(name.sym.as_ref(), "key" | "ref" | "dangerouslySetInnerHTML")
                     && !name.sym.as_ref().starts_with("__rue_")
-                    && !name.sym.as_ref().starts_with(COMPONENT_NATIVE_EVENT_PREFIX)
             }
             JSXAttrName::JSXNamespacedName(_) => false,
         },
@@ -1098,13 +1078,6 @@ pub(crate) fn build_compiled_component_read_props(
     vt: &mut VaporTransform,
     element: &JSXElement,
 ) -> Option<Expr> {
-    // Native root listeners have their own event lowering; do not turn them into ordinary props.
-    if element.opening.attrs.iter().any(|attr| {
-        matches!(attr, JSXAttrOrSpread::JSXAttr(JSXAttr { name: JSXAttrName::Ident(name), .. })
-            if name.sym.starts_with(COMPONENT_NATIVE_EVENT_PREFIX))
-    }) {
-        return None;
-    }
     if jsx_name_to_expr(&element.opening.name).is_none() {
         return None;
     }

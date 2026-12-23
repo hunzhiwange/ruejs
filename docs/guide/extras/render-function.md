@@ -149,7 +149,7 @@ const TodoList: FC = () => {
 </button>
 ```
 
-`.passive`、`.capture` 和 `.once` 可以拼在事件名后，例如 `onClickCapture` 和 `onKeyupOnce`。其他控制逻辑直接写在处理器中。
+使用 `onClickCapture` 在捕获阶段监听点击。要阻止事件冒泡，在处理器中调用 `event.stopPropagation()`。
 
 ## 组件与动态身份 {#components}
 

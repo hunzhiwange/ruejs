@@ -72,7 +72,6 @@
 - [v-else](/api/api/built-in-directives#v-else)
 - [v-else-if](/api/api/built-in-directives#v-else-if)
 - [v-for](/api/api/built-in-directives#v-for)
-- [v-on](/api/api/built-in-directives#v-on)
 - [v-model](/api/api/built-in-directives#v-model)
 - [v-slot](/api/api/built-in-directives#v-slot)
 - [v-pre](/api/api/built-in-directives#v-pre)

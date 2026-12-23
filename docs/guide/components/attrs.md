@@ -70,7 +70,7 @@ function MyButton({
 }
 ```
 
-### 事件监听器继承 {#v-on-listener-inheritance}
+### 事件监听器继承 {#event-listener-inheritance}
 
 同样的规则适用于事件监听器：
 

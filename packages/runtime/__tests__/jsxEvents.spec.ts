@@ -9,7 +9,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('event directive runtime helpers', () => {
+describe('compiled JSX events', () => {
   it('runs a compiled click handler from a real DOM event and updates text', async () => {
     const mounted = mountCompiledFixture(`
       import { signal } from '@rue-js/rue';
@@ -23,17 +23,22 @@ describe('event directive runtime helpers', () => {
     expect(document.querySelector('button')?.textContent).toBe('1')
   })
 
-  it('honors once for a DOM-dispatched listener and removes its mounted node', () => {
-    const host = document.createElement('div')
-    const button = document.createElement('button')
-    const handler = vi.fn()
-    document.body.appendChild(host)
-    host.appendChild(button)
-    button.addEventListener('click', handler, { once: true })
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    expect(handler).toHaveBeenCalledTimes(1)
-    button.remove()
-    expect(host.childNodes).toHaveLength(0)
+  it('removes the capture listener when the button is disposed', () => {
+    const onClick = vi.fn()
+    const mounted = mountCompiledFixture(
+      'export const View = props => <button onClickCapture={props.onClick}>Save</button>',
+      { props: { onClick } },
+    )
+    dispose = mounted.dispose
+    const button = mounted.host.querySelector('button')!
+    button.click()
+    button.click()
+    expect(onClick).toHaveBeenCalledTimes(2)
+    expect(onClick.mock.calls[0][0]).toBeInstanceOf(MouseEvent)
+    dispose()
+    dispose = undefined
+    button.click()
+    expect(onClick).toHaveBeenCalledTimes(2)
+    expect(button.isConnected).toBe(false)
   })
 })

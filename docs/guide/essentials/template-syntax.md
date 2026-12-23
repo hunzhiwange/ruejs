@@ -233,22 +233,18 @@ const App: FC = () => {
 <button onClick={e => handleClick(e)}>点击</button>
 ```
 
-### 事件修饰符 {#event-modifiers}
+### 控制事件行为 {#event-handling-options}
 
-虽然 JSX 不直接支持模板事件修饰符，但你可以手动实现相同的功能：
+在处理器中调用原生事件方法。需要在捕获阶段监听点击时，使用 `onClickCapture`。
 
 ```tsx
-// 相当于 @click.prevent
 <button onClick={(e) => { e.preventDefault(); handleClick() }}>提交</button>
 
-// 相当于 @click.stop
 <button onClick={(e) => { e.stopPropagation(); handleClick() }}>点击</button>
 
-// 相当于 @click.once
-<button onClick={(e) => {
-  e.currentTarget.disabled = true
-  handleClick()
-}}>点击一次</button>
+<section onClickCapture={logClick}>
+  <button onClick={handleClick}>点击</button>
+</section>
 ```
 
 ## 表单输入绑定 {#form-input-bindings}

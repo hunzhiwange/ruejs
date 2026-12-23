@@ -69,7 +69,6 @@ export {
   _$compiledOmitProps,
   _$compiledShowStyle,
   _$compiledSpreadAttributes,
-  _$compiledWithEventModifiers,
   _$createComment,
   _$createDocumentFragment,
   _$createElement,

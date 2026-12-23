@@ -1824,5 +1824,4 @@ fn hardens_scoped_default_dynamic_named_slot_and_event_props() {
     assert!(mount.contains("\"default\":(ctx)=>ctx.body"), "{mount}");
     assert!(mount.contains("[slotName]:"), "{mount}");
     assert!(mount.contains("ready?__child"), "{mount}");
-    assert!(!mount.contains("__rueNativeOnFocus"), "{mount}");
 }

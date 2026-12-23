@@ -443,7 +443,7 @@ function View(props) {
   const text = ref('');
   return <section>
     <input v-model:trim={text.value} />
-    <button v-on:click-stop="props.save(text.value)" v-show={props.canSave}>Save</button>
+    <button onClick={e => { e.stopPropagation(); props.save(text.value); }} v-show={props.canSave}>Save</button>
     <ul><li v-for="(item, index) in props.items" v-show={item.visible}>{index}:{item.label}</li></ul>
   </section>;
 }
@@ -457,8 +457,7 @@ function View(props) {
     assert!(out.contains(".map("));
     assert!(out.contains(&normalize("style={_$compiledShowStyle(undefined, item.visible)}")));
     assert!(out.contains(&normalize("style={_$compiledShowStyle(undefined, props.canSave)}")));
-    assert!(out.contains("_$compiledWithEventModifiers"));
-    assert!(out.contains(&normalize("\"stop\"")));
+    assert!(out.contains("stopPropagation"));
     assert!(out.contains(&normalize("value={text.value}")));
     assert!(out.contains("onInput"));
 }
@@ -597,7 +596,7 @@ function View({ rows, activeId, to, visible }) {
     <TransitionGroup>
       {rows.map((row, index) => {
         const selected = row.id === activeId;
-        if (row.hidden) return <li key={row.id} v-on:click-stop={() => row.open()}>{String(index)}</li>;
+        if (row.hidden) return <li key={row.id} onClick={e => { e.stopPropagation(); row.open(); }}>{String(index)}</li>;
         return <li key={row.id} className={selected ? 'on' : 'off'}>{row.hot ? <Badge>{String(row.label)}</Badge> : null}</li>;
       })}
     </TransitionGroup>
@@ -615,7 +614,7 @@ function View({ rows, activeId, to, visible }) {
     assert!(out.contains(&normalize("_$transitionGroup(")));
     assert!(out.contains("_$reconcileKeyed"), "{out}");
     assert!(out.contains("_$compiledPropsGet(__rue_props, \"rows\")"), "{out}");
-    assert!(out.contains("_$compiledWithEventModifiers"));
+    assert!(out.contains("stopPropagation"));
     assert!(out.contains("_$compiledShowStyle"));
     assert!(out.contains(&normalize("_$createComponent(RouterLink")), "{out}");
     assert!(out.contains("_$mountCompiledSlotAt"), "{out}");
@@ -628,7 +627,7 @@ fn apply_pre_keeps_pre_directive_islands_while_rewriting_adjacent_directives() {
     let src = r#"
 function View(props) {
   return <section>
-    <div v-pre v-if={props.skip} v-show={props.skipVisible} v-on:click="props.skip()">{props.raw}</div>
+    <div v-pre v-if={props.skip} v-show={props.skipVisible} onClick={() => props.skip()}>{props.raw}</div>
     <div v-if={props.ok}>Ready</div>
     <div v-else-if={props.waiting}>Waiting</div>
     <div v-else>Done</div>
@@ -642,7 +641,7 @@ function View(props) {
     assert!(out.contains("v-pre"));
     assert!(out.contains("v-if=\"{props.skip}\""));
     assert!(out.contains("v-show=\"{props.skipVisible}\""));
-    assert!(out.contains("v-on:click"));
+    assert!(out.contains("onClick"));
     assert!(out.contains("props.ok ?"));
     assert!(out.contains("props.waiting ?"));
     assert!(out.contains(&normalize("userName={props.user.name}")));
@@ -652,13 +651,13 @@ function View(props) {
 }
 
 #[test]
-fn apply_pre_rewrites_text_html_memo_model_and_event_modifiers_together() {
+fn apply_pre_rewrites_text_html_memo_model_and_jsx_events_together() {
     let src = r#"
 import { ref } from '@rue-js/rue';
 
 function View(props) {
   const draft = ref('');
-  return <form v-on:submit-prevent="props.save(draft.value)">
+  return <form onSubmit={e => { e.preventDefault(); props.save(draft.value); }}>
     <h1 v-text={props.title}>old</h1>
     <article v-html="props.markup"><span /></article>
     <input v-model:trim={draft.value} />
@@ -671,8 +670,7 @@ function View(props) {
 
     assert!(out.contains(&normalize("@rue-js/rue/internal")));
     assert!(out.contains(&normalize("const draft = ref('');")), "{out}");
-    assert!(out.contains("_$compiledWithEventModifiers"));
-    assert!(out.contains(&normalize("\"prevent\"")));
+    assert!(out.contains("preventDefault"));
     assert!(out.contains(&normalize("<h1>{props.title}</h1>")));
     assert!(out.contains("dangerouslySetInnerHTML"));
     assert!(out.contains("__html"));
@@ -752,7 +750,7 @@ function View({ rows, selectedId, to, slotName, visible }) {
   const label = selectedId + ':' + rows.length;
   return <Dashboard>
     <Template slot={slotName}>
-      <RouterLink to={to} v-show={visible} v-on:click-prevent="console.log(label)">{label}</RouterLink>
+      <RouterLink to={to} v-show={visible} onClick={e => { e.preventDefault(); console.log(label); }}>{label}</RouterLink>
     </Template>
     {rows.map(([id, title], index) => (
       <Card key={id} active={id === selectedId} index={index}>{title ?? draft.value}</Card>
@@ -773,8 +771,7 @@ function View({ rows, selectedId, to, slotName, visible }) {
     assert!(!out.contains("_$compiledKeyedList"));
     assert!(out.contains("_$rueCompiledProp0.get().map"), "{out}");
     assert!(out.contains("_$compiledShowStyle"));
-    assert!(out.contains("_$compiledWithEventModifiers"));
-    assert!(!out.contains("v-on:click"));
+    assert!(out.contains("preventDefault"));
 }
 
 #[test]
@@ -820,7 +817,7 @@ function View({ rows, form, activeId, slotName, ...rest }) {
   const activeLabel = computed(() => activeId + ':' + rows.length);
   return <Shell data-kind={rest.kind}>
     <Template slot={slotName}>
-      <input v-model:trim={form.title} v-on:keyup-enter-prevent="rest.submit(form.title)" />
+      <input v-model:trim={form.title} onKeyUp={e => { if (e.key === "Enter") { e.preventDefault(); rest.submit(form.title); } }} />
       {rows.map(({ id, title }, index) => (
         <Card key={id} active={id === activeId} index={index}>{title ?? draft.value}</Card>
       ))}
@@ -853,7 +850,7 @@ function View({ rows, form, activeId, slotName, ...rest }) {
         "{out}"
     );
     assert!(!out.contains("_$compiledKeyedList"));
-    assert!(out.contains("_$compiledWithEventModifiers"));
+    assert!(out.contains("preventDefault"));
     assert!(out.contains("_$compiledShowStyle"));
     assert!(out.contains("_$createComponent(Shell"));
     assert!(out.contains("_$transitionGroup("));
@@ -865,7 +862,7 @@ fn apply_pre_hardens_template_directives_safe_model_and_event_combo() {
 function View(props) {
   return <section>
     <template v-for="{ item, index } in props.entries">
-      <Field __rue_model__user_name__mods__lazy__trim={item.user.name} v-on:update-user-name-native="props.touch(index)" />
+      <Field __rue_model__user_name__mods__lazy__trim={item.user.name} onTouch={() => props.touch(index)} />
       <span v-if={item.visible} v-text={item.title} />
       <span v-else-if={item.html} v-html="item.html" />
       <span v-else>Empty</span>
@@ -881,7 +878,7 @@ function View(props) {
     assert!(out.contains("userName={item.user.name}"), "{out}");
     assert!(out.contains("onUpdateUserName"));
     assert!(out.contains("userNameModifiers"));
-    assert!(out.contains("onUpdateUserNameNative"));
+    assert!(out.contains("onTouch"));
     assert!(out.contains("item.visible ?"));
     assert!(out.contains("dangerouslySetInnerHTML"));
     assert!(!out.contains("v-for"));
@@ -927,7 +924,7 @@ function Dashboard({ rows, slotName, visible = true, ...rest }) {
     <Template slot={slotName ?? "main"}>
       {rows.map(row => {
         const label = row.label ?? rest.fallback;
-        return <article key={row.id} v-on:click-prevent={() => rest.pick(row.id)}>{label}</article>;
+        return <article key={row.id} onClick={e => { e.preventDefault(); rest.pick(row.id); }}>{label}</article>;
       })}
     </Template>
     {visible && <aside v-show={rest.open}>{total.value}</aside>}
@@ -948,18 +945,18 @@ function Dashboard({ rows, slotName, visible = true, ...rest }) {
         "{out}"
     );
     assert!(out.contains("row.id"));
-    assert!(out.contains("_$compiledWithEventModifiers"));
+    assert!(out.contains("preventDefault"));
     assert!(out.contains("_$compiledShowStyle"));
     assert!(out.contains("_$createComponent(Frame"));
     assert!(out.contains("_$compiledValueFactory"));
 }
 
 #[test]
-fn apply_pre_hardens_r_prefixed_template_show_model_and_event_directives() {
+fn apply_pre_hardens_r_prefixed_template_show_model_and_jsx_events() {
     let src = r#"
 function View(props) {
   return <>
-    <input r-model:trim={props.form.name} r-on:keyup-enter-prevent="props.submit(props.form.name)" />
+    <input r-model:trim={props.form.name} onKeyUp={e => { if (e.key === "Enter") { e.preventDefault(); props.submit(props.form.name); } }} />
     <section>
       <span r-for="(item, index) of props.items" r-show={props.ready} r-text={item.visible ? index : item.name} />
     </section>
@@ -972,8 +969,8 @@ function View(props) {
     assert!(out.contains("(props.items).map"), "{out}");
     assert!(out.contains("([item, index])"), "{out}");
     assert!(out.contains("value={props.form.name}"), "{out}");
-    assert!(out.contains("onKeyup"));
-    assert!(out.contains("_$compiledWithEventModifiers"));
+    assert!(out.contains("onKeyUp"));
+    assert!(out.contains("preventDefault"));
     assert!(out.contains("item.visible ? index : item.name"));
     assert!(out.contains("_$compiledShowStyle"));
     assert!(!out.contains("r-for"));
@@ -987,13 +984,13 @@ fn apply_pre_hardens_nested_template_model_event_show_and_else_boundaries() {
 function View(props) {
   return <Panel>
     <template v-for="(row, index) in props.rows">
-      <Field v-model:title-trim={row.title} v-on:update-title-native="props.touch(row.id)" />
+      <Field v-model:title-trim={row.title} onTouch={() => props.touch(row.id)} />
       <span v-if={row.visible} v-show={props.ready} v-text={row.label ?? index} />
       <span v-else-if={row.html} v-html="row.html" />
       <span v-else>{props.empty}</span>
     </template>
     <template slot="actions">
-      <button r-on:click-stop-prevent="props.cancel()">Cancel</button>
+      <button onClick={e => { e.stopPropagation(); e.preventDefault(); props.cancel(); }}>Cancel</button>
     </template>
   </Panel>;
 }
@@ -1005,11 +1002,11 @@ function View(props) {
     assert!(out.contains("([row, index])"), "{out}");
     assert!(out.contains("titleTrim={row.title}"), "{out}");
     assert!(out.contains("onUpdateTitleTrim"));
-    assert!(out.contains("onUpdateTitleNative"));
+    assert!(out.contains("onTouch"));
     assert!(out.contains("row.visible ?"));
     assert!(out.contains("_$compiledShowStyle"));
     assert!(out.contains("dangerouslySetInnerHTML"));
-    assert!(out.contains("_$compiledWithEventModifiers"));
+    assert!(out.contains("preventDefault"));
     assert!(!out.contains("v-for"));
     assert!(!out.contains("v-if"));
     assert!(!out.contains("v-text"));
@@ -1033,7 +1030,7 @@ const View = ({ groups, route, active, slotName, ...rest }) => {
       <>
         {groups.map(group => <Fragment key={group.id}>
           <h2 v-show={active === group.id}>{group.title}</h2>
-          {group.items.map(item => <Item.Card key={item.id} v-on:click-once={() => rest.pick(item.id)}>{item.label ?? draft.value}</Item.Card>)}
+          {group.items.map(item => <Item.Card key={item.id} onClick={() => rest.pick(item.id)}>{item.label ?? draft.value}</Item.Card>)}
         </Fragment>)}
       </>
     </Template>
@@ -1046,15 +1043,15 @@ const View = ({ groups, route, active, slotName, ...rest }) => {
 }
 
 #[test]
-fn apply_hardens_component_models_native_events_and_transition_slots_together() {
+fn apply_hardens_component_models_events_and_transition_slots_together() {
     let src = r#"
 import { Template, TransitionGroup } from '@rue-js/rue';
 import { Editor, Layout } from './compiled-components';
 function View(props) {
   return <Layout>
     <Template slot="editor">
-      <div __rue_on__save__mods__prevent={props.save}><Editor v-model:content-lazy-trim={props.doc.content} /></div>
-      <input v-model:number={props.doc.count} v-on:keydown-enter="props.commit(props.doc.count)" />
+      <div onSave={e => { e.preventDefault(); props.save(e); }}><Editor v-model:content-lazy-trim={props.doc.content} /></div>
+      <input v-model:number={props.doc.count} onKeyDown={e => { if (e.key === "Enter") props.commit(props.doc.count); }} />
     </Template>
     <TransitionGroup>
       {props.rows.map(row => {
@@ -1078,14 +1075,13 @@ function View(props) {
     assert!(out.contains("contentLazyTrim: _$compiledPropsGet(props, \"doc\").content"), "{out}");
     assert!(out.contains("onUpdateContentLazyTrim"));
     assert!(out.contains(".addEventListener(\"save\""), "{out}");
-    assert!(out.contains("_$compiledWithEventModifiers"));
+    assert!(out.contains("preventDefault"));
     assert!(out.contains("$event.target"));
     assert!(!out.contains(" as HTMLInputElement"));
     assert!(out.contains("parseFloat(value)"));
     assert!(out.contains("_$transitionGroup("));
     assert!(out.contains("_$reconcileKeyed"), "{out}");
     assert!(!out.contains("v-model"));
-    assert!(!out.contains("v-on"));
 }
 
 #[test]
@@ -1122,13 +1118,13 @@ function View({ count, rows }) {
 }
 
 #[test]
-fn apply_pre_hardens_object_for_source_component_model_and_native_event_combo() {
+fn apply_pre_hardens_object_for_source_component_model_and_event_combo() {
     let src = r#"
 function View(props) {
   return <Form>
     <template v-for="(entry, name) in props.fields">
-      <Field v-model:value-trim={entry.value} v-on:blur-native-capture="props.touch(name)" />
-      <button v-if={entry.dirty} r-on:click-stop-prevent="props.save(name)">Save</button>
+      <Field v-model:value-trim={entry.value} onBlur={() => props.touch(name)} />
+      <button v-if={entry.dirty} onClick={e => { e.stopPropagation(); e.preventDefault(); props.save(name); }}>Save</button>
       <button v-else disabled>Clean</button>
     </template>
   </Form>;
@@ -1141,13 +1137,11 @@ function View(props) {
     assert!(out.contains("([entry, name])"), "{out}");
     assert!(out.contains("valueTrim={entry.value}"), "{out}");
     assert!(out.contains("onUpdateValueTrim"));
-    assert!(out.contains("__rueNativeOnBlur"));
-    assert!(out.contains("\"capture\""));
+    assert!(out.contains("onBlur"));
     assert!(out.contains("entry.dirty ?"));
-    assert!(out.contains("_$compiledWithEventModifiers"));
+    assert!(out.contains("preventDefault"));
     assert!(!out.contains("v-for"));
     assert!(!out.contains("v-model"));
-    assert!(!out.contains("r-on"));
 }
 
 #[test]
@@ -1166,7 +1160,7 @@ function View(props) {
         <Header.Title>{section.title}</Header.Title>
         {section.rows.map(row => row.url
           ? <RouterLink key={row.id} to={row.url}>{row.label}</RouterLink>
-          : <Card.Item key={row.id} __rueNativeOnClick={() => props.pick(row.id)}>{row.label}</Card.Item>)}
+          : <Card.Item key={row.id} onClick={() => props.pick(row.id)}>{row.label}</Card.Item>)}
       </Fragment>)}
     </Template>
     {props.footer ? <Footer>{props.footer}</Footer> : null}
@@ -1312,7 +1306,7 @@ function View(props) {
       <span v-if={item.ready}>{item.label}</span>
       <span v-pre v-else>{item.raw}</span>
     </template>
-    <button r-on:click-once-capture="props.save()">Save</button>
+    <button onClickCapture={() => props.save()}>Save</button>
   </section>;
 }
 "#;
@@ -1329,8 +1323,7 @@ function View(props) {
     assert!(out.contains("item.ready ?"), "{out}");
     assert!(out.contains("v-pre"), "{out}");
     assert!(out.contains("v-else"), "{out}");
-    assert!(out.contains("onClickCaptureOnce"));
-    assert!(!out.contains("_$compiledWithEventModifiers"));
+    assert!(out.contains("onClickCapture"));
 }
 
 #[test]

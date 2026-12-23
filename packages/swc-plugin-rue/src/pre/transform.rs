@@ -26,7 +26,6 @@ use super::helpers::{
 };
 use super::if_directive;
 use super::model_directive;
-use super::on_directive;
 use super::show_directive;
 use super::template_directive;
 
@@ -35,7 +34,6 @@ use super::template_directive;
 - 目标：在不生成原生 DOM 的前提下，对指令与组件 useSetup 进行形态规整，使后续 Vapor 深编译更简单。
 - 功能：
   1) 指令处理：
-                - `v-on/r-on/@` 事件指令 → 改写为标准 `onClick/onInput` 或组件 native 标记，复用现有事件编译路径
     - `v-show/r-show` → 改写为统一的 `style` 表达式，运行时 `_$compiledShowStyle` 决定隐藏显示
         - `v-for/r-for` → 改写为标准 `map(...)` 表达式，继续走现有 TSX 列表编译路径
     - `v-if/v-else-if/v-else` 与 `r-if/r-else-if/r-else` → 连续兄弟 JSX 改写为一个条件表达式容器
@@ -127,6 +125,41 @@ impl VisitMut for HookIdDeduper {
 #[path = "transform_tests.rs"]
 mod tests;
 
+// Reject obsolete DOM options before they become listeners for nonexistent event names.
+// Components own their prop names, including callbacks ending in these words.
+fn validate_dom_event_suffixes(opening: &JSXOpeningElement) {
+    let JSXElementName::Ident(tag) = &opening.name else { return };
+    if !tag.sym.starts_with(|c: char| c.is_ascii_lowercase()) {
+        return;
+    }
+    for attr in &opening.attrs {
+        let JSXAttrOrSpread::JSXAttr(attr) = attr else { continue };
+        let JSXAttrName::Ident(name) = &attr.name else { continue };
+        let Some(event) = name.sym.strip_prefix("on") else { continue };
+        if !event.starts_with(|c: char| c.is_ascii_uppercase()) {
+            continue;
+        }
+        let base = event.strip_suffix("Capture").unwrap_or(event);
+        if base.ends_with("Once")
+            || base.ends_with("Passive")
+            || (base.ends_with("Capture")
+                && !matches!(base, "GotPointerCapture" | "LostPointerCapture"))
+        {
+            let message = format!(
+                "Unsupported DOM event prop '{}'. Use a JSX event handler or addEventListener for native listener options.",
+                name.sym
+            );
+            if swc_core::common::errors::HANDLER.is_set() {
+                swc_core::common::errors::HANDLER.with(|handler| {
+                    handler.struct_span_err(attr.span, &message).emit();
+                });
+            } else {
+                panic!("{message}");
+            }
+        }
+    }
+}
+
 impl VisitMut for PreTransform {
     fn visit_mut_module(&mut self, m: &mut Module) {
         self.compiled_runtime_bindings = m
@@ -177,8 +210,7 @@ impl VisitMut for PreTransform {
     }
 
     fn visit_mut_jsx_opening_element(&mut self, opening: &mut JSXOpeningElement) {
-        // v-on/r-on/@ 事件指令 → 标准 onX 事件属性或组件 native 事件标记
-        on_directive::transform_opening(opening);
+        validate_dom_event_suffixes(opening);
         // v-model/r-model → 受控 props / 事件写回
         model_directive::transform_opening(opening);
         // v-show/r-show → 样式驱动显示控制

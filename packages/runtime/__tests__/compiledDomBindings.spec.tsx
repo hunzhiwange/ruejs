@@ -453,24 +453,22 @@ describe('compiler-owned native DOM fields', () => {
     handle.dispose()
   })
 
-  it('compiles once/capture event options and disposes native listeners', () => {
+  it('runs capture before the target handler on every click', () => {
     compiledRuntime.setReactiveScheduling('sync')
     const { host, handle } = mountSource(`
       import {ref} from '@rue-js/rue'
-      const count = ref(0)
-      export const View = () => <section>
-        <button v-on:click-once-capture={() => { count.value++ }}>increment</button>
-        <span>{count.value}</span>
+      const log = ref('')
+      export const View = () => <section onClickCapture={() => { log.value += 'C' }}>
+        <button onClick={event => { log.value += 'T' }}>click</button>
+        <span>{log.value}</span>
       </section>
     `)
     const button = host.querySelector('button')!
     const span = host.querySelector('span')!
     button.click()
     button.click()
-    expect(span.textContent).toBe('1')
+    expect(span.textContent).toBe('CTCT')
     handle.dispose()
-    button.click()
-    expect(span.textContent).toBe('1')
   })
 
   it('clears conditional classes and preserves false ARIA values', () => {
@@ -488,7 +486,7 @@ describe('compiler-owned native DOM fields', () => {
     handle.dispose()
   })
 
-  it('lowers v-model and event modifiers to an explicit property/event pair', () => {
+  it('combines v-model with a JSX handler that stops propagation and prevents default', () => {
     compiledRuntime.setReactiveScheduling('sync')
     const { output, host, handle } = mountSource(`
       import { ref } from '@rue-js/rue'
@@ -496,7 +494,11 @@ describe('compiler-owned native DOM fields', () => {
       export const View = () => <section>
         <input v-model={text.value} />
         <span>{text.value}</span>
-        <button v-on:click-stop-prevent={() => { text.value = 'clicked' }}>set</button>
+        <button onClick={event => {
+          event.stopPropagation()
+          event.preventDefault()
+          text.value = 'clicked'
+        }}>set</button>
       </section>
     `)
     const input = host.querySelector('input')!

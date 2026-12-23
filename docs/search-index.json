@@ -3285,94 +3285,6 @@
       "id": "api/built-in-directives:40",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-on",
-      "title": "内置指令",
-      "sectionTitle": "v-on / r-on",
-      "type": "heading",
-      "text": "v-on / r-on",
-      "searchText": "内置指令 v-on / r-on v-on / r-on api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:41",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-on",
-      "title": "内置指令",
-      "sectionTitle": "v-on / r-on",
-      "type": "paragraph",
-      "text": "绑定事件监听器。可以使用命名空间写法 v-on:click，也可以使用安全属性名写法 v-on:click-stop-prevent / r-on:input。",
-      "searchText": "内置指令 v-on / r-on 绑定事件监听器。可以使用命名空间写法 v-on:click，也可以使用安全属性名写法 v-on:click-stop-prevent / r-on:input。 api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:42",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-on",
-      "title": "内置指令",
-      "sectionTitle": "v-on / r-on",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const count = ref(0) const keyword = ref('') function increment() { count.value += 1 } function updateKeyword(event: Event) { keyword.value = (event.target as HTMLInputElement).value } export default function Demo() { return ( <section> <button v-on:click=\"increment\">点击 {count.value}</button> <input value={keyword.value} r-on:input=\"updateKeyword($event)\" /> <a href=\"/submit\" v-on:click-stop-prevent=\"increment\"> 阻止跳转并计数 </a> </section> ) }",
-      "searchText": "内置指令 v-on / r-on import { ref } from '@rue-js/rue' const count = ref(0) const keyword = ref('') function increment() { count.value += 1 } function updatekeyword(event: event) { keyword.value = (event.target as htmlinputelement).value } export default function demo() { return ( <section> <button v-on:click=\"increment\">点击 {count.value}</button> <input value={keyword.value} r-on:input=\"updatekeyword($event)\" /> <a href=\"/submit\" v-on:click-stop-prevent=\"increment\"> 阻止跳转并计数 </a> </section> ) } api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:43",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-on",
-      "title": "内置指令",
-      "sectionTitle": "v-on / r-on",
-      "type": "paragraph",
-      "text": "常用修饰符可以直接写在指令名上：",
-      "searchText": "内置指令 v-on / r-on 常用修饰符可以直接写在指令名上： api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:44",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-on",
-      "title": "内置指令",
-      "sectionTitle": "v-on / r-on",
-      "type": "code",
-      "text": "<button v-on:click-once=\"submit\" /> <div v-on:click-self=\"selectPanel\" /> <input v-on:keyup-enter=\"submit\" /> <button r-on:click-meta-exact=\"openCommandMenu\" />",
-      "searchText": "内置指令 v-on / r-on <button v-on:click-once=\"submit\" /> <div v-on:click-self=\"selectpanel\" /> <input v-on:keyup-enter=\"submit\" /> <button r-on:click-meta-exact=\"opencommandmenu\" /> api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:45",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-on",
-      "title": "内置指令",
-      "sectionTitle": "v-on / r-on",
-      "type": "paragraph",
-      "text": "JSX 等价写法：",
-      "searchText": "内置指令 v-on / r-on jsx 等价写法： api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:46",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-on",
-      "title": "内置指令",
-      "sectionTitle": "v-on / r-on",
-      "type": "code",
-      "text": "<button onClick={increment}>点击 {count.value}</button> <input value={keyword.value} onInput={updateKeyword} />",
-      "searchText": "内置指令 v-on / r-on <button onclick={increment}>点击 {count.value}</button> <input value={keyword.value} oninput={updatekeyword} /> api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:47",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-on",
-      "title": "内置指令",
-      "sectionTitle": "v-on / r-on",
-      "type": "paragraph",
-      "text": "完整交互示例见 v-on / r-on 指令页面。",
-      "searchText": "内置指令 v-on / r-on 完整交互示例见 v-on / r-on 指令页面。 api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:48",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-model",
       "title": "内置指令",
       "sectionTitle": "v-model / r-model",
@@ -3381,7 +3293,7 @@
       "searchText": "内置指令 v-model / r-model v-model / r-model api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:49",
+      "id": "api/built-in-directives:41",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-model",
@@ -3392,7 +3304,7 @@
       "searchText": "内置指令 v-model / r-model 在原生表单元素或组件上创建双向绑定。原生输入会被编译为对应的 value / checked 与输入事件；组件会被编译为 modelvalue / onupdatemodelvalue 或带参数的 prop 组合。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:50",
+      "id": "api/built-in-directives:42",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-model",
@@ -3403,7 +3315,7 @@
       "searchText": "内置指令 v-model / r-model import { ref } from '@rue-js/rue' const message = ref('rue model') const trimmed = ref(' keep edges tidy ') const age = ref<string | number>('18') const accepted = ref(false) const title = ref('guide draft') export default function demo() { return ( <section> <input v-model={message.value} /> <input v-model:trim={trimmed.value} /> <input type=\"number\" r-model:number={age.value} /> <input type=\"checkbox\" v-model={accepted.value} /> <modelfield v-model={title.value} /> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:51",
+      "id": "api/built-in-directives:43",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-model",
@@ -3414,7 +3326,7 @@
       "searchText": "内置指令 v-model / r-model 带参数和多个 model： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:52",
+      "id": "api/built-in-directives:44",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-model",
@@ -3425,7 +3337,7 @@
       "searchText": "内置指令 v-model / r-model <titlefield v-model:trim-title={articletitle.value} /> <usernameeditor v-model:trim-first-name={firstname.value} v-model:lazy-last-name={lastname.value} /> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:53",
+      "id": "api/built-in-directives:45",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-model",
@@ -3436,7 +3348,7 @@
       "searchText": "内置指令 v-model / r-model jsx 等价写法： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:54",
+      "id": "api/built-in-directives:46",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-model",
@@ -3447,7 +3359,7 @@
       "searchText": "内置指令 v-model / r-model <input value={message.value} oninput={event => { message.value = (event.target as htmlinputelement).value }} /> <modelfield modelvalue={title.value} onupdatemodelvalue={value => { title.value = value }} /> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:55",
+      "id": "api/built-in-directives:47",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-model",
@@ -3458,7 +3370,7 @@
       "searchText": "内置指令 v-model / r-model 完整交互示例见 v-model / r-model 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:56",
+      "id": "api/built-in-directives:48",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3469,7 +3381,7 @@
       "searchText": "内置指令 v-slot v-slot api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:57",
+      "id": "api/built-in-directives:49",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3480,7 +3392,7 @@
       "searchText": "内置指令 v-slot rue 组件通常通过 jsx 子元素、render props 或显式的 slot 属性表达插槽内容。对于 tsx，优先使用组件约定，而不是 v-slot。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:58",
+      "id": "api/built-in-directives:50",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3491,7 +3403,7 @@
       "searchText": "内置指令 v-slot <panel> <h2 slot=\"header\">标题</h2> <p>默认内容</p> <button slot=\"footer\">确认</button> </panel> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:59",
+      "id": "api/built-in-directives:51",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3502,7 +3414,7 @@
       "searchText": "内置指令 v-slot 使用 render props 时： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:60",
+      "id": "api/built-in-directives:52",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3513,7 +3425,7 @@
       "searchText": "内置指令 v-slot <dataprovider>{({ data }) => <pre>{json.stringify(data, null, 2)}</pre>}</dataprovider> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:61",
+      "id": "api/built-in-directives:53",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3524,7 +3436,7 @@
       "searchText": "内置指令 v-pre / r-pre v-pre / r-pre api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:62",
+      "id": "api/built-in-directives:54",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3535,7 +3447,7 @@
       "searchText": "内置指令 v-pre / r-pre 跳过当前元素及其子树中的 rue 指令改写，并将 jsx 插值表达式按原始文本显示。例如 {phase.value} 显示为字面文本，不会读取变量或响应更新；html 元素仍正常渲染。表达式属性保留为文本，展开属性不会执行。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:63",
+      "id": "api/built-in-directives:55",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3546,7 +3458,7 @@
       "searchText": "内置指令 v-pre / r-pre import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'published'>('draft') const plan = ref<'pro' | 'basic'>('pro') export default function demo() { return ( <section> <div v-pre> <span v-if={phase.value === 'draft'}>{phase.value}</span> </div> <div r-pre> <span r-if={plan.value === 'pro'}>{plan.value}</span> </div> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:64",
+      "id": "api/built-in-directives:56",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3557,7 +3469,7 @@
       "searchText": "内置指令 v-pre / r-pre 完整交互示例见 v-pre / r-pre 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:65",
+      "id": "api/built-in-directives:57",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3568,7 +3480,7 @@
       "searchText": "内置指令 v-once / r-once v-once / r-once api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:66",
+      "id": "api/built-in-directives:58",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3579,7 +3491,7 @@
       "searchText": "内置指令 v-once / r-once 只渲染一次当前元素内容，后续响应式更新不会重新计算这段子树。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:67",
+      "id": "api/built-in-directives:59",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3590,7 +3502,7 @@
       "searchText": "内置指令 v-once / r-once import { ref } from '@rue-js/rue' const message = ref('首次渲染') const count = ref(0) export default function demo() { return ( <section> <span v-once>{message.value}</span> <strong r-once>count: {count.value}</strong> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:68",
+      "id": "api/built-in-directives:60",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3601,7 +3513,7 @@
       "searchText": "内置指令 v-once / r-once jsx 等价写法通常是把静态内容提升到组件外部，或根据场景使用缓存： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:69",
+      "id": "api/built-in-directives:61",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3612,7 +3524,7 @@
       "searchText": "内置指令 v-once / r-once const staticmessage = <span>this will never change</span> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:70",
+      "id": "api/built-in-directives:62",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3623,7 +3535,7 @@
       "searchText": "内置指令 v-once / r-once 完整交互示例见 v-once / r-once 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:71",
+      "id": "api/built-in-directives:63",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3634,7 +3546,7 @@
       "searchText": "内置指令 v-memo / r-memo v-memo / r-memo api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:72",
+      "id": "api/built-in-directives:64",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3645,7 +3557,7 @@
       "searchText": "内置指令 v-memo / r-memo 根据依赖数组缓存一段子树。只有依赖变化时，这段子树才会重新计算。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:73",
+      "id": "api/built-in-directives:65",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3656,7 +3568,7 @@
       "searchText": "内置指令 v-memo / r-memo import { ref } from '@rue-js/rue' const selectedid = ref(1) const refreshcount = ref(0) const rows = [ { id: 1, name: 'alpha' }, { id: 2, name: 'beta' }, ] export default function demo() { return ( <section> {rows.map(row => ( <div key={row.id} v-memo={[row.id === selectedid.value]}> <span>{row.name}</span> <span>selected: {row.id === selectedid.value ? 'yes' : 'no'}</span> <span>refresh: {refreshcount.value}</span> </div> ))} <p r-memo={[selectedid.value]}>selected id: {selectedid.value}</p> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:74",
+      "id": "api/built-in-directives:66",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3667,7 +3579,7 @@
       "searchText": "内置指令 v-memo / r-memo 在 keyed 列表中，将 key 与 memo 放在同一个行根元素上。缓存按 key 随行保留：换位只移动原 dom，依赖数组中的值通过 object.is 逐项比较，未变化时跳过行内更新。key 不需要重复放入 memo 依赖数组；更换 key 会创建新行。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:75",
+      "id": "api/built-in-directives:67",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3678,7 +3590,7 @@
       "searchText": "内置指令 v-memo / r-memo 两种指令均支持 map 列表及 v-for / r-for 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedid.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:76",
+      "id": "api/built-in-directives:68",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3689,7 +3601,7 @@
       "searchText": "内置指令 v-memo / r-memo 完整交互示例见 v-memo / r-memo 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:77",
+      "id": "api/built-in-directives:69",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3700,7 +3612,7 @@
       "searchText": "内置指令 v-cloak v-cloak api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:78",
+      "id": "api/built-in-directives:70",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3711,7 +3623,7 @@
       "searchText": "内置指令 v-cloak rue 使用编译后的 jsx/tsx 运行，通常不需要 v-cloak。如果应用有自定义的首屏隐藏需求，可以用普通属性和 css 自行控制： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:79",
+      "id": "api/built-in-directives:71",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3722,7 +3634,7 @@
       "searchText": "内置指令 v-cloak <div data-cloak={hydrated.value ? undefined : ''}>{content.value}</div> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:80",
+      "id": "api/built-in-directives:72",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#directive-reference",
@@ -3733,15 +3645,15 @@
       "searchText": "内置指令 指令速查 指令速查 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:81",
+      "id": "api/built-in-directives:73",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#directive-reference",
       "title": "内置指令",
       "sectionTitle": "指令速查",
       "type": "table",
-      "text": "| 指令 | Rue TSX 写法 | JSX 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | OK | {ok.value ? OK : null} | | v-else-if / r-else-if | Pending | 三元表达式的中间分支 | | v-else / r-else | Fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-on / r-on | | | | v-model / r-model | | value + onInput | | v-slot | 使用 JSX children / render props | | | v-pre / r-pre | | 不参与 Rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + CSS |",
-      "searchText": "内置指令 指令速查 | 指令 | rue tsx 写法 | jsx 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | ok | {ok.value ? ok : null} | | v-else-if / r-else-if | pending | 三元表达式的中间分支 | | v-else / r-else | fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-on / r-on | | | | v-model / r-model | | value + oninput | | v-slot | 使用 jsx children / render props | | | v-pre / r-pre | | 不参与 rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + css | api/built-in-directives"
+      "text": "| 指令 | Rue TSX 写法 | JSX 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | OK | {ok.value ? OK : null} | | v-else-if / r-else-if | Pending | 三元表达式的中间分支 | | v-else / r-else | Fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-model / r-model | | value + onInput | | v-slot | 使用 JSX children / render props | | | v-pre / r-pre | | 不参与 Rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + CSS |",
+      "searchText": "内置指令 指令速查 | 指令 | rue tsx 写法 | jsx 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | ok | {ok.value ? ok : null} | | v-else-if / r-else-if | pending | 三元表达式的中间分支 | | v-else / r-else | fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-model / r-model | | value + oninput | | v-slot | 使用 jsx children / render props | | | v-pre / r-pre | | 不参与 rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + css | api/built-in-directives"
     },
     {
       "id": "api/built-in-special-attributes:0",
@@ -7766,8 +7678,8 @@
       "title": "API 参考",
       "sectionTitle": "内置指令",
       "type": "list",
-      "text": "v-text v-html v-show v-if v-else v-else-if v-for v-on v-model v-slot v-pre v-once v-memo",
-      "searchText": "api 参考 内置指令 v-text v-html v-show v-if v-else v-else-if v-for v-on v-model v-slot v-pre v-once v-memo api/index"
+      "text": "v-text v-html v-show v-if v-else v-else-if v-for v-model v-slot v-pre v-once v-memo",
+      "searchText": "api 参考 内置指令 v-text v-html v-show v-if v-else v-else-if v-for v-model v-slot v-pre v-once v-memo api/index"
     },
     {
       "id": "api/index:22",
@@ -10274,8 +10186,8 @@
       "title": "术语表",
       "sectionTitle": "指令",
       "type": "paragraph",
-      "text": "内置指令包括 v-if、v-for、v-on 和 v-slot 等，同样支持 r-if、r-for、r-on 和 r-slot 等。",
-      "searchText": "术语表 指令 内置指令包括 v-if、v-for、v-on 和 v-slot 等，同样支持 r-if、r-for、r-on 和 r-slot 等。 glossary/index"
+      "text": "内置指令包括 v-if、v-for 和 v-slot 等，同样支持 r-if、r-for 和 r-slot 等。",
+      "searchText": "术语表 指令 内置指令包括 v-if、v-for 和 v-slot 等，同样支持 r-if、r-for 和 r-slot 等。 glossary/index"
     },
     {
       "id": "glossary/index:35",
@@ -10395,8 +10307,8 @@
       "title": "术语表",
       "sectionTitle": "事件",
       "type": "paragraph",
-      "text": "使用事件在程序的不同部分之间进行通信在许多不同的编程领域都很常见。在 Rue 中，该术语通常应用于原生 HTML 元素事件和 Rue 组件事件。v-on 或者 r-on 指令用于模板中监听这两种类型的事件。",
-      "searchText": "术语表 事件 使用事件在程序的不同部分之间进行通信在许多不同的编程领域都很常见。在 rue 中，该术语通常应用于原生 html 元素事件和 rue 组件事件。v-on 或者 r-on 指令用于模板中监听这两种类型的事件。 glossary/index"
+      "text": "使用事件在程序的不同部分之间进行通信在许多不同的编程领域都很常见。在 Rue 中，该术语通常应用于原生 HTML 元素事件和 Rue 组件事件。在 JSX 中，使用 onClick={handleClick} 等属性传入事件处理函数。",
+      "searchText": "术语表 事件 使用事件在程序的不同部分之间进行通信在许多不同的编程领域都很常见。在 rue 中，该术语通常应用于原生 html 元素事件和 rue 组件事件。在 jsx 中，使用 onclick={handleclick} 等属性传入事件处理函数。 glossary/index"
     },
     {
       "id": "glossary/index:46",
@@ -18443,7 +18355,7 @@
       "id": "guide/components/attrs:18",
       "docId": "guide/components/attrs",
       "route": "/guide/guide/components/attrs",
-      "href": "/guide/guide/components/attrs#v-on-listener-inheritance",
+      "href": "/guide/guide/components/attrs#event-listener-inheritance",
       "title": "透传属性",
       "sectionTitle": "事件监听器继承",
       "type": "heading",
@@ -18454,7 +18366,7 @@
       "id": "guide/components/attrs:19",
       "docId": "guide/components/attrs",
       "route": "/guide/guide/components/attrs",
-      "href": "/guide/guide/components/attrs#v-on-listener-inheritance",
+      "href": "/guide/guide/components/attrs#event-listener-inheritance",
       "title": "透传属性",
       "sectionTitle": "事件监听器继承",
       "type": "paragraph",
@@ -18465,7 +18377,7 @@
       "id": "guide/components/attrs:20",
       "docId": "guide/components/attrs",
       "route": "/guide/guide/components/attrs",
-      "href": "/guide/guide/components/attrs#v-on-listener-inheritance",
+      "href": "/guide/guide/components/attrs#event-listener-inheritance",
       "title": "透传属性",
       "sectionTitle": "事件监听器继承",
       "type": "code",
@@ -18476,7 +18388,7 @@
       "id": "guide/components/attrs:21",
       "docId": "guide/components/attrs",
       "route": "/guide/guide/components/attrs",
-      "href": "/guide/guide/components/attrs#v-on-listener-inheritance",
+      "href": "/guide/guide/components/attrs#event-listener-inheritance",
       "title": "透传属性",
       "sectionTitle": "事件监听器继承",
       "type": "paragraph",
@@ -25355,33 +25267,11 @@
       "title": "事件处理",
       "sectionTitle": "监听事件",
       "type": "paragraph",
-      "text": "事件处理器的值可以是以下之一：",
-      "searchText": "事件处理 监听事件 事件处理器的值可以是以下之一： guide/essentials/event-handling"
+      "text": "把函数传给事件属性。写 onClick={save} 会在点击时调用 save。如果需要传入参数，使用 onClick={() => save(id)}。直接写 onClick={save(id)} 会在渲染时调用函数。",
+      "searchText": "事件处理 监听事件 把函数传给事件属性。写 onclick={save} 会在点击时调用 save。如果需要传入参数，使用 onclick={() => save(id)}。直接写 onclick={save(id)} 会在渲染时调用函数。 guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:4",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#listening-to-events",
-      "title": "事件处理",
-      "sectionTitle": "监听事件",
-      "type": "list",
-      "text": "内联处理器： 内联 JavaScript，在事件触发时执行（类似于原生的 onclick 属性）。",
-      "searchText": "事件处理 监听事件 内联处理器： 内联 javascript，在事件触发时执行（类似于原生的 onclick 属性）。 guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:5",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#listening-to-events",
-      "title": "事件处理",
-      "sectionTitle": "监听事件",
-      "type": "list",
-      "text": "方法处理器： 指向组件上定义的方法的函数。",
-      "searchText": "事件处理 监听事件 方法处理器： 指向组件上定义的方法的函数。 guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:6",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#inline-handlers",
@@ -25392,7 +25282,7 @@
       "searchText": "事件处理 内联处理器 内联处理器 guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:7",
+      "id": "guide/essentials/event-handling:5",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#inline-handlers",
@@ -25403,7 +25293,7 @@
       "searchText": "事件处理 内联处理器 内联处理器通常用于简单的情况，例如： guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:8",
+      "id": "guide/essentials/event-handling:6",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#inline-handlers",
@@ -25414,7 +25304,7 @@
       "searchText": "事件处理 内联处理器 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const counter: fc = () => { const count = ref(0) return ( <div> <button onclick={() => count.value++}>加 1</button> <p>计数：{count.value}</p> </div> ) } guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:9",
+      "id": "guide/essentials/event-handling:7",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#method-handlers",
@@ -25425,7 +25315,7 @@
       "searchText": "事件处理 方法处理器 方法处理器 guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:10",
+      "id": "guide/essentials/event-handling:8",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#method-handlers",
@@ -25436,7 +25326,7 @@
       "searchText": "事件处理 方法处理器 然而，许多事件处理器的逻辑会更复杂，内联处理器可能不太可行。这就是为什么我们可以将事件处理器绑定到组件中定义的函数。 guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:11",
+      "id": "guide/essentials/event-handling:9",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#method-handlers",
@@ -25447,18 +25337,18 @@
       "searchText": "事件处理 方法处理器 例如： guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:12",
+      "id": "guide/essentials/event-handling:10",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#method-handlers",
       "title": "事件处理",
       "sectionTitle": "方法处理器",
       "type": "code",
-      "text": "import { ref } from '@rue-js/rue' import type { FC } from '@rue-js/rue' const Greeter: FC = () => { const name = ref('Rue.js') function greet(event: MouseEvent) { alert(`你好 ${name.value}！`) // `event` 是原生 DOM 事件 if (event) { alert(event.target.tagName) } } return <button onClick={greet}>问候</button> }",
-      "searchText": "事件处理 方法处理器 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const greeter: fc = () => { const name = ref('rue.js') function greet(event: mouseevent) { alert(`你好 ${name.value}！`) // `event` 是原生 dom 事件 if (event) { alert(event.target.tagname) } } return <button onclick={greet}>问候</button> } guide/essentials/event-handling"
+      "text": "import { ref } from '@rue-js/rue' import type { FC } from '@rue-js/rue' const Greeter: FC = () => { const name = ref('Rue.js') function greet(event: MouseEvent) { alert(`你好 ${name.value}！`) // `event` 是原生 DOM 事件 if (event.target instanceof Element) { alert(event.target.tagName) } } return <button onClick={greet}>问候</button> }",
+      "searchText": "事件处理 方法处理器 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const greeter: fc = () => { const name = ref('rue.js') function greet(event: mouseevent) { alert(`你好 ${name.value}！`) // `event` 是原生 dom 事件 if (event.target instanceof element) { alert(event.target.tagname) } } return <button onclick={greet}>问候</button> } guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:13",
+      "id": "guide/essentials/event-handling:11",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#method-handlers",
@@ -25469,7 +25359,7 @@
       "searchText": "事件处理 方法处理器 方法处理器会自动接收触发它的原生 dom 事件对象——在上面的示例中，我们能够通过 event.target 访问调度事件的元素。 guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:14",
+      "id": "guide/essentials/event-handling:12",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#method-handlers",
@@ -25480,7 +25370,7 @@
       "searchText": "事件处理 方法处理器 另请参见：为事件处理器添加类型 guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:15",
+      "id": "guide/essentials/event-handling:13",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#method-vs-inline-detection",
@@ -25491,7 +25381,7 @@
       "searchText": "事件处理 方法 vs 内联检测 方法 vs 内联检测 guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:16",
+      "id": "guide/essentials/event-handling:14",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#method-vs-inline-detection",
@@ -25502,7 +25392,7 @@
       "searchText": "事件处理 方法 vs 内联检测 在 jsx 中，内联处理器和方法处理器都是通过将函数传递给事件属性来使用的。区别纯粹在于代码组织和可读性。 guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:17",
+      "id": "guide/essentials/event-handling:15",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#calling-methods-in-inline-handlers",
@@ -25513,7 +25403,7 @@
       "searchText": "事件处理 在内联处理器中调用方法 在内联处理器中调用方法 guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:18",
+      "id": "guide/essentials/event-handling:16",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#calling-methods-in-inline-handlers",
@@ -25524,7 +25414,7 @@
       "searchText": "事件处理 在内联处理器中调用方法 除了直接绑定到方法名，我们也可以在内联处理器中调用方法。这允许我们向方法传递自定义参数而不是原生事件： guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:19",
+      "id": "guide/essentials/event-handling:17",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#calling-methods-in-inline-handlers",
@@ -25535,7 +25425,7 @@
       "searchText": "事件处理 在内联处理器中调用方法 import type { fc } from '@rue-js/rue' const messenger: fc = () => { function say(message: string) { alert(message) } return ( <div> <button onclick={() => say('你好')}>说你好</button> <button onclick={() => say('再见')}>说再见</button> </div> ) } guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:20",
+      "id": "guide/essentials/event-handling:18",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#accessing-event-argument-in-inline-handlers",
@@ -25546,7 +25436,7 @@
       "searchText": "事件处理 在内联处理器中访问事件参数 在内联处理器中访问事件参数 guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:21",
+      "id": "guide/essentials/event-handling:19",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#accessing-event-argument-in-inline-handlers",
@@ -25557,7 +25447,7 @@
       "searchText": "事件处理 在内联处理器中访问事件参数 有时我们也需要在内联处理器中访问原始 dom 事件。你可以将事件作为参数传递给方法： guide/essentials/event-handling"
     },
     {
-      "id": "guide/essentials/event-handling:22",
+      "id": "guide/essentials/event-handling:20",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
       "href": "/guide/guide/essentials/event-handling#accessing-event-argument-in-inline-handlers",
@@ -25568,301 +25458,169 @@
       "searchText": "事件处理 在内联处理器中访问事件参数 import type { fc } from '@rue-js/rue' const form: fc = () => { function warn(message: string, event?: event) { // 现在我们可以访问原生事件 if (event) { event.preventdefault() } alert(message) } return <button onclick={e => warn('表单还不能提交', e)}>提交</button> } guide/essentials/event-handling"
     },
     {
+      "id": "guide/essentials/event-handling:21",
+      "docId": "guide/essentials/event-handling",
+      "route": "/guide/guide/essentials/event-handling",
+      "href": "/guide/guide/essentials/event-handling#event-handling-options",
+      "title": "事件处理",
+      "sectionTitle": "控制默认行为与事件传播",
+      "type": "heading",
+      "text": "控制默认行为与事件传播",
+      "searchText": "事件处理 控制默认行为与事件传播 控制默认行为与事件传播 guide/essentials/event-handling"
+    },
+    {
+      "id": "guide/essentials/event-handling:22",
+      "docId": "guide/essentials/event-handling",
+      "route": "/guide/guide/essentials/event-handling",
+      "href": "/guide/guide/essentials/event-handling#event-handling-options",
+      "title": "事件处理",
+      "sectionTitle": "控制默认行为与事件传播",
+      "type": "paragraph",
+      "text": "在处理器中调用 event.preventDefault() 可以取消浏览器的默认行为。调用 event.stopPropagation() 可以阻止事件继续传播。两者可以独立使用。",
+      "searchText": "事件处理 控制默认行为与事件传播 在处理器中调用 event.preventdefault() 可以取消浏览器的默认行为。调用 event.stoppropagation() 可以阻止事件继续传播。两者可以独立使用。 guide/essentials/event-handling"
+    },
+    {
       "id": "guide/essentials/event-handling:23",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#event-modifiers",
+      "href": "/guide/guide/essentials/event-handling#event-handling-options",
       "title": "事件处理",
-      "sectionTitle": "事件修饰符",
-      "type": "heading",
-      "text": "事件修饰符",
-      "searchText": "事件处理 事件修饰符 事件修饰符 guide/essentials/event-handling"
+      "sectionTitle": "控制默认行为与事件传播",
+      "type": "code",
+      "text": "<form onSubmit={event => { event.preventDefault() save() }}> <button type=\"submit\">保存</button> </form>",
+      "searchText": "事件处理 控制默认行为与事件传播 <form onsubmit={event => { event.preventdefault() save() }}> <button type=\"submit\">保存</button> </form> guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:24",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#event-modifiers",
+      "href": "/guide/guide/essentials/event-handling#event-handling-options",
       "title": "事件处理",
-      "sectionTitle": "事件修饰符",
+      "sectionTitle": "控制默认行为与事件传播",
       "type": "paragraph",
-      "text": "在事件处理器中调用 event.preventDefault() 或 event.stopPropagation() 是非常常见的需求。虽然我们可以很容易地在方法中做到这一点，但如果方法能够纯粹关于数据逻辑而不必处理 DOM 事件细节，那会更好。",
-      "searchText": "事件处理 事件修饰符 在事件处理器中调用 event.preventdefault() 或 event.stoppropagation() 是非常常见的需求。虽然我们可以很容易地在方法中做到这一点，但如果方法能够纯粹关于数据逻辑而不必处理 dom 事件细节，那会更好。 guide/essentials/event-handling"
+      "text": "当按钮位于可点击的容器中时，可阻止按钮的点击事件冒泡到容器：",
+      "searchText": "事件处理 控制默认行为与事件传播 当按钮位于可点击的容器中时，可阻止按钮的点击事件冒泡到容器： guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:25",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#event-modifiers",
+      "href": "/guide/guide/essentials/event-handling#event-handling-options",
       "title": "事件处理",
-      "sectionTitle": "事件修饰符",
-      "type": "paragraph",
-      "text": "Rue 的事件指令可以直接声明这些常见修饰需求：",
-      "searchText": "事件处理 事件修饰符 rue 的事件指令可以直接声明这些常见修饰需求： guide/essentials/event-handling"
+      "sectionTitle": "控制默认行为与事件传播",
+      "type": "code",
+      "text": "<div onClick={openDetails}> <button onClick={event => { event.stopPropagation() removeItem() }}>删除</button> </div>",
+      "searchText": "事件处理 控制默认行为与事件传播 <div onclick={opendetails}> <button onclick={event => { event.stoppropagation() removeitem() }}>删除</button> </div> guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:26",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#event-modifiers",
+      "href": "/guide/guide/essentials/event-handling#event-handling-options",
       "title": "事件处理",
-      "sectionTitle": "事件修饰符",
-      "type": "code",
-      "text": "// 阻止事件冒泡 <button v-on:click-stop=\"doThis\"> 点击 </button> // 阻止默认行为 <form v-on:submit-prevent=\"onSubmit\"> {/* ... */} </form> // 修饰符可以链式使用 <a v-on:click-stop-prevent=\"doThat\"> 链接 </a> // 仅当 event.target 是元素本身时才触发处理器 // 即不是来自子元素 <div v-on:click-self=\"doThat\"> {/* ... */} </div>",
-      "searchText": "事件处理 事件修饰符 // 阻止事件冒泡 <button v-on:click-stop=\"dothis\"> 点击 </button> // 阻止默认行为 <form v-on:submit-prevent=\"onsubmit\"> {/* ... */} </form> // 修饰符可以链式使用 <a v-on:click-stop-prevent=\"dothat\"> 链接 </a> // 仅当 event.target 是元素本身时才触发处理器 // 即不是来自子元素 <div v-on:click-self=\"dothat\"> {/* ... */} </div> guide/essentials/event-handling"
+      "sectionTitle": "控制默认行为与事件传播",
+      "type": "paragraph",
+      "text": "如果只想响应容器自身的点击，在容器处理器中检查 event.target === event.currentTarget。",
+      "searchText": "事件处理 控制默认行为与事件传播 如果只想响应容器自身的点击，在容器处理器中检查 event.target === event.currenttarget。 guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:27",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#event-modifiers",
+      "href": "/guide/guide/essentials/event-handling#keyboard-and-mouse-events",
       "title": "事件处理",
-      "sectionTitle": "事件修饰符",
-      "type": "paragraph",
-      "text": "::: tip 使用修饰符时顺序很重要，因为相关代码以相同顺序生成。因此 v-on:click-prevent-self 会阻止元素本身及其子元素的默认行为，而 v-on:click-self-prevent 只会阻止元素本身的默认行为。 :::",
-      "searchText": "事件处理 事件修饰符 ::: tip 使用修饰符时顺序很重要，因为相关代码以相同顺序生成。因此 v-on:click-prevent-self 会阻止元素本身及其子元素的默认行为，而 v-on:click-self-prevent 只会阻止元素本身的默认行为。 ::: guide/essentials/event-handling"
+      "sectionTitle": "键盘与鼠标事件",
+      "type": "heading",
+      "text": "键盘与鼠标事件",
+      "searchText": "事件处理 键盘与鼠标事件 键盘与鼠标事件 guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:28",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#event-modifiers",
+      "href": "/guide/guide/essentials/event-handling#keyboard-and-mouse-events",
       "title": "事件处理",
-      "sectionTitle": "事件修饰符",
+      "sectionTitle": "键盘与鼠标事件",
       "type": "paragraph",
-      "text": ".capture、.once 和 .passive 修饰符镜像 原生 addEventListener 方法的选项：",
-      "searchText": "事件处理 事件修饰符 .capture、.once 和 .passive 修饰符镜像 原生 addeventlistener 方法的选项： guide/essentials/event-handling"
+      "text": "使用 event.key 判断按键，使用 ctrlKey、metaKey、shiftKey 和 altKey 判断组合键。例如，在文本框中按 Ctrl + Enter 或 Command + Enter 提交：",
+      "searchText": "事件处理 键盘与鼠标事件 使用 event.key 判断按键，使用 ctrlkey、metakey、shiftkey 和 altkey 判断组合键。例如，在文本框中按 ctrl + enter 或 command + enter 提交： guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:29",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#event-modifiers",
+      "href": "/guide/guide/essentials/event-handling#keyboard-and-mouse-events",
       "title": "事件处理",
-      "sectionTitle": "事件修饰符",
+      "sectionTitle": "键盘与鼠标事件",
       "type": "code",
-      "text": "// 在添加事件监听器时使用捕获模式 // 即针对内部元素的事件在此处处理 // 然后才由该元素处理 <div onClickCapture={doThis}> {/* ... */} </div> // 点击事件最多触发一次 <a v-on:click-once=\"doThis\"> 链接 </a>",
-      "searchText": "事件处理 事件修饰符 // 在添加事件监听器时使用捕获模式 // 即针对内部元素的事件在此处处理 // 然后才由该元素处理 <div onclickcapture={dothis}> {/* ... */} </div> // 点击事件最多触发一次 <a v-on:click-once=\"dothis\"> 链接 </a> guide/essentials/event-handling"
+      "text": "<textarea onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault() submit() } }} />",
+      "searchText": "事件处理 键盘与鼠标事件 <textarea onkeydown={event => { if (event.key === 'enter' && (event.ctrlkey || event.metakey)) { event.preventdefault() submit() } }} /> guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:30",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#event-modifiers",
+      "href": "/guide/guide/essentials/event-handling#keyboard-and-mouse-events",
       "title": "事件处理",
-      "sectionTitle": "事件修饰符",
+      "sectionTitle": "键盘与鼠标事件",
       "type": "paragraph",
-      "text": ".passive 修饰符通常与触摸事件监听器一起用于 提高移动设备上的性能。",
-      "searchText": "事件处理 事件修饰符 .passive 修饰符通常与触摸事件监听器一起用于 提高移动设备上的性能。 guide/essentials/event-handling"
+      "text": "在鼠标处理器中，可以用 event.button 判断按下的按钮。主按钮、中键和次按钮的值分别为 0、1 和 2。",
+      "searchText": "事件处理 键盘与鼠标事件 在鼠标处理器中，可以用 event.button 判断按下的按钮。主按钮、中键和次按钮的值分别为 0、1 和 2。 guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:31",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#event-modifiers",
+      "href": "/guide/guide/essentials/event-handling#listener-options",
       "title": "事件处理",
-      "sectionTitle": "事件修饰符",
-      "type": "paragraph",
-      "text": "::: tip 不要同时使用 .passive 和 .prevent，因为 .passive 已经向浏览器表明你不打算阻止事件的默认行为，如果你这样做，很可能会看到浏览器的警告。 :::",
-      "searchText": "事件处理 事件修饰符 ::: tip 不要同时使用 .passive 和 .prevent，因为 .passive 已经向浏览器表明你不打算阻止事件的默认行为，如果你这样做，很可能会看到浏览器的警告。 ::: guide/essentials/event-handling"
+      "sectionTitle": "捕获阶段",
+      "type": "heading",
+      "text": "捕获阶段",
+      "searchText": "事件处理 捕获阶段 捕获阶段 guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:32",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#key-modifiers",
+      "href": "/guide/guide/essentials/event-handling#listener-options",
       "title": "事件处理",
-      "sectionTitle": "按键修饰符",
-      "type": "heading",
-      "text": "按键修饰符",
-      "searchText": "事件处理 按键修饰符 按键修饰符 guide/essentials/event-handling"
+      "sectionTitle": "捕获阶段",
+      "type": "paragraph",
+      "text": "默认情况下，点击按钮会先触发按钮的 onClick，再冒泡到父元素。要在按钮处理器之前执行代码，可以在父元素上使用 onClickCapture。",
+      "searchText": "事件处理 捕获阶段 默认情况下，点击按钮会先触发按钮的 onclick，再冒泡到父元素。要在按钮处理器之前执行代码，可以在父元素上使用 onclickcapture。 guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:33",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#key-modifiers",
+      "href": "/guide/guide/essentials/event-handling#listener-options",
       "title": "事件处理",
-      "sectionTitle": "按键修饰符",
-      "type": "paragraph",
-      "text": "在监听键盘事件时，我们经常需要检查特定的键。Rue 允许在监听键盘事件时添加键修饰符：",
-      "searchText": "事件处理 按键修饰符 在监听键盘事件时，我们经常需要检查特定的键。rue 允许在监听键盘事件时添加键修饰符： guide/essentials/event-handling"
+      "sectionTitle": "捕获阶段",
+      "type": "code",
+      "text": "<section onClickCapture={logClick}> <button onClick={save}>保存</button> </section>",
+      "searchText": "事件处理 捕获阶段 <section onclickcapture={logclick}> <button onclick={save}>保存</button> </section> guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:34",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#key-modifiers",
+      "href": "/guide/guide/essentials/event-handling#listener-options",
       "title": "事件处理",
-      "sectionTitle": "按键修饰符",
-      "type": "code",
-      "text": "// 只有当 `key` 是 `Enter` 时才调用 `submit` ;<input onKeyUp={e => e.key === 'Enter' && submit()} /> // 或者使用辅助函数 function onEnter(handler: () => void) { return (e: KeyboardEvent) => { if (e.key === 'Enter') { handler() } } } ;<input onKeyUp={onEnter(submit)} />",
-      "searchText": "事件处理 按键修饰符 // 只有当 `key` 是 `enter` 时才调用 `submit` ;<input onkeyup={e => e.key === 'enter' && submit()} /> // 或者使用辅助函数 function onenter(handler: () => void) { return (e: keyboardevent) => { if (e.key === 'enter') { handler() } } } ;<input onkeyup={onenter(submit)} /> guide/essentials/event-handling"
+      "sectionTitle": "捕获阶段",
+      "type": "paragraph",
+      "text": "每次点击都会先调用 logClick，再调用 save。需要只监听一次或声明被动监听时，使用原生 DOM 的 addEventListener 选项，并在组件卸载时清理监听器。",
+      "searchText": "事件处理 捕获阶段 每次点击都会先调用 logclick，再调用 save。需要只监听一次或声明被动监听时，使用原生 dom 的 addeventlistener 选项，并在组件卸载时清理监听器。 guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:35",
       "docId": "guide/essentials/event-handling",
       "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#key-modifiers",
+      "href": "/guide/guide/essentials/event-handling#listener-options",
       "title": "事件处理",
-      "sectionTitle": "按键修饰符",
+      "sectionTitle": "捕获阶段",
       "type": "paragraph",
-      "text": "你可以直接使用通过 KeyboardEvent.key 暴露的任何有效键名作为修饰符，将它们转换为 camelCase。",
-      "searchText": "事件处理 按键修饰符 你可以直接使用通过 keyboardevent.key 暴露的任何有效键名作为修饰符，将它们转换为 camelcase。 guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:36",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#key-aliases",
-      "title": "事件处理",
-      "sectionTitle": "键别名",
-      "type": "heading",
-      "text": "键别名",
-      "searchText": "事件处理 键别名 键别名 guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:37",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#key-aliases",
-      "title": "事件处理",
-      "sectionTitle": "键别名",
-      "type": "paragraph",
-      "text": "以下是常用键的快捷方式：",
-      "searchText": "事件处理 键别名 以下是常用键的快捷方式： guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:38",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#key-aliases",
-      "title": "事件处理",
-      "sectionTitle": "键别名",
-      "type": "code",
-      "text": "// 常用键处理函数 const onEnter = (fn: () => void) => (e: KeyboardEvent) => e.key === 'Enter' && fn() const onTab = (fn: () => void) => (e: KeyboardEvent) => e.key === 'Tab' && fn() const onEsc = (fn: () => void) => (e: KeyboardEvent) => e.key === 'Escape' && fn() const onSpace = (fn: () => void) => (e: KeyboardEvent) => e.key === ' ' && fn() const onUp = (fn: () => void) => (e: KeyboardEvent) => e.key === 'ArrowUp' && fn() const onDown = (fn: () => void) => (e: KeyboardEvent) => e.key === 'ArrowDown' && fn() const onLeft = (fn: () => void) => (e: KeyboardEvent) => e.key === 'ArrowLeft' && fn() const onRight = (fn: () => void) => (e: KeyboardEvent) => e.key === 'ArrowRight' && fn()",
-      "searchText": "事件处理 键别名 // 常用键处理函数 const onenter = (fn: () => void) => (e: keyboardevent) => e.key === 'enter' && fn() const ontab = (fn: () => void) => (e: keyboardevent) => e.key === 'tab' && fn() const onesc = (fn: () => void) => (e: keyboardevent) => e.key === 'escape' && fn() const onspace = (fn: () => void) => (e: keyboardevent) => e.key === ' ' && fn() const onup = (fn: () => void) => (e: keyboardevent) => e.key === 'arrowup' && fn() const ondown = (fn: () => void) => (e: keyboardevent) => e.key === 'arrowdown' && fn() const onleft = (fn: () => void) => (e: keyboardevent) => e.key === 'arrowleft' && fn() const onright = (fn: () => void) => (e: keyboardevent) => e.key === 'arrowright' && fn() guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:39",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#system-modifier-keys",
-      "title": "事件处理",
-      "sectionTitle": "系统修饰键",
-      "type": "heading",
-      "text": "系统修饰键",
-      "searchText": "事件处理 系统修饰键 系统修饰键 guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:40",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#system-modifier-keys",
-      "title": "事件处理",
-      "sectionTitle": "系统修饰键",
-      "type": "paragraph",
-      "text": "你可以使用以下检查来仅在按下相应修饰键时触发鼠标或键盘事件监听器：",
-      "searchText": "事件处理 系统修饰键 你可以使用以下检查来仅在按下相应修饰键时触发鼠标或键盘事件监听器： guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:41",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#system-modifier-keys",
-      "title": "事件处理",
-      "sectionTitle": "系统修饰键",
-      "type": "code",
-      "text": "// Alt + Enter <input onKeyUp={(e) => e.key === 'Enter' && e.altKey && clear()} /> // Ctrl + 点击 <div onClick={(e) => e.ctrlKey && doSomething()} > 做点什么 </div>",
-      "searchText": "事件处理 系统修饰键 // alt + enter <input onkeyup={(e) => e.key === 'enter' && e.altkey && clear()} /> // ctrl + 点击 <div onclick={(e) => e.ctrlkey && dosomething()} > 做点什么 </div> guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:42",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#system-modifier-keys",
-      "title": "事件处理",
-      "sectionTitle": "系统修饰键",
-      "type": "paragraph",
-      "text": "::: tip 注意 注意修饰键与普通键不同，当与 keyup 事件一起使用时，它们必须在事件发出时被按下。换句话说，keyup 配合 Ctrl 只会在你按住 Ctrl 时释放某个键才会触发。如果你只释放 Ctrl 键，它不会触发。 :::",
-      "searchText": "事件处理 系统修饰键 ::: tip 注意 注意修饰键与普通键不同，当与 keyup 事件一起使用时，它们必须在事件发出时被按下。换句话说，keyup 配合 ctrl 只会在你按住 ctrl 时释放某个键才会触发。如果你只释放 ctrl 键，它不会触发。 ::: guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:43",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#exact-modifier",
-      "title": "事件处理",
-      "sectionTitle": "精确修饰符",
-      "type": "heading",
-      "text": "精确修饰符",
-      "searchText": "事件处理 精确修饰符 精确修饰符 guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:44",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#exact-modifier",
-      "title": "事件处理",
-      "sectionTitle": "精确修饰符",
-      "type": "paragraph",
-      "text": "你可以精确控制系统修饰键的组合来触发事件：",
-      "searchText": "事件处理 精确修饰符 你可以精确控制系统修饰键的组合来触发事件： guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:45",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#exact-modifier",
-      "title": "事件处理",
-      "sectionTitle": "精确修饰符",
-      "type": "code",
-      "text": "// 即使还按下了 Alt 或 Shift 也会触发 <button onClick={(e) => e.ctrlKey && onClick()} > A </button> // 只有当 Ctrl 被按下且没有其他键时才会触发 <button onClick={(e) => e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && onCtrlClick()} > A </button> // 只有当没有系统修饰键被按下时才会触发 <button onClick={(e) => !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && onClick()} > A </button>",
-      "searchText": "事件处理 精确修饰符 // 即使还按下了 alt 或 shift 也会触发 <button onclick={(e) => e.ctrlkey && onclick()} > a </button> // 只有当 ctrl 被按下且没有其他键时才会触发 <button onclick={(e) => e.ctrlkey && !e.shiftkey && !e.altkey && !e.metakey && onctrlclick()} > a </button> // 只有当没有系统修饰键被按下时才会触发 <button onclick={(e) => !e.ctrlkey && !e.shiftkey && !e.altkey && !e.metakey && onclick()} > a </button> guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:46",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#mouse-button-modifiers",
-      "title": "事件处理",
-      "sectionTitle": "鼠标按钮修饰符",
-      "type": "heading",
-      "text": "鼠标按钮修饰符",
-      "searchText": "事件处理 鼠标按钮修饰符 鼠标按钮修饰符 guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:47",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#mouse-button-modifiers",
-      "title": "事件处理",
-      "sectionTitle": "鼠标按钮修饰符",
-      "type": "paragraph",
-      "text": "你可以通过检查 event.button 来限制处理器仅由特定鼠标按钮触发的事件：",
-      "searchText": "事件处理 鼠标按钮修饰符 你可以通过检查 event.button 来限制处理器仅由特定鼠标按钮触发的事件： guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:48",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#mouse-button-modifiers",
-      "title": "事件处理",
-      "sectionTitle": "鼠标按钮修饰符",
-      "type": "code",
-      "text": "// 左键 (0) <div onClick={(e) => e.button === 0 && handler()}>左键</div> // 中键 (1) <div onClick={(e) => e.button === 1 && handler()}>中键</div> // 右键 (2) <div onClick={(e) => e.button === 2 && handler()}>右键</div>",
-      "searchText": "事件处理 鼠标按钮修饰符 // 左键 (0) <div onclick={(e) => e.button === 0 && handler()}>左键</div> // 中键 (1) <div onclick={(e) => e.button === 1 && handler()}>中键</div> // 右键 (2) <div onclick={(e) => e.button === 2 && handler()}>右键</div> guide/essentials/event-handling"
-    },
-    {
-      "id": "guide/essentials/event-handling:49",
-      "docId": "guide/essentials/event-handling",
-      "route": "/guide/guide/essentials/event-handling",
-      "href": "/guide/guide/essentials/event-handling#mouse-button-modifiers",
-      "title": "事件处理",
-      "sectionTitle": "鼠标按钮修饰符",
-      "type": "paragraph",
-      "text": "注意，.left、.right 和 .middle 修饰符名称基于典型的右手鼠标布局，但实际上分别代表\"主\"、\"辅助\"和\"次\"指针设备事件触发器，而不是实际的物理按钮。因此对于左手鼠标布局，\"主\"按钮在物理上可能是右边的，但会触发左键修饰符处理器。或者触控板可能用单指点击触发左键处理器，双指点击触发右键处理器，三指点击触发中键处理器。同样，其他设备和事件源生成\"鼠标\"事件可能有与\"左\"和\"右\"完全无关的触发模式。",
-      "searchText": "事件处理 鼠标按钮修饰符 注意，.left、.right 和 .middle 修饰符名称基于典型的右手鼠标布局，但实际上分别代表\"主\"、\"辅助\"和\"次\"指针设备事件触发器，而不是实际的物理按钮。因此对于左手鼠标布局，\"主\"按钮在物理上可能是右边的，但会触发左键修饰符处理器。或者触控板可能用单指点击触发左键处理器，双指点击触发右键处理器，三指点击触发中键处理器。同样，其他设备和事件源生成\"鼠标\"事件可能有与\"左\"和\"右\"完全无关的触发模式。 guide/essentials/event-handling"
+      "text": "查看事件处理交互示例。",
+      "searchText": "事件处理 捕获阶段 查看事件处理交互示例。 guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/forms:0",
@@ -29476,34 +29234,34 @@
       "id": "guide/essentials/template-syntax:70",
       "docId": "guide/essentials/template-syntax",
       "route": "/guide/guide/essentials/template-syntax",
-      "href": "/guide/guide/essentials/template-syntax#event-modifiers",
+      "href": "/guide/guide/essentials/template-syntax#event-handling-options",
       "title": "JSX 语法",
-      "sectionTitle": "事件修饰符",
+      "sectionTitle": "控制事件行为",
       "type": "heading",
-      "text": "事件修饰符",
-      "searchText": "jsx 语法 事件修饰符 事件修饰符 guide/essentials/template-syntax"
+      "text": "控制事件行为",
+      "searchText": "jsx 语法 控制事件行为 控制事件行为 guide/essentials/template-syntax"
     },
     {
       "id": "guide/essentials/template-syntax:71",
       "docId": "guide/essentials/template-syntax",
       "route": "/guide/guide/essentials/template-syntax",
-      "href": "/guide/guide/essentials/template-syntax#event-modifiers",
+      "href": "/guide/guide/essentials/template-syntax#event-handling-options",
       "title": "JSX 语法",
-      "sectionTitle": "事件修饰符",
+      "sectionTitle": "控制事件行为",
       "type": "paragraph",
-      "text": "虽然 JSX 不直接支持模板事件修饰符，但你可以手动实现相同的功能：",
-      "searchText": "jsx 语法 事件修饰符 虽然 jsx 不直接支持模板事件修饰符，但你可以手动实现相同的功能： guide/essentials/template-syntax"
+      "text": "在处理器中调用原生事件方法。需要在捕获阶段监听点击时，使用 onClickCapture。",
+      "searchText": "jsx 语法 控制事件行为 在处理器中调用原生事件方法。需要在捕获阶段监听点击时，使用 onclickcapture。 guide/essentials/template-syntax"
     },
     {
       "id": "guide/essentials/template-syntax:72",
       "docId": "guide/essentials/template-syntax",
       "route": "/guide/guide/essentials/template-syntax",
-      "href": "/guide/guide/essentials/template-syntax#event-modifiers",
+      "href": "/guide/guide/essentials/template-syntax#event-handling-options",
       "title": "JSX 语法",
-      "sectionTitle": "事件修饰符",
+      "sectionTitle": "控制事件行为",
       "type": "code",
-      "text": "// 相当于 @click.prevent <button onClick={(e) => { e.preventDefault(); handleClick() }}>提交</button> // 相当于 @click.stop <button onClick={(e) => { e.stopPropagation(); handleClick() }}>点击</button> // 相当于 @click.once <button onClick={(e) => { e.currentTarget.disabled = true handleClick() }}>点击一次</button>",
-      "searchText": "jsx 语法 事件修饰符 // 相当于 @click.prevent <button onclick={(e) => { e.preventdefault(); handleclick() }}>提交</button> // 相当于 @click.stop <button onclick={(e) => { e.stoppropagation(); handleclick() }}>点击</button> // 相当于 @click.once <button onclick={(e) => { e.currenttarget.disabled = true handleclick() }}>点击一次</button> guide/essentials/template-syntax"
+      "text": "<button onClick={(e) => { e.preventDefault(); handleClick() }}>提交</button> <button onClick={(e) => { e.stopPropagation(); handleClick() }}>点击</button> <section onClickCapture={logClick}> <button onClick={handleClick}>点击</button> </section>",
+      "searchText": "jsx 语法 控制事件行为 <button onclick={(e) => { e.preventdefault(); handleclick() }}>提交</button> <button onclick={(e) => { e.stoppropagation(); handleclick() }}>点击</button> <section onclickcapture={logclick}> <button onclick={handleclick}>点击</button> </section> guide/essentials/template-syntax"
     },
     {
       "id": "guide/essentials/template-syntax:73",
@@ -31999,8 +31757,8 @@
       "title": "编译 JSX 与动态渲染",
       "sectionTitle": "事件和属性",
       "type": "paragraph",
-      "text": ".passive、.capture 和 .once 可以拼在事件名后，例如 onClickCapture 和 onKeyupOnce。其他控制逻辑直接写在处理器中。",
-      "searchText": "编译 jsx 与动态渲染 事件和属性 .passive、.capture 和 .once 可以拼在事件名后，例如 onclickcapture 和 onkeyuponce。其他控制逻辑直接写在处理器中。 guide/extras/render-function"
+      "text": "使用 onClickCapture 在捕获阶段监听点击。要阻止事件冒泡，在处理器中调用 event.stopPropagation()。",
+      "searchText": "编译 jsx 与动态渲染 事件和属性 使用 onclickcapture 在捕获阶段监听点击。要阻止事件冒泡，在处理器中调用 event.stoppropagation()。 guide/extras/render-function"
     },
     {
       "id": "guide/extras/render-function:28",
@@ -42548,8 +42306,8 @@
       "title": "优先级 C 规则：推荐",
       "sectionTitle": "元素属性顺序",
       "type": "list",
-      "text": "事件（组件事件监听器） - v-on",
-      "searchText": "优先级 c 规则：推荐 元素属性顺序 事件（组件事件监听器） - v-on style-guide/rules-recommended"
+      "text": "事件（组件事件监听器） - onClick、onInput",
+      "searchText": "优先级 c 规则：推荐 元素属性顺序 事件（组件事件监听器） - onclick、oninput style-guide/rules-recommended"
     },
     {
       "id": "style-guide/rules-recommended:23",
@@ -44306,10 +44064,10 @@
       "route": "/page/style-guide/rules-strongly-recommended",
       "href": "/page/style-guide/rules-strongly-recommended#directive-shorthands",
       "title": "优先级 B 规则：强烈推荐",
-      "sectionTitle": "指令写法一致性",
+      "sectionTitle": "动态属性与事件处理器",
       "type": "heading",
-      "text": "指令写法一致性",
-      "searchText": "优先级 b 规则：强烈推荐 指令写法一致性 指令写法一致性 style-guide/rules-strongly-recommended"
+      "text": "动态属性与事件处理器",
+      "searchText": "优先级 b 规则：强烈推荐 动态属性与事件处理器 动态属性与事件处理器 style-guide/rules-strongly-recommended"
     },
     {
       "id": "style-guide/rules-strongly-recommended:180",
@@ -44317,10 +44075,10 @@
       "route": "/page/style-guide/rules-strongly-recommended",
       "href": "/page/style-guide/rules-strongly-recommended#directive-shorthands",
       "title": "优先级 B 规则：强烈推荐",
-      "sectionTitle": "指令写法一致性",
+      "sectionTitle": "动态属性与事件处理器",
       "type": "paragraph",
-      "text": "在同一个组件中，事件和动态属性应保持同一种写法。",
-      "searchText": "优先级 b 规则：强烈推荐 指令写法一致性 在同一个组件中，事件和动态属性应保持同一种写法。 style-guide/rules-strongly-recommended"
+      "text": "用 JSX 表达式传递动态值和事件处理函数。",
+      "searchText": "优先级 b 规则：强烈推荐 动态属性与事件处理器 用 jsx 表达式传递动态值和事件处理函数。 style-guide/rules-strongly-recommended"
     },
     {
       "id": "style-guide/rules-strongly-recommended:181",
@@ -44328,10 +44086,10 @@
       "route": "/page/style-guide/rules-strongly-recommended",
       "href": "/page/style-guide/rules-strongly-recommended#directive-shorthands",
       "title": "优先级 B 规则：强烈推荐",
-      "sectionTitle": "指令写法一致性",
+      "sectionTitle": "动态属性与事件处理器",
       "type": "paragraph",
       "text": "Bad",
-      "searchText": "优先级 b 规则：强烈推荐 指令写法一致性 bad style-guide/rules-strongly-recommended"
+      "searchText": "优先级 b 规则：强烈推荐 动态属性与事件处理器 bad style-guide/rules-strongly-recommended"
     },
     {
       "id": "style-guide/rules-strongly-recommended:182",
@@ -44339,10 +44097,10 @@
       "route": "/page/style-guide/rules-strongly-recommended",
       "href": "/page/style-guide/rules-strongly-recommended#directive-shorthands",
       "title": "优先级 B 规则：强烈推荐",
-      "sectionTitle": "指令写法一致性",
+      "sectionTitle": "动态属性与事件处理器",
       "type": "code",
       "text": "<input value={newTodoText.value} placeholder=\"newTodoInstructions\" />",
-      "searchText": "优先级 b 规则：强烈推荐 指令写法一致性 <input value={newtodotext.value} placeholder=\"newtodoinstructions\" /> style-guide/rules-strongly-recommended"
+      "searchText": "优先级 b 规则：强烈推荐 动态属性与事件处理器 <input value={newtodotext.value} placeholder=\"newtodoinstructions\" /> style-guide/rules-strongly-recommended"
     },
     {
       "id": "style-guide/rules-strongly-recommended:183",
@@ -44350,10 +44108,10 @@
       "route": "/page/style-guide/rules-strongly-recommended",
       "href": "/page/style-guide/rules-strongly-recommended#directive-shorthands",
       "title": "优先级 B 规则：强烈推荐",
-      "sectionTitle": "指令写法一致性",
+      "sectionTitle": "动态属性与事件处理器",
       "type": "code",
-      "text": "<input r-on:input=\"onInput($event)\" onFocus={onFocus} />",
-      "searchText": "优先级 b 规则：强烈推荐 指令写法一致性 <input r-on:input=\"oninput($event)\" onfocus={onfocus} /> style-guide/rules-strongly-recommended"
+      "text": "<input onInput=\"onInput\" onFocus={onFocus} />",
+      "searchText": "优先级 b 规则：强烈推荐 动态属性与事件处理器 <input oninput=\"oninput\" onfocus={onfocus} /> style-guide/rules-strongly-recommended"
     },
     {
       "id": "style-guide/rules-strongly-recommended:185",
@@ -44361,10 +44119,10 @@
       "route": "/page/style-guide/rules-strongly-recommended",
       "href": "/page/style-guide/rules-strongly-recommended#directive-shorthands",
       "title": "优先级 B 规则：强烈推荐",
-      "sectionTitle": "指令写法一致性",
+      "sectionTitle": "动态属性与事件处理器",
       "type": "paragraph",
       "text": "Good",
-      "searchText": "优先级 b 规则：强烈推荐 指令写法一致性 good style-guide/rules-strongly-recommended"
+      "searchText": "优先级 b 规则：强烈推荐 动态属性与事件处理器 good style-guide/rules-strongly-recommended"
     },
     {
       "id": "style-guide/rules-strongly-recommended:186",
@@ -44372,10 +44130,10 @@
       "route": "/page/style-guide/rules-strongly-recommended",
       "href": "/page/style-guide/rules-strongly-recommended#directive-shorthands",
       "title": "优先级 B 规则：强烈推荐",
-      "sectionTitle": "指令写法一致性",
+      "sectionTitle": "动态属性与事件处理器",
       "type": "code",
       "text": "<input value={newTodoText.value} placeholder={newTodoInstructions.value} />",
-      "searchText": "优先级 b 规则：强烈推荐 指令写法一致性 <input value={newtodotext.value} placeholder={newtodoinstructions.value} /> style-guide/rules-strongly-recommended"
+      "searchText": "优先级 b 规则：强烈推荐 动态属性与事件处理器 <input value={newtodotext.value} placeholder={newtodoinstructions.value} /> style-guide/rules-strongly-recommended"
     },
     {
       "id": "style-guide/rules-strongly-recommended:187",
@@ -44383,21 +44141,10 @@
       "route": "/page/style-guide/rules-strongly-recommended",
       "href": "/page/style-guide/rules-strongly-recommended#directive-shorthands",
       "title": "优先级 B 规则：强烈推荐",
-      "sectionTitle": "指令写法一致性",
+      "sectionTitle": "动态属性与事件处理器",
       "type": "code",
       "text": "<input onInput={onInput} onFocus={onFocus} />",
-      "searchText": "优先级 b 规则：强烈推荐 指令写法一致性 <input oninput={oninput} onfocus={onfocus} /> style-guide/rules-strongly-recommended"
-    },
-    {
-      "id": "style-guide/rules-strongly-recommended:188",
-      "docId": "style-guide/rules-strongly-recommended",
-      "route": "/page/style-guide/rules-strongly-recommended",
-      "href": "/page/style-guide/rules-strongly-recommended#directive-shorthands",
-      "title": "优先级 B 规则：强烈推荐",
-      "sectionTitle": "指令写法一致性",
-      "type": "code",
-      "text": "<input r-on:input=\"onInput($event)\" r-on:focus=\"onFocus($event)\" />",
-      "searchText": "优先级 b 规则：强烈推荐 指令写法一致性 <input r-on:input=\"oninput($event)\" r-on:focus=\"onfocus($event)\" /> style-guide/rules-strongly-recommended"
+      "searchText": "优先级 b 规则：强烈推荐 动态属性与事件处理器 <input oninput={oninput} onfocus={onfocus} /> style-guide/rules-strongly-recommended"
     },
     {
       "id": "style-guide/rules-use-with-caution:0",

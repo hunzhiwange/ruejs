@@ -45,9 +45,6 @@ const Index: FC = () => (
             <RouterLink to="/jsx/v-html-r-html">v-html / r-html 指令</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-on-r-on">v-on / r-on 指令</RouterLink>
-          </li>
-          <li>
             <RouterLink to="/jsx/v-model-r-model">v-model / r-model 指令</RouterLink>
           </li>
           <li>

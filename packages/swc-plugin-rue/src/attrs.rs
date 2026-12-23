@@ -303,8 +303,6 @@ pub(crate) enum DomBindingClass {
 struct CompiledEventSpec {
     name: String,
     capture: bool,
-    once: bool,
-    passive: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -462,29 +460,18 @@ fn compiled_style_record(
 }
 
 fn compiled_event_spec(name: &str) -> Option<CompiledEventSpec> {
-    let mut event = name.strip_prefix("on")?;
+    let event = name.strip_prefix("on")?;
     if !event.chars().next()?.is_ascii_uppercase() {
         return None;
     }
-    let mut capture = false;
-    let mut once = false;
-    let mut passive = false;
-    loop {
-        if event.ends_with("Capture")
-            && !matches!(event, "GotPointerCapture" | "LostPointerCapture")
-        {
-            capture = true;
-            event = event.strip_suffix("Capture")?;
-        } else if let Some(base) = event.strip_suffix("Once") {
-            once = true;
-            event = base;
-        } else if let Some(base) = event.strip_suffix("Passive") {
-            passive = true;
-            event = base;
-        } else {
-            break;
-        }
-    }
+    // Pointer capture is part of these event names, not the propagation phase.
+    let (event, capture) = match event {
+        "GotPointerCapture" | "LostPointerCapture" => (event, false),
+        _ => match event.strip_suffix("Capture") {
+            Some(base) => (base, true),
+            None => (event, false),
+        },
+    };
     (!event.is_empty()).then(|| {
         let name = match (event.to_ascii_lowercase().as_str(), capture) {
             // JSX focus events bubble through component wrappers. The corresponding
@@ -494,31 +481,24 @@ fn compiled_event_spec(name: &str) -> Option<CompiledEventSpec> {
             ("blur", false) => "focusout".to_string(),
             (name, _) => name.to_string(),
         };
-        CompiledEventSpec { name, capture, once, passive }
+        CompiledEventSpec { name, capture }
     })
 }
 
-fn compiled_event_options(spec: &CompiledEventSpec) -> Expr {
+fn capture_event_options() -> Expr {
     Expr::Object(ObjectLit {
         span: DUMMY_SP,
-        props: [("capture", spec.capture), ("once", spec.once), ("passive", spec.passive)]
-            .into_iter()
-            .filter(|(_, enabled)| *enabled)
-            .map(|(name, _)| {
-                PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
-                    key: PropName::Ident(ident_name(name)),
-                    value: Box::new(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true }))),
-                })))
-            })
-            .collect(),
+        props: vec![PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
+            key: PropName::Ident(ident_name("capture")),
+            value: Box::new(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true }))),
+        })))],
     })
 }
 
 fn is_compiled_event_handler_expr(expr: &Expr) -> bool {
     matches!(unwrap_expr(expr), Expr::Ident(_) | Expr::Member(_) | Expr::Arrow(_) | Expr::Fn(_))
         || matches!(unwrap_expr(expr), Expr::Call(call) if
-            crate::compiled_component::is_static_prop_get_call(call) ||
-            matches!(&call.callee, Callee::Expr(callee) if matches!(callee.as_ref(), Expr::Ident(id) if id.sym == *"_$compiledWithEventModifiers")))
+            crate::compiled_component::is_static_prop_get_call(call))
 }
 
 fn is_delegated_bubbling_event(name: &str) -> bool {
@@ -572,7 +552,7 @@ fn is_delegated_bubbling_event(name: &str) -> bool {
 
 pub(crate) fn is_compiled_delegated_event(attr_name: &str, handler: &Expr) -> bool {
     let Some(spec) = compiled_event_spec(attr_name) else { return false };
-    if spec.capture || spec.once || spec.passive || !is_delegated_bubbling_event(&spec.name) {
+    if spec.capture || !is_delegated_bubbling_event(&spec.name) {
         return false;
     }
     matches!(
@@ -761,9 +741,9 @@ fn emit_compiled_event(
         ),
     ));
 
-    let options = (spec.capture || spec.once || spec.passive).then(|| {
+    let options = spec.capture.then(|| {
         let options = ident(&format!("{}_options", listener.sym));
-        stmts.push(const_decl(options.clone(), compiled_event_options(&spec)));
+        stmts.push(const_decl(options.clone(), capture_event_options()));
         options
     });
 
@@ -825,9 +805,9 @@ fn emit_vapor_event(
         ),
     ));
 
-    let options = (spec.capture || spec.once || spec.passive).then(|| {
+    let options = spec.capture.then(|| {
         let options = ident(&format!("{}_options", listener.sym));
-        stmts.push(const_decl(options.clone(), compiled_event_options(&spec)));
+        stmts.push(const_decl(options.clone(), capture_event_options()));
         options
     });
     let listener_args = || {

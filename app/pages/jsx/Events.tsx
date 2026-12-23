@@ -120,10 +120,7 @@ const Events: FC = () => {
           <div className="card bg-base-100 shadow">
             <div className="card-body gap-3">
               <div role="alert" className="alert alert-info alert-soft">
-                <span>
-                  这是原生 TSX 事件属性写法。若要看 Rue 的 v-on: / r-on:
-                  指令糖、修饰符写法和两者对照，请看 /jsx/v-on-r-on。
-                </span>
+                <span>将函数传给 onClick 或 onKeyUp，处理器会收到原生 DOM 事件。</span>
               </div>
               <Code lang="tsx" code={nativeEventsCode} />
             </div>
@@ -133,13 +130,6 @@ const Events: FC = () => {
         {activeTab.value === 'preview' && (
           <div className="card bg-base-100 shadow">
             <div className="card-body grid gap-6">
-              <div role="alert" className="alert alert-info">
-                <span>
-                  本页只展示原生 TSX 的 onClick / onKeyUp 写法。Rue 指令版与原生 TSX
-                  的逐项对照，已经同步整理到 /jsx/v-on-r-on。
-                </span>
-              </div>
-
               <section className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-xl font-semibold">onClick</h2>

@@ -127,10 +127,6 @@ const flatRoutes: RouteRecordRaw[] = [
     component: routeComponent(() => import('../pages/jsx/VHtmlAndRHtml')),
   },
   {
-    path: '/jsx/v-on-r-on',
-    component: routeComponent(() => import('../pages/jsx/VOnAndROn')),
-  },
-  {
     path: '/jsx/v-model-r-model',
     component: routeComponent(() => import('../pages/jsx/VModelAndRModel')),
   },

@@ -223,7 +223,6 @@ const RUNTIME_CAPABILITIES: &[RuntimeCapability] = &[
     capability("_$insertBefore", RuntimeImportEntry::Dom, true),
     capability("_$createTextWrapper", RuntimeImportEntry::Dom, true),
     capability("_$compiledShowStyle", RuntimeImportEntry::Dom, true),
-    capability("_$compiledWithEventModifiers", RuntimeImportEntry::Events, true),
     capability("_$setAttribute", RuntimeImportEntry::Dom, true),
     capability("_$setClassName", RuntimeImportEntry::Dom, true),
     capability("_$setInnerHTML", RuntimeImportEntry::Dom, true),

@@ -4,11 +4,7 @@
 
 在 Rue 中，我们使用 JSX 的事件处理器属性来监听 DOM 事件并在触发时运行 JavaScript。事件处理器使用 `on` 前缀，例如 `onClick`、`onInput`、`onSubmit` 等。
 
-事件处理器的值可以是以下之一：
-
-1. **内联处理器：** 内联 JavaScript，在事件触发时执行（类似于原生的 `onclick` 属性）。
-
-2. **方法处理器：** 指向组件上定义的方法的函数。
+把函数传给事件属性。写 `onClick={save}` 会在点击时调用 `save`。如果需要传入参数，使用 `onClick={() => save(id)}`。直接写 `onClick={save(id)}` 会在渲染时调用函数。
 
 ## 内联处理器 {#inline-handlers}
 
@@ -46,7 +42,7 @@ const Greeter: FC = () => {
   function greet(event: MouseEvent) {
     alert(`你好 ${name.value}！`)
     // `event` 是原生 DOM 事件
-    if (event) {
+    if (event.target instanceof Element) {
       alert(event.target.tagName)
     }
   }
@@ -104,161 +100,65 @@ const Form: FC = () => {
 }
 ```
 
-## 事件修饰符 {#event-modifiers}
+## 控制默认行为与事件传播 {#event-handling-options}
 
-在事件处理器中调用 `event.preventDefault()` 或 `event.stopPropagation()` 是非常常见的需求。虽然我们可以很容易地在方法中做到这一点，但如果方法能够纯粹关于数据逻辑而不必处理 DOM 事件细节，那会更好。
-
-Rue 的事件指令可以直接声明这些常见修饰需求：
+在处理器中调用 `event.preventDefault()` 可以取消浏览器的默认行为。调用 `event.stopPropagation()` 可以阻止事件继续传播。两者可以独立使用。
 
 ```tsx
-// 阻止事件冒泡
-<button v-on:click-stop="doThis">
-  点击
-</button>
-
-// 阻止默认行为
-<form v-on:submit-prevent="onSubmit">
-  {/* ... */}
+<form
+  onSubmit={event => {
+    event.preventDefault()
+    save()
+  }}
+>
+  <button type="submit">保存</button>
 </form>
+```
 
-// 修饰符可以链式使用
-<a v-on:click-stop-prevent="doThat">
-  链接
-</a>
+当按钮位于可点击的容器中时，可阻止按钮的点击事件冒泡到容器：
 
-// 仅当 event.target 是元素本身时才触发处理器
-// 即不是来自子元素
-<div v-on:click-self="doThat">
-  {/* ... */}
+```tsx
+<div onClick={openDetails}>
+  <button
+    onClick={event => {
+      event.stopPropagation()
+      removeItem()
+    }}
+  >
+    删除
+  </button>
 </div>
 ```
 
-::: tip
-使用修饰符时顺序很重要，因为相关代码以相同顺序生成。因此 `v-on:click-prevent-self` 会阻止元素本身及其子元素的默认行为，而 `v-on:click-self-prevent` 只会阻止元素本身的默认行为。
-:::
+如果只想响应容器自身的点击，在容器处理器中检查 `event.target === event.currentTarget`。
 
-`.capture`、`.once` 和 `.passive` 修饰符镜像 [原生 `addEventListener` 方法的选项](https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener#options)：
+## 键盘与鼠标事件 {#keyboard-and-mouse-events}
 
-```tsx
-// 在添加事件监听器时使用捕获模式
-// 即针对内部元素的事件在此处处理
-// 然后才由该元素处理
-<div onClickCapture={doThis}>
-  {/* ... */}
-</div>
-
-// 点击事件最多触发一次
-<a v-on:click-once="doThis">
-  链接
-</a>
-```
-
-`.passive` 修饰符通常与触摸事件监听器一起用于 [提高移动设备上的性能](https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener#improving_scroll_performance_using_passive_listeners)。
-
-::: tip
-不要同时使用 `.passive` 和 `.prevent`，因为 `.passive` 已经向浏览器表明你*不*打算阻止事件的默认行为，如果你这样做，很可能会看到浏览器的警告。
-:::
-
-## 按键修饰符 {#key-modifiers}
-
-在监听键盘事件时，我们经常需要检查特定的键。Rue 允许在监听键盘事件时添加键修饰符：
+使用 `event.key` 判断按键，使用 `ctrlKey`、`metaKey`、`shiftKey` 和 `altKey` 判断组合键。例如，在文本框中按 Ctrl + Enter 或 Command + Enter 提交：
 
 ```tsx
-// 只有当 `key` 是 `Enter` 时才调用 `submit`
-;<input onKeyUp={e => e.key === 'Enter' && submit()} />
-
-// 或者使用辅助函数
-function onEnter(handler: () => void) {
-  return (e: KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handler()
+<textarea
+  onKeyDown={event => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault()
+      submit()
     }
-  }
-}
-
-;<input onKeyUp={onEnter(submit)} />
-```
-
-你可以直接使用通过 [`KeyboardEvent.key`](https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_key_values) 暴露的任何有效键名作为修饰符，将它们转换为 camelCase。
-
-### 键别名 {#key-aliases}
-
-以下是常用键的快捷方式：
-
-```tsx
-// 常用键处理函数
-const onEnter = (fn: () => void) => (e: KeyboardEvent) => e.key === 'Enter' && fn()
-const onTab = (fn: () => void) => (e: KeyboardEvent) => e.key === 'Tab' && fn()
-const onEsc = (fn: () => void) => (e: KeyboardEvent) => e.key === 'Escape' && fn()
-const onSpace = (fn: () => void) => (e: KeyboardEvent) => e.key === ' ' && fn()
-const onUp = (fn: () => void) => (e: KeyboardEvent) => e.key === 'ArrowUp' && fn()
-const onDown = (fn: () => void) => (e: KeyboardEvent) => e.key === 'ArrowDown' && fn()
-const onLeft = (fn: () => void) => (e: KeyboardEvent) => e.key === 'ArrowLeft' && fn()
-const onRight = (fn: () => void) => (e: KeyboardEvent) => e.key === 'ArrowRight' && fn()
-```
-
-### 系统修饰键 {#system-modifier-keys}
-
-你可以使用以下检查来仅在按下相应修饰键时触发鼠标或键盘事件监听器：
-
-```tsx
-// Alt + Enter
-<input
-  onKeyUp={(e) => e.key === 'Enter' && e.altKey && clear()}
+  }}
 />
-
-// Ctrl + 点击
-<div
-  onClick={(e) => e.ctrlKey && doSomething()}
->
-  做点什么
-</div>
 ```
 
-::: tip 注意
-注意修饰键与普通键不同，当与 `keyup` 事件一起使用时，它们必须在事件发出时被按下。换句话说，`keyup` 配合 Ctrl 只会在你按住 Ctrl 时释放某个键才会触发。如果你只释放 Ctrl 键，它不会触发。
-:::
+在鼠标处理器中，可以用 `event.button` 判断按下的按钮。主按钮、中键和次按钮的值分别为 `0`、`1` 和 `2`。
 
-### 精确修饰符 {#exact-modifier}
+## 捕获阶段 {#listener-options}
 
-你可以精确控制系统修饰键的组合来触发事件：
+默认情况下，点击按钮会先触发按钮的 `onClick`，再冒泡到父元素。要在按钮处理器之前执行代码，可以在父元素上使用 `onClickCapture`。
 
 ```tsx
-// 即使还按下了 Alt 或 Shift 也会触发
-<button
-  onClick={(e) => e.ctrlKey && onClick()}
->
-  A
-</button>
-
-// 只有当 Ctrl 被按下且没有其他键时才会触发
-<button
-  onClick={(e) => e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && onCtrlClick()}
->
-  A
-</button>
-
-// 只有当没有系统修饰键被按下时才会触发
-<button
-  onClick={(e) => !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && onClick()}
->
-  A
-</button>
+<section onClickCapture={logClick}>
+  <button onClick={save}>保存</button>
+</section>
 ```
 
-## 鼠标按钮修饰符 {#mouse-button-modifiers}
+每次点击都会先调用 `logClick`，再调用 `save`。需要只监听一次或声明被动监听时，使用原生 DOM 的 `addEventListener` 选项，并在组件卸载时清理监听器。
 
-你可以通过检查 `event.button` 来限制处理器仅由特定鼠标按钮触发的事件：
-
-```tsx
-// 左键 (0)
-<div onClick={(e) => e.button === 0 && handler()}>左键</div>
-
-// 中键 (1)
-<div onClick={(e) => e.button === 1 && handler()}>中键</div>
-
-// 右键 (2)
-<div onClick={(e) => e.button === 2 && handler()}>右键</div>
-```
-
-注意，`.left`、`.right` 和 `.middle` 修饰符名称基于典型的右手鼠标布局，但实际上分别代表"主"、"辅助"和"次"指针设备事件触发器，而不是实际的物理按钮。因此对于左手鼠标布局，"主"按钮在物理上可能是右边的，但会触发左键修饰符处理器。或者触控板可能用单指点击触发左键处理器，双指点击触发右键处理器，三指点击触发中键处理器。同样，其他设备和事件源生成"鼠标"事件可能有与"左"和"右"完全无关的触发模式。
+查看[事件处理交互示例](/jsx/events)。

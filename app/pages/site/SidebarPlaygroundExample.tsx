@@ -191,11 +191,6 @@ export const SECTIONS_BY_TYPE: Record<'examples', SidebarSection[]> = {
           href: '/jsx/v-html-r-html',
         },
         {
-          id: 'v-on-r-on',
-          title: 'v-on / r-on 指令',
-          href: '/jsx/v-on-r-on',
-        },
-        {
           id: 'v-model-r-model',
           title: 'v-model / r-model 指令',
           href: '/jsx/v-model-r-model',

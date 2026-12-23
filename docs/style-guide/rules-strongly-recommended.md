@@ -631,9 +631,9 @@ const finalPrice = computed(() => basePrice.value - discount.value)
 
 </div>
 
-## 指令写法一致性 {#directive-shorthands}
+## 动态属性与事件处理器 {#directive-shorthands}
 
-**在同一个组件中，事件和动态属性应保持同一种写法。**
+**用 JSX 表达式传递动态值和事件处理函数。**
 
 <div class="style-example style-example-bad">
 <h3>Bad</h3>
@@ -643,7 +643,7 @@ const finalPrice = computed(() => basePrice.value - discount.value)
 ```
 
 ```jsx
-<input r-on:input="onInput($event)" onFocus={onFocus} />
+<input onInput="onInput" onFocus={onFocus} />
 ```
 
 </div>
@@ -657,10 +657,6 @@ const finalPrice = computed(() => basePrice.value - discount.value)
 
 ```jsx
 <input onInput={onInput} onFocus={onFocus} />
-```
-
-```jsx
-<input r-on:input="onInput($event)" r-on:focus="onFocus($event)" />
 ```
 
 </div>
