@@ -33,9 +33,9 @@ use super::template_directive;
 - 目标：在不生成原生 DOM 的前提下，对指令与组件 useSetup 进行形态规整，使后续 Vapor 深编译更简单。
 - 功能：
   1) 指令处理：
-    - `v-show/r-show` → 改写为统一的 `style` 表达式，运行时 `_$compiledShowStyle` 决定隐藏显示
-        - `v-for/r-for` → 改写为标准 `map(...)` 表达式，继续走现有 TSX 列表编译路径
-    - `v-if/v-else-if/v-else` 与 `r-if/r-else-if/r-else` → 连续兄弟 JSX 改写为一个条件表达式容器
+    - `v-show` → 改写为统一的 `style` 表达式，运行时 `_$compiledShowStyle` 决定隐藏显示
+    - `v-for` → 改写为标准 `map(...)` 表达式，继续走现有 TSX 列表编译路径
+    - `v-if/v-else-if/v-else` → 连续兄弟 JSX 改写为一个条件表达式容器
   2) 组件 useSetup 注入：
      - 收集 return 之前的“安全声明与副作用”（常量/函数/已知 watcher 等），插入到返回 JSX 前
      - 白名单与纯度分析结合，避免把带副作用的表达式错误地移动
@@ -210,7 +210,7 @@ impl VisitMut for PreTransform {
 
     fn visit_mut_jsx_opening_element(&mut self, opening: &mut JSXOpeningElement) {
         validate_dom_event_suffixes(opening);
-        // v-show/r-show → 样式驱动显示控制
+        // v-show → 样式驱动显示控制
         show_directive::transform_opening(opening);
     }
 
@@ -223,9 +223,9 @@ impl VisitMut for PreTransform {
         // 小写 <template v-if / v-for / slot> 预先改写为现有的 Template 组件，
         // 以复用后续已有的条件、列表与 slot lowering 路径。
         template_directive::transform_element(el);
-        // v-for/r-for → 标准 map 表达式容器
+        // v-for → 标准 map 表达式容器
         for_directive::transform_element(el);
-        // v-if/v-else-if/v-else 与 r-if/r-else-if/r-else → 条件表达式容器
+        // v-if/v-else-if/v-else → 条件表达式容器
         if_directive::transform_element(el);
     }
 

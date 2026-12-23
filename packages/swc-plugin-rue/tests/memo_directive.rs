@@ -1,4 +1,4 @@
-//! SWC 插件转换行为测试：v-memo / r-memo
+//! SWC 插件转换行为测试：v-memo
 use swc_plugin_rue::{apply, apply_pre};
 
 mod utils;
@@ -12,8 +12,8 @@ const MemoDemo: FC<{ ok: boolean; valueA: number; valueB: string; fallback: stri
   return (
     <div>
       <section v-memo={[props.valueA, props.valueB]}>{props.valueA}</section>
-      <article r-if={props.ok} r-memo="[props.valueB]">{props.valueB}</article>
-      <article r-else r-memo={[]}>{props.fallback}</article>
+      <article v-if={props.ok} v-memo={[props.valueB]}>{props.valueB}</article>
+      <article v-else v-memo={[]}>{props.fallback}</article>
     </div>
   )
 }
@@ -38,7 +38,6 @@ export default MemoDemo
         "props.ok ? _$compiledMemo(\"memo:247:320\", ()=><article>{props.valueB}</article>, [ props.valueB ]) : _$compiledMemo(\"memo:327:381\", ()=><article>{props.fallback}</article>, [])"
     ));
     assert!(!normalized.contains("v-memo"));
-    assert!(!normalized.contains("r-memo"));
 }
 
 #[test]

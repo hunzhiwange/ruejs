@@ -99,32 +99,32 @@ const flatRoutes: RouteRecordRaw[] = [
     component: routeComponent(() => import('../pages/jsx/ConditionalRendering')),
   },
   {
-    path: '/jsx/v-if-r-if',
-    component: routeComponent(() => import('../pages/jsx/VIfAndRIf')),
+    path: '/jsx/v-if',
+    component: routeComponent(() => import('../pages/jsx/VIf')),
   },
   {
-    path: '/jsx/v-show-r-show',
-    component: routeComponent(() => import('../pages/jsx/VShowAndRShow')),
+    path: '/jsx/v-show',
+    component: routeComponent(() => import('../pages/jsx/VShow')),
   },
   {
-    path: '/jsx/v-pre-r-pre',
-    component: routeComponent(() => import('../pages/jsx/VPreAndRPre')),
+    path: '/jsx/v-pre',
+    component: routeComponent(() => import('../pages/jsx/VPre')),
   },
   {
-    path: '/jsx/v-once-r-once',
-    component: routeComponent(() => import('../pages/jsx/VOnceAndROnce')),
+    path: '/jsx/v-once',
+    component: routeComponent(() => import('../pages/jsx/VOnce')),
   },
   {
-    path: '/jsx/v-memo-r-memo',
-    component: routeComponent(() => import('../pages/jsx/VMemoAndRMemo')),
+    path: '/jsx/v-memo',
+    component: routeComponent(() => import('../pages/jsx/VMemo')),
   },
   {
-    path: '/jsx/v-text-r-text',
-    component: routeComponent(() => import('../pages/jsx/VTextAndRText')),
+    path: '/jsx/v-text',
+    component: routeComponent(() => import('../pages/jsx/VText')),
   },
   {
-    path: '/jsx/v-html-r-html',
-    component: routeComponent(() => import('../pages/jsx/VHtmlAndRHtml')),
+    path: '/jsx/v-html',
+    component: routeComponent(() => import('../pages/jsx/VHtml')),
   },
   {
     path: '/examples/form-inputs',
@@ -135,8 +135,8 @@ const flatRoutes: RouteRecordRaw[] = [
     component: routeComponent(() => import('../pages/jsx/ListsAndKeys')),
   },
   {
-    path: '/jsx/v-for-r-for',
-    component: routeComponent(() => import('../pages/jsx/VForAndRFor')),
+    path: '/jsx/v-for',
+    component: routeComponent(() => import('../pages/jsx/VFor')),
   },
   {
     path: '/jsx/template',

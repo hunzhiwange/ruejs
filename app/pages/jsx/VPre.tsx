@@ -2,14 +2,14 @@ import { type FC, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundExample'
 import Code from '../site/components/Code'
 
-const VPreAndRPre: FC = () => {
+const VPre: FC = () => {
   const activeTab = ref<'preview' | 'code'>('preview')
   const phase = ref<'draft' | 'published'>('draft')
   const plan = ref<'pro' | 'basic'>('pro')
 
   return (
     <SidebarPlayground>
-      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-pre / r-pre</h1>
+      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-pre</h1>
 
       <p className="mb-4 opacity-70">
         pre 区域原样显示 JSX 表达式，切换状态不会求值或更新；下方对照区域正常更新。
@@ -45,7 +45,7 @@ const VPreAndRPre: FC = () => {
                 lang="tsx"
                 code={`import { type FC, ref } from '@rue-js/rue';
 
-const VPreAndRPre: FC = () => {
+const VPre: FC = () => {
   const phase = ref<'draft' | 'published'>('draft');
   const plan = ref<'pro' | 'basic'>('pro');
 
@@ -70,8 +70,8 @@ const VPreAndRPre: FC = () => {
         <span v-if={phase.value === 'draft'}>{phase.value}</span>
       </div>
 
-      <div r-pre className="rounded-box border border-dashed border-base-300 p-4">
-        <span r-if={plan.value === 'pro'}>{plan.value}</span>
+      <div v-pre className="rounded-box border border-dashed border-base-300 p-4">
+        <span v-if={plan.value === 'pro'}>{plan.value}</span>
       </div>
 
       <div className="rounded-box border border-base-300 p-4">
@@ -82,7 +82,7 @@ const VPreAndRPre: FC = () => {
   );
 };
 
-export default VPreAndRPre;`}
+export default VPre;`}
               />
             </div>
           </div>
@@ -93,7 +93,7 @@ export default VPreAndRPre;`}
             <div className="card-body grid gap-6">
               <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-xl font-semibold">v-pre / r-pre</h2>
+                  <h2 className="text-xl font-semibold">v-pre</h2>
                   <div className="join">
                     <button
                       className="btn btn-sm join-item"
@@ -139,8 +139,8 @@ export default VPreAndRPre;`}
                   </div>
                   <div className="space-y-2">
                     <div className="text-sm opacity-70">当前套餐：{plan.value}</div>
-                    <div r-pre className="rounded-box border border-dashed border-base-300 p-4">
-                      <span r-if={plan.value === 'pro'}>{plan.value}</span>
+                    <div v-pre className="rounded-box border border-dashed border-base-300 p-4">
+                      <span v-if={plan.value === 'pro'}>{plan.value}</span>
                     </div>
                   </div>
                 </div>
@@ -161,4 +161,4 @@ export default VPreAndRPre;`}
   )
 }
 
-export default VPreAndRPre
+export default VPre

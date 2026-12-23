@@ -2860,8 +2860,8 @@
       "title": "内置指令",
       "sectionTitle": "内置指令",
       "type": "paragraph",
-      "text": "Rue 使用 JSX/TSX 作为主要模板语法，同时在编译阶段支持一组面向 JSX 的内置指令。大多数指令都同时提供 v- 和 r- 前缀，两者语义相同；r- 更贴近 Rue 命名。",
-      "searchText": "内置指令 内置指令 rue 使用 jsx/tsx 作为主要模板语法，同时在编译阶段支持一组面向 jsx 的内置指令。大多数指令都同时提供 v- 和 r- 前缀，两者语义相同；r- 更贴近 rue 命名。 api/built-in-directives"
+      "text": "Rue 的内置视图指令统一使用 v- 前缀。v-if、v-else-if、v-show、v-text、v-html 和 v-memo 的值必须写成 JSX 表达式 {...}。要传入字符串常量，使用 v-text={'Ready'}。v-else、v-once 和 v-pre 不带值。v-for 保留原有的循环语法。",
+      "searchText": "内置指令 内置指令 rue 的内置视图指令统一使用 v- 前缀。v-if、v-else-if、v-show、v-text、v-html 和 v-memo 的值必须写成 jsx 表达式 {...}。要传入字符串常量，使用 v-text={'ready'}。v-else、v-once 和 v-pre 不带值。v-for 保留原有的循环语法。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:2",
@@ -2870,23 +2870,12 @@
       "href": "/api/api/built-in-directives#built-in-directives",
       "title": "内置指令",
       "sectionTitle": "内置指令",
-      "type": "paragraph",
-      "text": "指令值可以使用 JSX 表达式，也可以在部分指令上使用字符串表达式：",
-      "searchText": "内置指令 内置指令 指令值可以使用 jsx 表达式，也可以在部分指令上使用字符串表达式： api/built-in-directives"
+      "type": "code",
+      "text": "<div v-if={ready.value}>Ready</div> <div v-else>Loading</div>",
+      "searchText": "内置指令 内置指令 <div v-if={ready.value}>ready</div> <div v-else>loading</div> api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:3",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#built-in-directives",
-      "title": "内置指令",
-      "sectionTitle": "内置指令",
-      "type": "code",
-      "text": "<div v-if={ready.value}>Ready</div> <div r-if=\"ready.value\">Ready</div>",
-      "searchText": "内置指令 内置指令 <div v-if={ready.value}>ready</div> <div r-if=\"ready.value\">ready</div> api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:4",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#built-in-directives",
@@ -2897,15 +2886,26 @@
       "searchText": "内置指令 内置指令 ::: tip 如果你更习惯原生 jsx，也可以继续使用三元表达式、array.map()、onclick、value/oninput 等写法。下面每个指令都会优先展示 rue 指令写法，并在需要时补充 jsx 等价写法。 ::: api/built-in-directives"
     },
     {
+      "id": "api/built-in-directives:4",
+      "docId": "api/built-in-directives",
+      "route": "/api/api/built-in-directives",
+      "href": "/api/api/built-in-directives#v-text",
+      "title": "内置指令",
+      "sectionTitle": "v-text",
+      "type": "heading",
+      "text": "v-text",
+      "searchText": "内置指令 v-text v-text api/built-in-directives"
+    },
+    {
       "id": "api/built-in-directives:5",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-text",
       "title": "内置指令",
-      "sectionTitle": "v-text / r-text",
-      "type": "heading",
-      "text": "v-text / r-text",
-      "searchText": "内置指令 v-text / r-text v-text / r-text api/built-in-directives"
+      "sectionTitle": "v-text",
+      "type": "paragraph",
+      "text": "更新元素的文本内容。v-text 会替换元素内部子节点。",
+      "searchText": "内置指令 v-text 更新元素的文本内容。v-text 会替换元素内部子节点。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:6",
@@ -2913,10 +2913,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-text",
       "title": "内置指令",
-      "sectionTitle": "v-text / r-text",
-      "type": "paragraph",
-      "text": "更新元素的文本内容。v-text / r-text 会替换元素内部子节点。",
-      "searchText": "内置指令 v-text / r-text 更新元素的文本内容。v-text / r-text 会替换元素内部子节点。 api/built-in-directives"
+      "sectionTitle": "v-text",
+      "type": "code",
+      "text": "import { ref } from '@rue-js/rue' const title = ref('Rue 文本指令') const status = ref('等待同步') export default function Demo() { return ( <section> <h2 v-text={title.value}></h2> <p v-text={status.value}></p> </section> ) }",
+      "searchText": "内置指令 v-text import { ref } from '@rue-js/rue' const title = ref('rue 文本指令') const status = ref('等待同步') export default function demo() { return ( <section> <h2 v-text={title.value}></h2> <p v-text={status.value}></p> </section> ) } api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:7",
@@ -2924,10 +2924,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-text",
       "title": "内置指令",
-      "sectionTitle": "v-text / r-text",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const title = ref('Rue 文本指令') const status = ref('等待同步') export default function Demo() { return ( <section> <h2 v-text=\"title.value\"></h2> <p r-text={status.value}></p> </section> ) }",
-      "searchText": "内置指令 v-text / r-text import { ref } from '@rue-js/rue' const title = ref('rue 文本指令') const status = ref('等待同步') export default function demo() { return ( <section> <h2 v-text=\"title.value\"></h2> <p r-text={status.value}></p> </section> ) } api/built-in-directives"
+      "sectionTitle": "v-text",
+      "type": "paragraph",
+      "text": "JSX 等价写法：",
+      "searchText": "内置指令 v-text jsx 等价写法： api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:8",
@@ -2935,21 +2935,21 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-text",
       "title": "内置指令",
-      "sectionTitle": "v-text / r-text",
-      "type": "paragraph",
-      "text": "JSX 等价写法：",
-      "searchText": "内置指令 v-text / r-text jsx 等价写法： api/built-in-directives"
+      "sectionTitle": "v-text",
+      "type": "code",
+      "text": "<h2>{title.value}</h2> <p>{status.value}</p>",
+      "searchText": "内置指令 v-text <h2>{title.value}</h2> <p>{status.value}</p> api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:9",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-text",
+      "href": "/api/api/built-in-directives#v-html",
       "title": "内置指令",
-      "sectionTitle": "v-text / r-text",
-      "type": "code",
-      "text": "<h2>{title.value}</h2> <p>{status.value}</p>",
-      "searchText": "内置指令 v-text / r-text <h2>{title.value}</h2> <p>{status.value}</p> api/built-in-directives"
+      "sectionTitle": "v-html",
+      "type": "heading",
+      "text": "v-html",
+      "searchText": "内置指令 v-html v-html api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:10",
@@ -2957,10 +2957,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-html",
       "title": "内置指令",
-      "sectionTitle": "v-html / r-html",
-      "type": "heading",
-      "text": "v-html / r-html",
-      "searchText": "内置指令 v-html / r-html v-html / r-html api/built-in-directives"
+      "sectionTitle": "v-html",
+      "type": "paragraph",
+      "text": "更新元素的 HTML 内容。v-html 会被编译为 dangerouslySetInnerHTML。",
+      "searchText": "内置指令 v-html 更新元素的 html 内容。v-html 会被编译为 dangerouslysetinnerhtml。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:11",
@@ -2968,10 +2968,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-html",
       "title": "内置指令",
-      "sectionTitle": "v-html / r-html",
-      "type": "paragraph",
-      "text": "更新元素的 HTML 内容。v-html / r-html 会被编译为 dangerouslySetInnerHTML。",
-      "searchText": "内置指令 v-html / r-html 更新元素的 html 内容。v-html / r-html 会被编译为 dangerouslysetinnerhtml。 api/built-in-directives"
+      "sectionTitle": "v-html",
+      "type": "code",
+      "text": "import { ref } from '@rue-js/rue' const articleHtml = ref('<strong>草稿</strong><span> 文档仍在编辑中。</span>') const badgeHtml = ref('<strong>Pro</strong><span> 专业版在线</span>') export default function Demo() { return ( <section> <div v-html={articleHtml.value} className=\"alert alert-info\"></div> <p v-html={badgeHtml.value} className=\"badge badge-success\"></p> </section> ) }",
+      "searchText": "内置指令 v-html import { ref } from '@rue-js/rue' const articlehtml = ref('<strong>草稿</strong><span> 文档仍在编辑中。</span>') const badgehtml = ref('<strong>pro</strong><span> 专业版在线</span>') export default function demo() { return ( <section> <div v-html={articlehtml.value} classname=\"alert alert-info\"></div> <p v-html={badgehtml.value} classname=\"badge badge-success\"></p> </section> ) } api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:12",
@@ -2979,10 +2979,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-html",
       "title": "内置指令",
-      "sectionTitle": "v-html / r-html",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const articleHtml = ref('<strong>草稿</strong><span> 文档仍在编辑中。</span>') const badgeHtml = ref('<strong>Pro</strong><span> 专业版在线</span>') export default function Demo() { return ( <section> <div v-html=\"articleHtml.value\" className=\"alert alert-info\"></div> <p r-html={badgeHtml.value} className=\"badge badge-success\"></p> </section> ) }",
-      "searchText": "内置指令 v-html / r-html import { ref } from '@rue-js/rue' const articlehtml = ref('<strong>草稿</strong><span> 文档仍在编辑中。</span>') const badgehtml = ref('<strong>pro</strong><span> 专业版在线</span>') export default function demo() { return ( <section> <div v-html=\"articlehtml.value\" classname=\"alert alert-info\"></div> <p r-html={badgehtml.value} classname=\"badge badge-success\"></p> </section> ) } api/built-in-directives"
+      "sectionTitle": "v-html",
+      "type": "paragraph",
+      "text": "JSX 等价写法：",
+      "searchText": "内置指令 v-html jsx 等价写法： api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:13",
@@ -2990,10 +2990,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-html",
       "title": "内置指令",
-      "sectionTitle": "v-html / r-html",
-      "type": "paragraph",
-      "text": "JSX 等价写法：",
-      "searchText": "内置指令 v-html / r-html jsx 等价写法： api/built-in-directives"
+      "sectionTitle": "v-html",
+      "type": "code",
+      "text": "<div dangerouslySetInnerHTML={{ __html: articleHtml.value }} />",
+      "searchText": "内置指令 v-html <div dangerouslysetinnerhtml={{ __html: articlehtml.value }} /> api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:14",
@@ -3001,21 +3001,21 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-html",
       "title": "内置指令",
-      "sectionTitle": "v-html / r-html",
-      "type": "code",
-      "text": "<div dangerouslySetInnerHTML={{ __html: articleHtml.value }} />",
-      "searchText": "内置指令 v-html / r-html <div dangerouslysetinnerhtml={{ __html: articlehtml.value }} /> api/built-in-directives"
+      "sectionTitle": "v-html",
+      "type": "paragraph",
+      "text": "::: warning 安全提示 动态渲染任意 HTML 可能导致 XSS 攻击。只在受信任内容上使用 v-html，不要渲染未经处理的用户输入。 :::",
+      "searchText": "内置指令 v-html ::: warning 安全提示 动态渲染任意 html 可能导致 xss 攻击。只在受信任内容上使用 v-html，不要渲染未经处理的用户输入。 ::: api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:15",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-html",
+      "href": "/api/api/built-in-directives#v-show",
       "title": "内置指令",
-      "sectionTitle": "v-html / r-html",
-      "type": "paragraph",
-      "text": "::: warning 安全提示 动态渲染任意 HTML 可能导致 XSS 攻击。只在受信任内容上使用 v-html / r-html，不要渲染未经处理的用户输入。 :::",
-      "searchText": "内置指令 v-html / r-html ::: warning 安全提示 动态渲染任意 html 可能导致 xss 攻击。只在受信任内容上使用 v-html / r-html，不要渲染未经处理的用户输入。 ::: api/built-in-directives"
+      "sectionTitle": "v-show",
+      "type": "heading",
+      "text": "v-show",
+      "searchText": "内置指令 v-show v-show api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:16",
@@ -3023,10 +3023,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-show",
       "title": "内置指令",
-      "sectionTitle": "v-show / r-show",
-      "type": "heading",
-      "text": "v-show / r-show",
-      "searchText": "内置指令 v-show / r-show v-show / r-show api/built-in-directives"
+      "sectionTitle": "v-show",
+      "type": "paragraph",
+      "text": "根据表达式切换元素的 display，但不会销毁节点，适合频繁显示/隐藏且需要保留 DOM 状态的内容。",
+      "searchText": "内置指令 v-show 根据表达式切换元素的 display，但不会销毁节点，适合频繁显示/隐藏且需要保留 dom 状态的内容。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:17",
@@ -3034,10 +3034,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-show",
       "title": "内置指令",
-      "sectionTitle": "v-show / r-show",
-      "type": "paragraph",
-      "text": "根据表达式切换元素的 display，但不会销毁节点，适合频繁显示/隐藏且需要保留 DOM 状态的内容。",
-      "searchText": "内置指令 v-show / r-show 根据表达式切换元素的 display，但不会销毁节点，适合频繁显示/隐藏且需要保留 dom 状态的内容。 api/built-in-directives"
+      "sectionTitle": "v-show",
+      "type": "code",
+      "text": "import { ref } from '@rue-js/rue' const showChart = ref(true) const showNotice = ref(false) export default function Demo() { return ( <section> <div v-show={showChart.value} className=\"panel\"> 图表面板 </div> <p v-show={showNotice.value} className=\"notice\"> 通知内容 </p> </section> ) }",
+      "searchText": "内置指令 v-show import { ref } from '@rue-js/rue' const showchart = ref(true) const shownotice = ref(false) export default function demo() { return ( <section> <div v-show={showchart.value} classname=\"panel\"> 图表面板 </div> <p v-show={shownotice.value} classname=\"notice\"> 通知内容 </p> </section> ) } api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:18",
@@ -3045,10 +3045,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-show",
       "title": "内置指令",
-      "sectionTitle": "v-show / r-show",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const showChart = ref(true) const showNotice = ref(false) export default function Demo() { return ( <section> <div v-show={showChart.value} className=\"panel\"> 图表面板 </div> <p r-show={showNotice.value} className=\"notice\"> 通知内容 </p> </section> ) }",
-      "searchText": "内置指令 v-show / r-show import { ref } from '@rue-js/rue' const showchart = ref(true) const shownotice = ref(false) export default function demo() { return ( <section> <div v-show={showchart.value} classname=\"panel\"> 图表面板 </div> <p r-show={shownotice.value} classname=\"notice\"> 通知内容 </p> </section> ) } api/built-in-directives"
+      "sectionTitle": "v-show",
+      "type": "paragraph",
+      "text": "JSX 等价写法：",
+      "searchText": "内置指令 v-show jsx 等价写法： api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:19",
@@ -3056,21 +3056,21 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-show",
       "title": "内置指令",
-      "sectionTitle": "v-show / r-show",
-      "type": "paragraph",
-      "text": "JSX 等价写法：",
-      "searchText": "内置指令 v-show / r-show jsx 等价写法： api/built-in-directives"
+      "sectionTitle": "v-show",
+      "type": "code",
+      "text": "<div style={{ display: showChart.value ? undefined : 'none' }}>图表面板</div>",
+      "searchText": "内置指令 v-show <div style={{ display: showchart.value ? undefined : 'none' }}>图表面板</div> api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:20",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-show",
+      "href": "/api/api/built-in-directives#v-if",
       "title": "内置指令",
-      "sectionTitle": "v-show / r-show",
-      "type": "code",
-      "text": "<div style={{ display: showChart.value ? undefined : 'none' }}>图表面板</div>",
-      "searchText": "内置指令 v-show / r-show <div style={{ display: showchart.value ? undefined : 'none' }}>图表面板</div> api/built-in-directives"
+      "sectionTitle": "v-if",
+      "type": "heading",
+      "text": "v-if",
+      "searchText": "内置指令 v-if v-if api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:21",
@@ -3078,10 +3078,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-if",
       "title": "内置指令",
-      "sectionTitle": "v-if / r-if",
-      "type": "heading",
-      "text": "v-if / r-if",
-      "searchText": "内置指令 v-if / r-if v-if / r-if api/built-in-directives"
+      "sectionTitle": "v-if",
+      "type": "paragraph",
+      "text": "根据表达式决定是否渲染当前元素。v-if 会创建条件分支，不满足条件时不会保留对应节点。",
+      "searchText": "内置指令 v-if 根据表达式决定是否渲染当前元素。v-if 会创建条件分支，不满足条件时不会保留对应节点。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:22",
@@ -3089,10 +3089,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-if",
       "title": "内置指令",
-      "sectionTitle": "v-if / r-if",
-      "type": "paragraph",
-      "text": "根据表达式决定是否渲染当前元素。v-if / r-if 会创建条件分支，不满足条件时不会保留对应节点。",
-      "searchText": "内置指令 v-if / r-if 根据表达式决定是否渲染当前元素。v-if / r-if 会创建条件分支，不满足条件时不会保留对应节点。 api/built-in-directives"
+      "sectionTitle": "v-if",
+      "type": "code",
+      "text": "import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'review' | 'published'>('draft') const plan = ref<'pro' | 'basic' | 'offline'>('pro') export default function Demo() { return ( <section> <div v-if={phase.value === 'draft'} className=\"alert alert-info\"> 草稿中 </div> <p v-if={plan.value === 'pro'} className=\"badge badge-success\"> 专业版在线 </p> </section> ) }",
+      "searchText": "内置指令 v-if import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'review' | 'published'>('draft') const plan = ref<'pro' | 'basic' | 'offline'>('pro') export default function demo() { return ( <section> <div v-if={phase.value === 'draft'} classname=\"alert alert-info\"> 草稿中 </div> <p v-if={plan.value === 'pro'} classname=\"badge badge-success\"> 专业版在线 </p> </section> ) } api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:23",
@@ -3100,21 +3100,21 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-if",
       "title": "内置指令",
-      "sectionTitle": "v-if / r-if",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'review' | 'published'>('draft') const plan = ref<'pro' | 'basic' | 'offline'>('pro') export default function Demo() { return ( <section> <div v-if={phase.value === 'draft'} className=\"alert alert-info\"> 草稿中 </div> <p r-if={plan.value === 'pro'} className=\"badge badge-success\"> 专业版在线 </p> </section> ) }",
-      "searchText": "内置指令 v-if / r-if import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'review' | 'published'>('draft') const plan = ref<'pro' | 'basic' | 'offline'>('pro') export default function demo() { return ( <section> <div v-if={phase.value === 'draft'} classname=\"alert alert-info\"> 草稿中 </div> <p r-if={plan.value === 'pro'} classname=\"badge badge-success\"> 专业版在线 </p> </section> ) } api/built-in-directives"
+      "sectionTitle": "v-if",
+      "type": "paragraph",
+      "text": "完整交互示例见 v-if 指令页面。",
+      "searchText": "内置指令 v-if 完整交互示例见 v-if 指令页面。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:24",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-if",
+      "href": "/api/api/built-in-directives#v-else-if",
       "title": "内置指令",
-      "sectionTitle": "v-if / r-if",
-      "type": "paragraph",
-      "text": "完整交互示例见 v-if / r-if 指令页面。",
-      "searchText": "内置指令 v-if / r-if 完整交互示例见 v-if / r-if 指令页面。 api/built-in-directives"
+      "sectionTitle": "v-else-if",
+      "type": "heading",
+      "text": "v-else-if",
+      "searchText": "内置指令 v-else-if v-else-if api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:25",
@@ -3122,10 +3122,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-else-if",
       "title": "内置指令",
-      "sectionTitle": "v-else-if / r-else-if",
-      "type": "heading",
-      "text": "v-else-if / r-else-if",
-      "searchText": "内置指令 v-else-if / r-else-if v-else-if / r-else-if api/built-in-directives"
+      "sectionTitle": "v-else-if",
+      "type": "paragraph",
+      "text": "用于紧跟在 v-if 后的条件分支。中间只能有空白文本，不能插入其他节点或表达式。",
+      "searchText": "内置指令 v-else-if 用于紧跟在 v-if 后的条件分支。中间只能有空白文本，不能插入其他节点或表达式。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:26",
@@ -3133,10 +3133,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-else-if",
       "title": "内置指令",
-      "sectionTitle": "v-else-if / r-else-if",
-      "type": "paragraph",
-      "text": "用于紧跟在 v-if / r-if 后的条件分支。中间只能有空白文本，不能插入其他节点或表达式。",
-      "searchText": "内置指令 v-else-if / r-else-if 用于紧跟在 v-if / r-if 后的条件分支。中间只能有空白文本，不能插入其他节点或表达式。 api/built-in-directives"
+      "sectionTitle": "v-else-if",
+      "type": "code",
+      "text": "<section> <div v-if={phase.value === 'draft'} className=\"alert alert-info\"> 草稿中 </div> <div v-else-if={phase.value === 'review'} className=\"alert alert-warning\"> 审核中 </div> <div v-else className=\"alert alert-success\"> 已发布 </div> <p v-if={plan.value === 'pro'} className=\"badge badge-success\"> 专业版在线 </p> <p v-else-if={plan.value === 'basic'} className=\"badge badge-info\"> 标准版在线 </p> <p v-else className=\"badge badge-error\"> 当前离线 </p> </section>",
+      "searchText": "内置指令 v-else-if <section> <div v-if={phase.value === 'draft'} classname=\"alert alert-info\"> 草稿中 </div> <div v-else-if={phase.value === 'review'} classname=\"alert alert-warning\"> 审核中 </div> <div v-else classname=\"alert alert-success\"> 已发布 </div> <p v-if={plan.value === 'pro'} classname=\"badge badge-success\"> 专业版在线 </p> <p v-else-if={plan.value === 'basic'} classname=\"badge badge-info\"> 标准版在线 </p> <p v-else classname=\"badge badge-error\"> 当前离线 </p> </section> api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:27",
@@ -3144,10 +3144,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-else-if",
       "title": "内置指令",
-      "sectionTitle": "v-else-if / r-else-if",
-      "type": "code",
-      "text": "<section> <div v-if={phase.value === 'draft'} className=\"alert alert-info\"> 草稿中 </div> <div v-else-if={phase.value === 'review'} className=\"alert alert-warning\"> 审核中 </div> <div v-else className=\"alert alert-success\"> 已发布 </div> <p r-if={plan.value === 'pro'} className=\"badge badge-success\"> 专业版在线 </p> <p r-else-if={plan.value === 'basic'} className=\"badge badge-info\"> 标准版在线 </p> <p r-else className=\"badge badge-error\"> 当前离线 </p> </section>",
-      "searchText": "内置指令 v-else-if / r-else-if <section> <div v-if={phase.value === 'draft'} classname=\"alert alert-info\"> 草稿中 </div> <div v-else-if={phase.value === 'review'} classname=\"alert alert-warning\"> 审核中 </div> <div v-else classname=\"alert alert-success\"> 已发布 </div> <p r-if={plan.value === 'pro'} classname=\"badge badge-success\"> 专业版在线 </p> <p r-else-if={plan.value === 'basic'} classname=\"badge badge-info\"> 标准版在线 </p> <p r-else classname=\"badge badge-error\"> 当前离线 </p> </section> api/built-in-directives"
+      "sectionTitle": "v-else-if",
+      "type": "paragraph",
+      "text": "JSX 等价写法：",
+      "searchText": "内置指令 v-else-if jsx 等价写法： api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:28",
@@ -3155,21 +3155,21 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-else-if",
       "title": "内置指令",
-      "sectionTitle": "v-else-if / r-else-if",
-      "type": "paragraph",
-      "text": "JSX 等价写法：",
-      "searchText": "内置指令 v-else-if / r-else-if jsx 等价写法： api/built-in-directives"
+      "sectionTitle": "v-else-if",
+      "type": "code",
+      "text": "{ phase.value === 'draft' ? ( <div>草稿中</div> ) : phase.value === 'review' ? ( <div>审核中</div> ) : ( <div>已发布</div> ) }",
+      "searchText": "内置指令 v-else-if { phase.value === 'draft' ? ( <div>草稿中</div> ) : phase.value === 'review' ? ( <div>审核中</div> ) : ( <div>已发布</div> ) } api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:29",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-else-if",
+      "href": "/api/api/built-in-directives#v-else",
       "title": "内置指令",
-      "sectionTitle": "v-else-if / r-else-if",
-      "type": "code",
-      "text": "{ phase.value === 'draft' ? ( <div>草稿中</div> ) : phase.value === 'review' ? ( <div>审核中</div> ) : ( <div>已发布</div> ) }",
-      "searchText": "内置指令 v-else-if / r-else-if { phase.value === 'draft' ? ( <div>草稿中</div> ) : phase.value === 'review' ? ( <div>审核中</div> ) : ( <div>已发布</div> ) } api/built-in-directives"
+      "sectionTitle": "v-else",
+      "type": "heading",
+      "text": "v-else",
+      "searchText": "内置指令 v-else v-else api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:30",
@@ -3177,10 +3177,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-else",
       "title": "内置指令",
-      "sectionTitle": "v-else / r-else",
-      "type": "heading",
-      "text": "v-else / r-else",
-      "searchText": "内置指令 v-else / r-else v-else / r-else api/built-in-directives"
+      "sectionTitle": "v-else",
+      "type": "paragraph",
+      "text": "用于 v-if 条件链的兜底分支，不需要传入值。",
+      "searchText": "内置指令 v-else 用于 v-if 条件链的兜底分支，不需要传入值。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:31",
@@ -3188,21 +3188,21 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-else",
       "title": "内置指令",
-      "sectionTitle": "v-else / r-else",
-      "type": "paragraph",
-      "text": "用于 v-if / r-if 条件链的兜底分支，不需要传入值。",
-      "searchText": "内置指令 v-else / r-else 用于 v-if / r-if 条件链的兜底分支，不需要传入值。 api/built-in-directives"
+      "sectionTitle": "v-else",
+      "type": "code",
+      "text": "<div v-if={ready.value}>Ready</div> <div v-else>Loading</div> <div v-if={online.value}>Online</div> <div v-else>Offline</div>",
+      "searchText": "内置指令 v-else <div v-if={ready.value}>ready</div> <div v-else>loading</div> <div v-if={online.value}>online</div> <div v-else>offline</div> api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:32",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-else",
+      "href": "/api/api/built-in-directives#v-for",
       "title": "内置指令",
-      "sectionTitle": "v-else / r-else",
-      "type": "code",
-      "text": "<div v-if={ready.value}>Ready</div> <div v-else>Loading</div> <div r-if={online.value}>Online</div> <div r-else>Offline</div>",
-      "searchText": "内置指令 v-else / r-else <div v-if={ready.value}>ready</div> <div v-else>loading</div> <div r-if={online.value}>online</div> <div r-else>offline</div> api/built-in-directives"
+      "sectionTitle": "v-for",
+      "type": "heading",
+      "text": "v-for",
+      "searchText": "内置指令 v-for v-for api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:33",
@@ -3210,10 +3210,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-for",
       "title": "内置指令",
-      "sectionTitle": "v-for / r-for",
-      "type": "heading",
-      "text": "v-for / r-for",
-      "searchText": "内置指令 v-for / r-for v-for / r-for api/built-in-directives"
+      "sectionTitle": "v-for",
+      "type": "paragraph",
+      "text": "遍历数组、对象或数字范围。表达式沿用 item in source、(item, index) in source、(value, key) in object 这类写法。",
+      "searchText": "内置指令 v-for 遍历数组、对象或数字范围。表达式沿用 item in source、(item, index) in source、(value, key) in object 这类写法。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:34",
@@ -3221,10 +3221,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-for",
       "title": "内置指令",
-      "sectionTitle": "v-for / r-for",
+      "sectionTitle": "v-for",
       "type": "paragraph",
-      "text": "遍历数组、对象或数字范围。表达式沿用 item in source、(item, index) in source、(value, key) in object 这类写法。",
-      "searchText": "内置指令 v-for / r-for 遍历数组、对象或数字范围。表达式沿用 item in source、(item, index) in source、(value, key) in object 这类写法。 api/built-in-directives"
+      "text": "::: tip v-for 的局部变量由 Rue 编译转换引入。如果你的 TypeScript 检查流程直接读取转换前源码，可能需要在示例文件中临时使用 // @ts-nocheck。 :::",
+      "searchText": "内置指令 v-for ::: tip v-for 的局部变量由 rue 编译转换引入。如果你的 typescript 检查流程直接读取转换前源码，可能需要在示例文件中临时使用 // @ts-nocheck。 ::: api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:35",
@@ -3232,10 +3232,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-for",
       "title": "内置指令",
-      "sectionTitle": "v-for / r-for",
-      "type": "paragraph",
-      "text": "::: tip v-for / r-for 的局部变量由 Rue 编译转换引入。如果你的 TypeScript 检查流程直接读取转换前源码，可能需要在示例文件中临时使用 // @ts-nocheck。 :::",
-      "searchText": "内置指令 v-for / r-for ::: tip v-for / r-for 的局部变量由 rue 编译转换引入。如果你的 typescript 检查流程直接读取转换前源码，可能需要在示例文件中临时使用 // @ts-nocheck。 ::: api/built-in-directives"
+      "sectionTitle": "v-for",
+      "type": "code",
+      "text": "import { ref } from '@rue-js/rue' const fruits = ref([ { id: 1, name: 'Apple' }, { id: 2, name: 'Banana' }, { id: 3, name: 'Cherry' }, ]) const meta = { framework: 'Rue', renderer: 'Vapor', } const count = ref(3) export default function Demo() { return ( <section> <ul> <li v-for=\"(item, index) in fruits.value\" key={item.id}> {index + 1}. {item.name} </li> </ul> <span v-for=\"(value, key) in meta\" key={key}> {key}: {value} </span> <span v-for=\"step in count.value\" key={step}> Step {step} </span> </section> ) }",
+      "searchText": "内置指令 v-for import { ref } from '@rue-js/rue' const fruits = ref([ { id: 1, name: 'apple' }, { id: 2, name: 'banana' }, { id: 3, name: 'cherry' }, ]) const meta = { framework: 'rue', renderer: 'vapor', } const count = ref(3) export default function demo() { return ( <section> <ul> <li v-for=\"(item, index) in fruits.value\" key={item.id}> {index + 1}. {item.name} </li> </ul> <span v-for=\"(value, key) in meta\" key={key}> {key}: {value} </span> <span v-for=\"step in count.value\" key={step}> step {step} </span> </section> ) } api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:36",
@@ -3243,10 +3243,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-for",
       "title": "内置指令",
-      "sectionTitle": "v-for / r-for",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const fruits = ref([ { id: 1, name: 'Apple' }, { id: 2, name: 'Banana' }, { id: 3, name: 'Cherry' }, ]) const meta = { framework: 'Rue', renderer: 'Vapor', } const count = ref(3) export default function Demo() { return ( <section> <ul> <li v-for=\"(item, index) in fruits.value\" key={item.id}> {index + 1}. {item.name} </li> </ul> <span r-for=\"(value, key) in meta\" key={key}> {key}: {value} </span> <span v-for=\"step in count.value\" key={step}> Step {step} </span> </section> ) }",
-      "searchText": "内置指令 v-for / r-for import { ref } from '@rue-js/rue' const fruits = ref([ { id: 1, name: 'apple' }, { id: 2, name: 'banana' }, { id: 3, name: 'cherry' }, ]) const meta = { framework: 'rue', renderer: 'vapor', } const count = ref(3) export default function demo() { return ( <section> <ul> <li v-for=\"(item, index) in fruits.value\" key={item.id}> {index + 1}. {item.name} </li> </ul> <span r-for=\"(value, key) in meta\" key={key}> {key}: {value} </span> <span v-for=\"step in count.value\" key={step}> step {step} </span> </section> ) } api/built-in-directives"
+      "sectionTitle": "v-for",
+      "type": "paragraph",
+      "text": "JSX 等价写法：",
+      "searchText": "内置指令 v-for jsx 等价写法： api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:37",
@@ -3254,10 +3254,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-for",
       "title": "内置指令",
-      "sectionTitle": "v-for / r-for",
-      "type": "paragraph",
-      "text": "JSX 等价写法：",
-      "searchText": "内置指令 v-for / r-for jsx 等价写法： api/built-in-directives"
+      "sectionTitle": "v-for",
+      "type": "code",
+      "text": "<ul> {fruits.value.map((item, index) => ( <li key={item.id}> {index + 1}. {item.name} </li> ))} </ul>",
+      "searchText": "内置指令 v-for <ul> {fruits.value.map((item, index) => ( <li key={item.id}> {index + 1}. {item.name} </li> ))} </ul> api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:38",
@@ -3265,24 +3265,13 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-for",
       "title": "内置指令",
-      "sectionTitle": "v-for / r-for",
-      "type": "code",
-      "text": "<ul> {fruits.value.map((item, index) => ( <li key={item.id}> {index + 1}. {item.name} </li> ))} </ul>",
-      "searchText": "内置指令 v-for / r-for <ul> {fruits.value.map((item, index) => ( <li key={item.id}> {index + 1}. {item.name} </li> ))} </ul> api/built-in-directives"
+      "sectionTitle": "v-for",
+      "type": "paragraph",
+      "text": "完整交互示例见 v-for 指令页面。",
+      "searchText": "内置指令 v-for 完整交互示例见 v-for 指令页面。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:39",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-for",
-      "title": "内置指令",
-      "sectionTitle": "v-for / r-for",
-      "type": "paragraph",
-      "text": "完整交互示例见 v-for / r-for 指令页面。",
-      "searchText": "内置指令 v-for / r-for 完整交互示例见 v-for / r-for 指令页面。 api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:40",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3293,7 +3282,7 @@
       "searchText": "内置指令 v-slot v-slot api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:41",
+      "id": "api/built-in-directives:40",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3304,7 +3293,7 @@
       "searchText": "内置指令 v-slot rue 组件通常通过 jsx 子元素、render props 或显式的 slot 属性表达插槽内容。对于 tsx，优先使用组件约定，而不是 v-slot。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:42",
+      "id": "api/built-in-directives:41",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3315,7 +3304,7 @@
       "searchText": "内置指令 v-slot <panel> <h2 slot=\"header\">标题</h2> <p>默认内容</p> <button slot=\"footer\">确认</button> </panel> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:43",
+      "id": "api/built-in-directives:42",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3326,7 +3315,7 @@
       "searchText": "内置指令 v-slot 使用 render props 时： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:44",
+      "id": "api/built-in-directives:43",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3337,15 +3326,26 @@
       "searchText": "内置指令 v-slot <dataprovider>{({ data }) => <pre>{json.stringify(data, null, 2)}</pre>}</dataprovider> api/built-in-directives"
     },
     {
+      "id": "api/built-in-directives:44",
+      "docId": "api/built-in-directives",
+      "route": "/api/api/built-in-directives",
+      "href": "/api/api/built-in-directives#v-pre",
+      "title": "内置指令",
+      "sectionTitle": "v-pre",
+      "type": "heading",
+      "text": "v-pre",
+      "searchText": "内置指令 v-pre v-pre api/built-in-directives"
+    },
+    {
       "id": "api/built-in-directives:45",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
       "title": "内置指令",
-      "sectionTitle": "v-pre / r-pre",
-      "type": "heading",
-      "text": "v-pre / r-pre",
-      "searchText": "内置指令 v-pre / r-pre v-pre / r-pre api/built-in-directives"
+      "sectionTitle": "v-pre",
+      "type": "paragraph",
+      "text": "跳过当前元素及其子树中的 Rue 指令改写，并将 JSX 插值表达式按原始文本显示。例如 {phase.value} 显示为字面文本，不会读取变量或响应更新；HTML 元素仍正常渲染。表达式属性保留为文本，展开属性不会执行。",
+      "searchText": "内置指令 v-pre 跳过当前元素及其子树中的 rue 指令改写，并将 jsx 插值表达式按原始文本显示。例如 {phase.value} 显示为字面文本，不会读取变量或响应更新；html 元素仍正常渲染。表达式属性保留为文本，展开属性不会执行。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:46",
@@ -3353,10 +3353,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
       "title": "内置指令",
-      "sectionTitle": "v-pre / r-pre",
-      "type": "paragraph",
-      "text": "跳过当前元素及其子树中的 Rue 指令改写，并将 JSX 插值表达式按原始文本显示。例如 {phase.value} 显示为字面文本，不会读取变量或响应更新；HTML 元素仍正常渲染。表达式属性保留为文本，展开属性不会执行。",
-      "searchText": "内置指令 v-pre / r-pre 跳过当前元素及其子树中的 rue 指令改写，并将 jsx 插值表达式按原始文本显示。例如 {phase.value} 显示为字面文本，不会读取变量或响应更新；html 元素仍正常渲染。表达式属性保留为文本，展开属性不会执行。 api/built-in-directives"
+      "sectionTitle": "v-pre",
+      "type": "code",
+      "text": "import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'published'>('draft') const plan = ref<'pro' | 'basic'>('pro') export default function Demo() { return ( <section> <div v-pre> <span v-if={phase.value === 'draft'}>{phase.value}</span> </div> <div v-pre> <span v-if={plan.value === 'pro'}>{plan.value}</span> </div> </section> ) }",
+      "searchText": "内置指令 v-pre import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'published'>('draft') const plan = ref<'pro' | 'basic'>('pro') export default function demo() { return ( <section> <div v-pre> <span v-if={phase.value === 'draft'}>{phase.value}</span> </div> <div v-pre> <span v-if={plan.value === 'pro'}>{plan.value}</span> </div> </section> ) } api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:47",
@@ -3364,21 +3364,21 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
       "title": "内置指令",
-      "sectionTitle": "v-pre / r-pre",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'published'>('draft') const plan = ref<'pro' | 'basic'>('pro') export default function Demo() { return ( <section> <div v-pre> <span v-if={phase.value === 'draft'}>{phase.value}</span> </div> <div r-pre> <span r-if={plan.value === 'pro'}>{plan.value}</span> </div> </section> ) }",
-      "searchText": "内置指令 v-pre / r-pre import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'published'>('draft') const plan = ref<'pro' | 'basic'>('pro') export default function demo() { return ( <section> <div v-pre> <span v-if={phase.value === 'draft'}>{phase.value}</span> </div> <div r-pre> <span r-if={plan.value === 'pro'}>{plan.value}</span> </div> </section> ) } api/built-in-directives"
+      "sectionTitle": "v-pre",
+      "type": "paragraph",
+      "text": "完整交互示例见 v-pre 指令页面。",
+      "searchText": "内置指令 v-pre 完整交互示例见 v-pre 指令页面。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:48",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-pre",
+      "href": "/api/api/built-in-directives#v-once",
       "title": "内置指令",
-      "sectionTitle": "v-pre / r-pre",
-      "type": "paragraph",
-      "text": "完整交互示例见 v-pre / r-pre 指令页面。",
-      "searchText": "内置指令 v-pre / r-pre 完整交互示例见 v-pre / r-pre 指令页面。 api/built-in-directives"
+      "sectionTitle": "v-once",
+      "type": "heading",
+      "text": "v-once",
+      "searchText": "内置指令 v-once v-once api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:49",
@@ -3386,10 +3386,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
       "title": "内置指令",
-      "sectionTitle": "v-once / r-once",
-      "type": "heading",
-      "text": "v-once / r-once",
-      "searchText": "内置指令 v-once / r-once v-once / r-once api/built-in-directives"
+      "sectionTitle": "v-once",
+      "type": "paragraph",
+      "text": "只渲染一次当前元素内容，后续响应式更新不会重新计算这段子树。",
+      "searchText": "内置指令 v-once 只渲染一次当前元素内容，后续响应式更新不会重新计算这段子树。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:50",
@@ -3397,10 +3397,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
       "title": "内置指令",
-      "sectionTitle": "v-once / r-once",
-      "type": "paragraph",
-      "text": "只渲染一次当前元素内容，后续响应式更新不会重新计算这段子树。",
-      "searchText": "内置指令 v-once / r-once 只渲染一次当前元素内容，后续响应式更新不会重新计算这段子树。 api/built-in-directives"
+      "sectionTitle": "v-once",
+      "type": "code",
+      "text": "import { ref } from '@rue-js/rue' const message = ref('首次渲染') const count = ref(0) export default function Demo() { return ( <section> <span v-once>{message.value}</span> <strong v-once>count: {count.value}</strong> </section> ) }",
+      "searchText": "内置指令 v-once import { ref } from '@rue-js/rue' const message = ref('首次渲染') const count = ref(0) export default function demo() { return ( <section> <span v-once>{message.value}</span> <strong v-once>count: {count.value}</strong> </section> ) } api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:51",
@@ -3408,10 +3408,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
       "title": "内置指令",
-      "sectionTitle": "v-once / r-once",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const message = ref('首次渲染') const count = ref(0) export default function Demo() { return ( <section> <span v-once>{message.value}</span> <strong r-once>count: {count.value}</strong> </section> ) }",
-      "searchText": "内置指令 v-once / r-once import { ref } from '@rue-js/rue' const message = ref('首次渲染') const count = ref(0) export default function demo() { return ( <section> <span v-once>{message.value}</span> <strong r-once>count: {count.value}</strong> </section> ) } api/built-in-directives"
+      "sectionTitle": "v-once",
+      "type": "paragraph",
+      "text": "JSX 等价写法通常是把静态内容提升到组件外部，或根据场景使用缓存：",
+      "searchText": "内置指令 v-once jsx 等价写法通常是把静态内容提升到组件外部，或根据场景使用缓存： api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:52",
@@ -3419,10 +3419,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
       "title": "内置指令",
-      "sectionTitle": "v-once / r-once",
-      "type": "paragraph",
-      "text": "JSX 等价写法通常是把静态内容提升到组件外部，或根据场景使用缓存：",
-      "searchText": "内置指令 v-once / r-once jsx 等价写法通常是把静态内容提升到组件外部，或根据场景使用缓存： api/built-in-directives"
+      "sectionTitle": "v-once",
+      "type": "code",
+      "text": "const staticMessage = <span>This will never change</span>",
+      "searchText": "内置指令 v-once const staticmessage = <span>this will never change</span> api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:53",
@@ -3430,21 +3430,21 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
       "title": "内置指令",
-      "sectionTitle": "v-once / r-once",
-      "type": "code",
-      "text": "const staticMessage = <span>This will never change</span>",
-      "searchText": "内置指令 v-once / r-once const staticmessage = <span>this will never change</span> api/built-in-directives"
+      "sectionTitle": "v-once",
+      "type": "paragraph",
+      "text": "完整交互示例见 v-once 指令页面。",
+      "searchText": "内置指令 v-once 完整交互示例见 v-once 指令页面。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:54",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-once",
+      "href": "/api/api/built-in-directives#v-memo",
       "title": "内置指令",
-      "sectionTitle": "v-once / r-once",
-      "type": "paragraph",
-      "text": "完整交互示例见 v-once / r-once 指令页面。",
-      "searchText": "内置指令 v-once / r-once 完整交互示例见 v-once / r-once 指令页面。 api/built-in-directives"
+      "sectionTitle": "v-memo",
+      "type": "heading",
+      "text": "v-memo",
+      "searchText": "内置指令 v-memo v-memo api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:55",
@@ -3452,10 +3452,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
       "title": "内置指令",
-      "sectionTitle": "v-memo / r-memo",
-      "type": "heading",
-      "text": "v-memo / r-memo",
-      "searchText": "内置指令 v-memo / r-memo v-memo / r-memo api/built-in-directives"
+      "sectionTitle": "v-memo",
+      "type": "paragraph",
+      "text": "根据依赖数组缓存一段子树。只有依赖变化时，这段子树才会重新计算。",
+      "searchText": "内置指令 v-memo 根据依赖数组缓存一段子树。只有依赖变化时，这段子树才会重新计算。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:56",
@@ -3463,10 +3463,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
       "title": "内置指令",
-      "sectionTitle": "v-memo / r-memo",
-      "type": "paragraph",
-      "text": "根据依赖数组缓存一段子树。只有依赖变化时，这段子树才会重新计算。",
-      "searchText": "内置指令 v-memo / r-memo 根据依赖数组缓存一段子树。只有依赖变化时，这段子树才会重新计算。 api/built-in-directives"
+      "sectionTitle": "v-memo",
+      "type": "code",
+      "text": "import { ref } from '@rue-js/rue' const selectedId = ref(1) const refreshCount = ref(0) const rows = [ { id: 1, name: 'Alpha' }, { id: 2, name: 'Beta' }, ] export default function Demo() { return ( <section> {rows.map(row => ( <div key={row.id} v-memo={[row.id === selectedId.value]}> <span>{row.name}</span> <span>selected: {row.id === selectedId.value ? 'yes' : 'no'}</span> <span>refresh: {refreshCount.value}</span> </div> ))} <p v-memo={[selectedId.value]}>selected id: {selectedId.value}</p> </section> ) }",
+      "searchText": "内置指令 v-memo import { ref } from '@rue-js/rue' const selectedid = ref(1) const refreshcount = ref(0) const rows = [ { id: 1, name: 'alpha' }, { id: 2, name: 'beta' }, ] export default function demo() { return ( <section> {rows.map(row => ( <div key={row.id} v-memo={[row.id === selectedid.value]}> <span>{row.name}</span> <span>selected: {row.id === selectedid.value ? 'yes' : 'no'}</span> <span>refresh: {refreshcount.value}</span> </div> ))} <p v-memo={[selectedid.value]}>selected id: {selectedid.value}</p> </section> ) } api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:57",
@@ -3474,10 +3474,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
       "title": "内置指令",
-      "sectionTitle": "v-memo / r-memo",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const selectedId = ref(1) const refreshCount = ref(0) const rows = [ { id: 1, name: 'Alpha' }, { id: 2, name: 'Beta' }, ] export default function Demo() { return ( <section> {rows.map(row => ( <div key={row.id} v-memo={[row.id === selectedId.value]}> <span>{row.name}</span> <span>selected: {row.id === selectedId.value ? 'yes' : 'no'}</span> <span>refresh: {refreshCount.value}</span> </div> ))} <p r-memo={[selectedId.value]}>selected id: {selectedId.value}</p> </section> ) }",
-      "searchText": "内置指令 v-memo / r-memo import { ref } from '@rue-js/rue' const selectedid = ref(1) const refreshcount = ref(0) const rows = [ { id: 1, name: 'alpha' }, { id: 2, name: 'beta' }, ] export default function demo() { return ( <section> {rows.map(row => ( <div key={row.id} v-memo={[row.id === selectedid.value]}> <span>{row.name}</span> <span>selected: {row.id === selectedid.value ? 'yes' : 'no'}</span> <span>refresh: {refreshcount.value}</span> </div> ))} <p r-memo={[selectedid.value]}>selected id: {selectedid.value}</p> </section> ) } api/built-in-directives"
+      "sectionTitle": "v-memo",
+      "type": "paragraph",
+      "text": "在 keyed 列表中，将 key 与 memo 放在同一个行根元素上。缓存按 key 随行保留：换位只移动原 DOM，依赖数组中的值通过 Object.is 逐项比较，未变化时跳过行内更新。key 不需要重复放入 memo 依赖数组；更换 key 会创建新行。",
+      "searchText": "内置指令 v-memo 在 keyed 列表中，将 key 与 memo 放在同一个行根元素上。缓存按 key 随行保留：换位只移动原 dom，依赖数组中的值通过 object.is 逐项比较，未变化时跳过行内更新。key 不需要重复放入 memo 依赖数组；更换 key 会创建新行。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:58",
@@ -3485,10 +3485,10 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
       "title": "内置指令",
-      "sectionTitle": "v-memo / r-memo",
+      "sectionTitle": "v-memo",
       "type": "paragraph",
-      "text": "在 keyed 列表中，将 key 与 memo 放在同一个行根元素上。缓存按 key 随行保留：换位只移动原 DOM，依赖数组中的值通过 Object.is 逐项比较，未变化时跳过行内更新。key 不需要重复放入 memo 依赖数组；更换 key 会创建新行。",
-      "searchText": "内置指令 v-memo / r-memo 在 keyed 列表中，将 key 与 memo 放在同一个行根元素上。缓存按 key 随行保留：换位只移动原 dom，依赖数组中的值通过 object.is 逐项比较，未变化时跳过行内更新。key 不需要重复放入 memo 依赖数组；更换 key 会创建新行。 api/built-in-directives"
+      "text": "v-memo 支持 map 列表及 v-for 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedId.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。",
+      "searchText": "内置指令 v-memo v-memo 支持 map 列表及 v-for 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedid.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:59",
@@ -3496,24 +3496,13 @@
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
       "title": "内置指令",
-      "sectionTitle": "v-memo / r-memo",
+      "sectionTitle": "v-memo",
       "type": "paragraph",
-      "text": "两种指令均支持 map 列表及 v-for / r-for 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedId.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。",
-      "searchText": "内置指令 v-memo / r-memo 两种指令均支持 map 列表及 v-for / r-for 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedid.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。 api/built-in-directives"
+      "text": "完整交互示例见 v-memo 指令页面。",
+      "searchText": "内置指令 v-memo 完整交互示例见 v-memo 指令页面。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:60",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-memo",
-      "title": "内置指令",
-      "sectionTitle": "v-memo / r-memo",
-      "type": "paragraph",
-      "text": "完整交互示例见 v-memo / r-memo 指令页面。",
-      "searchText": "内置指令 v-memo / r-memo 完整交互示例见 v-memo / r-memo 指令页面。 api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:61",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3524,7 +3513,7 @@
       "searchText": "内置指令 v-cloak v-cloak api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:62",
+      "id": "api/built-in-directives:61",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3535,7 +3524,7 @@
       "searchText": "内置指令 v-cloak rue 使用编译后的 jsx/tsx 运行，通常不需要 v-cloak。如果应用有自定义的首屏隐藏需求，可以用普通属性和 css 自行控制： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:63",
+      "id": "api/built-in-directives:62",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3546,7 +3535,7 @@
       "searchText": "内置指令 v-cloak <div data-cloak={hydrated.value ? undefined : ''}>{content.value}</div> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:64",
+      "id": "api/built-in-directives:63",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#directive-reference",
@@ -3557,15 +3546,15 @@
       "searchText": "内置指令 指令速查 指令速查 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:65",
+      "id": "api/built-in-directives:64",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#directive-reference",
       "title": "内置指令",
       "sectionTitle": "指令速查",
       "type": "table",
-      "text": "| 指令 | Rue TSX 写法 | JSX 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | OK | {ok.value ? OK : null} | | v-else-if / r-else-if | Pending | 三元表达式的中间分支 | | v-else / r-else | Fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-slot | 使用 JSX children / render props | | | v-pre / r-pre | | 不参与 Rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + CSS |",
-      "searchText": "内置指令 指令速查 | 指令 | rue tsx 写法 | jsx 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | ok | {ok.value ? ok : null} | | v-else-if / r-else-if | pending | 三元表达式的中间分支 | | v-else / r-else | fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-slot | 使用 jsx children / render props | | | v-pre / r-pre | | 不参与 rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + css | api/built-in-directives"
+      "text": "| 指令 | Rue TSX 写法 | JSX 等价写法 | | ----------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text | | {msg.value} | | v-html | | | | v-show | | | | v-if | OK | {ok.value ? OK : null} | | v-else-if | Pending | 三元表达式的中间分支 | | v-else | Fallback | 三元表达式的兜底分支 | | v-for | | items.value.map(item => ) | | v-slot | 使用 JSX children / render props | | | v-pre | | 不参与 Rue 指令改写 | | v-once | {msg.value} | 静态提升或缓存 | | v-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + CSS |",
+      "searchText": "内置指令 指令速查 | 指令 | rue tsx 写法 | jsx 等价写法 | | ----------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text | | {msg.value} | | v-html | | | | v-show | | | | v-if | ok | {ok.value ? ok : null} | | v-else-if | pending | 三元表达式的中间分支 | | v-else | fallback | 三元表达式的兜底分支 | | v-for | | items.value.map(item => ) | | v-slot | 使用 jsx children / render props | | | v-pre | | 不参与 rue 指令改写 | | v-once | {msg.value} | 静态提升或缓存 | | v-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + css | api/built-in-directives"
     },
     {
       "id": "api/built-in-special-attributes:0",
@@ -10087,22 +10076,11 @@
       "title": "术语表",
       "sectionTitle": "指令",
       "type": "paragraph",
-      "text": "指令这个术语指的是以 v- 或者 r- 前缀开头的模板属性，或其等效的简写形式。",
-      "searchText": "术语表 指令 指令这个术语指的是以 v- 或者 r- 前缀开头的模板属性，或其等效的简写形式。 glossary/index"
+      "text": "指令是 Rue 在编译时处理的 JSX 属性，统一使用 v- 前缀，例如 v-if、v-show 和 v-for。",
+      "searchText": "术语表 指令 指令是 rue 在编译时处理的 jsx 属性，统一使用 v- 前缀，例如 v-if、v-show 和 v-for。 glossary/index"
     },
     {
       "id": "glossary/index:34",
-      "docId": "glossary/index",
-      "route": "/page/glossary/index",
-      "href": "/page/glossary/index#directive",
-      "title": "术语表",
-      "sectionTitle": "指令",
-      "type": "paragraph",
-      "text": "内置指令包括 v-if、v-for 和 v-slot 等，同样支持 r-if、r-for 和 r-slot 等。",
-      "searchText": "术语表 指令 内置指令包括 v-if、v-for 和 v-slot 等，同样支持 r-if、r-for 和 r-slot 等。 glossary/index"
-    },
-    {
-      "id": "glossary/index:35",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#directive",
@@ -10113,7 +10091,7 @@
       "searchText": "术语表 指令 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:36",
+      "id": "glossary/index:35",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#directive",
@@ -10124,7 +10102,7 @@
       "searchText": "术语表 指令 指南 - 模板语法 - 指令 glossary/index"
     },
     {
-      "id": "glossary/index:37",
+      "id": "glossary/index:36",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#dynamic-component",
@@ -10135,7 +10113,7 @@
       "searchText": "术语表 动态组件 动态组件 glossary/index"
     },
     {
-      "id": "glossary/index:38",
+      "id": "glossary/index:37",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#dynamic-component",
@@ -10146,7 +10124,7 @@
       "searchText": "术语表 动态组件 动态组件这个术语用于描述需要从编译期可枚举的组件集合中选择子组件的情况。rue 使用 表达这种有限选择；任意运行时组件或标签不受支持。 glossary/index"
     },
     {
-      "id": "glossary/index:39",
+      "id": "glossary/index:38",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#dynamic-component",
@@ -10157,7 +10135,7 @@
       "searchText": "术语表 动态组件 动态组件不是一种特殊类型的组件。任何组件都可以用作动态组件。动态的是组件的选择，而不是组件本身。 glossary/index"
     },
     {
-      "id": "glossary/index:40",
+      "id": "glossary/index:39",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#dynamic-component",
@@ -10168,7 +10146,7 @@
       "searchText": "术语表 动态组件 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:41",
+      "id": "glossary/index:40",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#dynamic-component",
@@ -10179,7 +10157,7 @@
       "searchText": "术语表 动态组件 指南 - 组件基础 - 动态组件 glossary/index"
     },
     {
-      "id": "glossary/index:42",
+      "id": "glossary/index:41",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#effect",
@@ -10190,7 +10168,7 @@
       "searchText": "术语表 副作用 副作用 glossary/index"
     },
     {
-      "id": "glossary/index:43",
+      "id": "glossary/index:42",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#effect",
@@ -10201,7 +10179,7 @@
       "searchText": "术语表 副作用 参见响应式副作用和副作用。 glossary/index"
     },
     {
-      "id": "glossary/index:44",
+      "id": "glossary/index:43",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#event",
@@ -10212,7 +10190,7 @@
       "searchText": "术语表 事件 事件 glossary/index"
     },
     {
-      "id": "glossary/index:45",
+      "id": "glossary/index:44",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#event",
@@ -10223,7 +10201,7 @@
       "searchText": "术语表 事件 使用事件在程序的不同部分之间进行通信在许多不同的编程领域都很常见。在 rue 中，该术语通常应用于原生 html 元素事件和 rue 组件事件。在 jsx 中，使用 onclick={handleclick} 等属性传入事件处理函数。 glossary/index"
     },
     {
-      "id": "glossary/index:46",
+      "id": "glossary/index:45",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#event",
@@ -10234,7 +10212,7 @@
       "searchText": "术语表 事件 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:47",
+      "id": "glossary/index:46",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#event",
@@ -10245,7 +10223,7 @@
       "searchText": "术语表 事件 指南 - 事件处理 指南 - 组件事件 glossary/index"
     },
     {
-      "id": "glossary/index:48",
+      "id": "glossary/index:47",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#fragment",
@@ -10256,7 +10234,7 @@
       "searchText": "术语表 片段 片段 glossary/index"
     },
     {
-      "id": "glossary/index:49",
+      "id": "glossary/index:48",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#fragment",
@@ -10267,7 +10245,7 @@
       "searchText": "术语表 片段 片段这个术语指的是一种逻辑分组边界，用于把多个兄弟节点作为一个整体传递或编排，但本身不渲染任何元素。 glossary/index"
     },
     {
-      "id": "glossary/index:50",
+      "id": "glossary/index:49",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#fragment",
@@ -10278,7 +10256,7 @@
       "searchText": "术语表 片段 这个名字来自原生 dom api 中类似的documentfragment概念。 glossary/index"
     },
     {
-      "id": "glossary/index:51",
+      "id": "glossary/index:50",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#fragment",
@@ -10289,7 +10267,7 @@
       "searchText": "术语表 片段 片段用于支持具有多个根节点的组件。虽然这样的组件可能看起来有多个根，但在公开 api 或兼容边界上，它们仍然可以被作为一个整体来表示。 glossary/index"
     },
     {
-      "id": "glossary/index:52",
+      "id": "glossary/index:51",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#fragment",
@@ -10300,7 +10278,7 @@
       "searchText": "术语表 片段 片段也被模板编译器用作包装多个动态节点的一种方式，例如通过 v-for 或 v-if 创建的节点。这允许编译产物把额外的结构信息传给运行时更新边界。其中大部分是内部处理的，但你可能会直接遇到的一个地方是在带有 v-for 的 标签上使用 key。在这种情况下，key 会被关联到这组片段内容的公开边界上。 glossary/index"
     },
     {
-      "id": "glossary/index:53",
+      "id": "glossary/index:52",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#fragment",
@@ -10311,7 +10289,7 @@
       "searchText": "术语表 片段 片段节点目前被渲染为 dom 中的空文本节点，尽管这是一个实现细节。如果你使用 $el 或尝试使用内置浏览器 api 遍历 dom，你可能会遇到这些文本节点。 glossary/index"
     },
     {
-      "id": "glossary/index:54",
+      "id": "glossary/index:53",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#functional-component",
@@ -10322,7 +10300,7 @@
       "searchText": "术语表 函数式组件 函数式组件 glossary/index"
     },
     {
-      "id": "glossary/index:55",
+      "id": "glossary/index:54",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#functional-component",
@@ -10333,7 +10311,7 @@
       "searchText": "术语表 函数式组件 组件定义既可以是一个包含选项的对象，也可以直接是一个函数。对象形式通常用于显式声明组件选项；函数形式则直接充当组件的渲染入口。 glossary/index"
     },
     {
-      "id": "glossary/index:56",
+      "id": "glossary/index:55",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#functional-component",
@@ -10344,7 +10322,7 @@
       "searchText": "术语表 函数式组件 函数式组件是使用函数声明的组件的替代形式。该函数充当组件的渲染函数。 glossary/index"
     },
     {
-      "id": "glossary/index:57",
+      "id": "glossary/index:56",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#functional-component",
@@ -10355,7 +10333,7 @@
       "searchText": "术语表 函数式组件 函数式组件不能有自己的任何状态。它也不经过通常的组件生命周期，因此不能使用生命周期钩子。这使它们比普通的、有状态的组件稍微轻量一些。 glossary/index"
     },
     {
-      "id": "glossary/index:58",
+      "id": "glossary/index:57",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#functional-component",
@@ -10366,7 +10344,7 @@
       "searchText": "术语表 函数式组件 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:59",
+      "id": "glossary/index:58",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#functional-component",
@@ -10377,7 +10355,7 @@
       "searchText": "术语表 函数式组件 指南 - 渲染函数 & jsx - 函数式组件 glossary/index"
     },
     {
-      "id": "glossary/index:60",
+      "id": "glossary/index:59",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#hoisting",
@@ -10388,7 +10366,7 @@
       "searchText": "术语表 提升 提升 glossary/index"
     },
     {
-      "id": "glossary/index:61",
+      "id": "glossary/index:60",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#hoisting",
@@ -10399,7 +10377,7 @@
       "searchText": "术语表 提升 提升这个术语用于描述在到达之前运行一段代码，在其他代码之前。执行被\"拉\"到更早的点。 glossary/index"
     },
     {
-      "id": "glossary/index:62",
+      "id": "glossary/index:61",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#hoisting",
@@ -10410,7 +10388,7 @@
       "searchText": "术语表 提升 javascript 对某些结构使用提升，例如 var、import 和函数声明。 glossary/index"
     },
     {
-      "id": "glossary/index:63",
+      "id": "glossary/index:62",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#hoisting",
@@ -10421,7 +10399,7 @@
       "searchText": "术语表 提升 在 rue 的上下文中，编译器应用提升来提高性能。编译组件时，静态值被移出组件的作用域。这些静态值被描述为\"提升\"，因为它们是在组件外部创建的。 glossary/index"
     },
     {
-      "id": "glossary/index:64",
+      "id": "glossary/index:63",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#cache-static",
@@ -10432,7 +10410,7 @@
       "searchText": "术语表 静态缓存 静态缓存 glossary/index"
     },
     {
-      "id": "glossary/index:65",
+      "id": "glossary/index:64",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#cache-static",
@@ -10443,7 +10421,7 @@
       "searchText": "术语表 静态缓存 缓存这个术语用于描述临时存储经常访问的数据以提高性能。 glossary/index"
     },
     {
-      "id": "glossary/index:66",
+      "id": "glossary/index:65",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#cache-static",
@@ -10454,7 +10432,7 @@
       "searchText": "术语表 静态缓存 rue 模板编译器识别那些静态渲染片段，在初始渲染期间缓存它们，并在后续更新时尽量直接复用。 glossary/index"
     },
     {
-      "id": "glossary/index:67",
+      "id": "glossary/index:66",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#cache-static",
@@ -10465,7 +10443,7 @@
       "searchText": "术语表 静态缓存 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:68",
+      "id": "glossary/index:67",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#cache-static",
@@ -10476,7 +10454,7 @@
       "searchText": "术语表 静态缓存 指南 - 渲染机制 - 静态缓存 glossary/index"
     },
     {
-      "id": "glossary/index:69",
+      "id": "glossary/index:68",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#inject",
@@ -10487,7 +10465,7 @@
       "searchText": "术语表 context 注入 context 注入 glossary/index"
     },
     {
-      "id": "glossary/index:70",
+      "id": "glossary/index:69",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#inject",
@@ -10498,7 +10476,7 @@
       "searchText": "术语表 context 注入 参见 context。 glossary/index"
     },
     {
-      "id": "glossary/index:71",
+      "id": "glossary/index:70",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#lifecycle-hooks",
@@ -10509,7 +10487,7 @@
       "searchText": "术语表 生命周期钩子 生命周期钩子 glossary/index"
     },
     {
-      "id": "glossary/index:72",
+      "id": "glossary/index:71",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#lifecycle-hooks",
@@ -10520,7 +10498,7 @@
       "searchText": "术语表 生命周期钩子 rue 组件实例经历一个生命周期。例如，它被创建、挂载、更新和卸载。 glossary/index"
     },
     {
-      "id": "glossary/index:73",
+      "id": "glossary/index:72",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#lifecycle-hooks",
@@ -10531,7 +10509,7 @@
       "searchText": "术语表 生命周期钩子 生命周期钩子是一种监听这些生命周期事件的方式。 glossary/index"
     },
     {
-      "id": "glossary/index:74",
+      "id": "glossary/index:73",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#lifecycle-hooks",
@@ -10542,7 +10520,7 @@
       "searchText": "术语表 生命周期钩子 使用选项式 api，每个钩子作为单独的选项提供，例如 mounted。组合式 api 使用函数，例如 onmounted()。 glossary/index"
     },
     {
-      "id": "glossary/index:75",
+      "id": "glossary/index:74",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#lifecycle-hooks",
@@ -10553,7 +10531,7 @@
       "searchText": "术语表 生命周期钩子 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:76",
+      "id": "glossary/index:75",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#lifecycle-hooks",
@@ -10564,7 +10542,7 @@
       "searchText": "术语表 生命周期钩子 指南 - 生命周期钩子 glossary/index"
     },
     {
-      "id": "glossary/index:77",
+      "id": "glossary/index:76",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#named-slot",
@@ -10575,7 +10553,7 @@
       "searchText": "术语表 具名插槽 具名插槽 glossary/index"
     },
     {
-      "id": "glossary/index:78",
+      "id": "glossary/index:77",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#named-slot",
@@ -10586,7 +10564,7 @@
       "searchText": "术语表 具名插槽 一个组件可以有多个插槽，通过名称区分。默认插槽以外的插槽被称为具名插槽。 glossary/index"
     },
     {
-      "id": "glossary/index:79",
+      "id": "glossary/index:78",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#named-slot",
@@ -10597,7 +10575,7 @@
       "searchText": "术语表 具名插槽 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:80",
+      "id": "glossary/index:79",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#named-slot",
@@ -10608,7 +10586,7 @@
       "searchText": "术语表 具名插槽 指南 - 插槽 - 具名插槽 glossary/index"
     },
     {
-      "id": "glossary/index:81",
+      "id": "glossary/index:80",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#plugin",
@@ -10619,7 +10597,7 @@
       "searchText": "术语表 插件 插件 glossary/index"
     },
     {
-      "id": "glossary/index:82",
+      "id": "glossary/index:81",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#plugin",
@@ -10630,7 +10608,7 @@
       "searchText": "术语表 插件 虽然插件这个术语可以在广泛的上下文中使用，但 rue 有一个特定的插件概念，作为向应用程序添加功能的一种方式。 glossary/index"
     },
     {
-      "id": "glossary/index:83",
+      "id": "glossary/index:82",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#plugin",
@@ -10641,7 +10619,7 @@
       "searchText": "术语表 插件 通过调用 app.use(plugin) 将插件添加到应用程序。插件本身是一个函数或具有 install 函数的对象。该函数将被传递应用程序实例，然后可以做它需要做的任何事情。 glossary/index"
     },
     {
-      "id": "glossary/index:84",
+      "id": "glossary/index:83",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#plugin",
@@ -10652,7 +10630,7 @@
       "searchText": "术语表 插件 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:85",
+      "id": "glossary/index:84",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#plugin",
@@ -10663,7 +10641,7 @@
       "searchText": "术语表 插件 指南 - 插件 glossary/index"
     },
     {
-      "id": "glossary/index:86",
+      "id": "glossary/index:85",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10674,7 +10652,7 @@
       "searchText": "术语表 属性 属性 glossary/index"
     },
     {
-      "id": "glossary/index:87",
+      "id": "glossary/index:86",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10685,7 +10663,7 @@
       "searchText": "术语表 属性 在 rue 中，prop 这个术语有三种常见用法： glossary/index"
     },
     {
-      "id": "glossary/index:88",
+      "id": "glossary/index:87",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10696,7 +10674,7 @@
       "searchText": "术语表 属性 组件 props jsx props 插槽 props glossary/index"
     },
     {
-      "id": "glossary/index:89",
+      "id": "glossary/index:88",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10707,7 +10685,7 @@
       "searchText": "术语表 属性 组件 props是大多数人想到的 props。这些通常由组件的 props 选项，或等价的编译期声明方式显式定义。 glossary/index"
     },
     {
-      "id": "glossary/index:90",
+      "id": "glossary/index:89",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10718,7 +10696,7 @@
       "searchText": "术语表 属性 jsx props是写在 jsx 标签上的属性。它们可以表示组件 props、组件事件、dom 事件、dom property 或 dom attribute，并由 rue 编译器转换为对应的窄操作。 glossary/index"
     },
     {
-      "id": "glossary/index:91",
+      "id": "glossary/index:90",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10729,7 +10707,7 @@
       "searchText": "术语表 属性 插槽 props是传递给作用域插槽的属性。 glossary/index"
     },
     {
-      "id": "glossary/index:92",
+      "id": "glossary/index:91",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10740,7 +10718,7 @@
       "searchText": "术语表 属性 在所有情况下，props 都是从其他地方传入的属性。 glossary/index"
     },
     {
-      "id": "glossary/index:93",
+      "id": "glossary/index:92",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10751,7 +10729,7 @@
       "searchText": "术语表 属性 虽然 props 这个词来源于properties这个词，但在 rue 的上下文中，props 这个术语具有更具体的含义。你应该避免将其用作 properties 的缩写。 glossary/index"
     },
     {
-      "id": "glossary/index:94",
+      "id": "glossary/index:93",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10762,7 +10740,7 @@
       "searchText": "术语表 属性 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:95",
+      "id": "glossary/index:94",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#prop",
@@ -10773,7 +10751,7 @@
       "searchText": "术语表 属性 指南 - props 指南 - 渲染函数 & jsx 指南 - 插槽 - 作用域插槽 glossary/index"
     },
     {
-      "id": "glossary/index:96",
+      "id": "glossary/index:95",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#context",
@@ -10784,7 +10762,7 @@
       "searchText": "术语表 context context glossary/index"
     },
     {
-      "id": "glossary/index:97",
+      "id": "glossary/index:96",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#context",
@@ -10795,7 +10773,7 @@
       "searchText": "术语表 context context 是 rue 用于跨组件层级共享数据的一种机制。 glossary/index"
     },
     {
-      "id": "glossary/index:98",
+      "id": "glossary/index:97",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#context",
@@ -10806,7 +10784,7 @@
       "searchText": "术语表 context 祖先组件可以通过 context provider 提供一份共享值，后代组件则通过 usecontext() 直接读取最近的 provider 值，而不需要在中间层逐级透传 props。 glossary/index"
     },
     {
-      "id": "glossary/index:99",
+      "id": "glossary/index:98",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#context",
@@ -10817,7 +10795,7 @@
       "searchText": "术语表 context context 常用于避免 prop drilling，尤其适合主题、当前用户、购物车状态这类需要在一整段组件树中复用的数据。 glossary/index"
     },
     {
-      "id": "glossary/index:100",
+      "id": "glossary/index:99",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#context",
@@ -10828,7 +10806,7 @@
       "searchText": "术语表 context 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:101",
+      "id": "glossary/index:100",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#context",
@@ -10839,7 +10817,7 @@
       "searchText": "术语表 context 指南 - create context glossary/index"
     },
     {
-      "id": "glossary/index:102",
+      "id": "glossary/index:101",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactive-effect",
@@ -10850,7 +10828,7 @@
       "searchText": "术语表 响应式副作用 响应式副作用 glossary/index"
     },
     {
-      "id": "glossary/index:103",
+      "id": "glossary/index:102",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactive-effect",
@@ -10861,7 +10839,7 @@
       "searchText": "术语表 响应式副作用 响应式副作用是 rue 响应式系统的一部分。它指的是跟踪函数依赖项的过程，并在这些依赖项的值发生变化时重新运行该函数。 glossary/index"
     },
     {
-      "id": "glossary/index:104",
+      "id": "glossary/index:103",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactive-effect",
@@ -10872,7 +10850,7 @@
       "searchText": "术语表 响应式副作用 watcheffect() 是创建副作用的最直接方式。rue 的各个其他部分内部使用副作用。例如，组件渲染更新、computed() 和 watch()。 glossary/index"
     },
     {
-      "id": "glossary/index:105",
+      "id": "glossary/index:104",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactive-effect",
@@ -10883,7 +10861,7 @@
       "searchText": "术语表 响应式副作用 rue 只能在响应式副作用内跟踪响应式依赖项。如果在响应式副作用之外读取属性的值，它将\"失去\"响应性，也就是说，如果该属性随后发生变化，rue 将不知道该怎么办。 glossary/index"
     },
     {
-      "id": "glossary/index:106",
+      "id": "glossary/index:105",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactive-effect",
@@ -10894,7 +10872,7 @@
       "searchText": "术语表 响应式副作用 该术语源自\"副作用\"。调用效果函数是属性值更改的副作用。 glossary/index"
     },
     {
-      "id": "glossary/index:107",
+      "id": "glossary/index:106",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactive-effect",
@@ -10905,7 +10883,7 @@
       "searchText": "术语表 响应式副作用 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:108",
+      "id": "glossary/index:107",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactive-effect",
@@ -10916,7 +10894,7 @@
       "searchText": "术语表 响应式副作用 指南 - 深入响应式系统 glossary/index"
     },
     {
-      "id": "glossary/index:109",
+      "id": "glossary/index:108",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity",
@@ -10927,7 +10905,7 @@
       "searchText": "术语表 响应性 响应性 glossary/index"
     },
     {
-      "id": "glossary/index:110",
+      "id": "glossary/index:109",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity",
@@ -10938,7 +10916,7 @@
       "searchText": "术语表 响应性 一般来说，响应性指的是自动执行操作以响应数据更改的能力。例如，在数据值更改时更新 dom 或发出网络请求。 glossary/index"
     },
     {
-      "id": "glossary/index:111",
+      "id": "glossary/index:110",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity",
@@ -10949,7 +10927,7 @@
       "searchText": "术语表 响应性 在 rue 的上下文中，响应性用于描述一组功能。这些功能组合在一起形成一个响应式系统，通过响应式 api公开。 glossary/index"
     },
     {
-      "id": "glossary/index:112",
+      "id": "glossary/index:111",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity",
@@ -10960,7 +10938,7 @@
       "searchText": "术语表 响应性 响应式系统可以有各种不同的实现方式。例如，可以通过代码的静态分析来确定其依赖项来完成。然而，rue 不使用那种形式的响应式系统。 glossary/index"
     },
     {
-      "id": "glossary/index:113",
+      "id": "glossary/index:112",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity",
@@ -10971,7 +10949,7 @@
       "searchText": "术语表 响应性 rue 通过 signal 路径读取建立依赖。swc 将组件 usestate 成员读写转换为路径操作，运行时不使用响应式对象代理。 glossary/index"
     },
     {
-      "id": "glossary/index:114",
+      "id": "glossary/index:113",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity",
@@ -10982,7 +10960,7 @@
       "searchText": "术语表 响应性 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:115",
+      "id": "glossary/index:114",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity",
@@ -10993,7 +10971,7 @@
       "searchText": "术语表 响应性 指南 - 响应式基础 指南 - 深入响应式系统 glossary/index"
     },
     {
-      "id": "glossary/index:116",
+      "id": "glossary/index:115",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity-api",
@@ -11004,7 +10982,7 @@
       "searchText": "术语表 响应式 api 响应式 api glossary/index"
     },
     {
-      "id": "glossary/index:117",
+      "id": "glossary/index:116",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity-api",
@@ -11015,7 +10993,7 @@
       "searchText": "术语表 响应式 api 响应式 api是一组与响应性相关的核心 rue 函数。这些可以独立于组件使用。它包括 ref()、signal()、computed()、watch() 和 watcheffect() 等函数。 glossary/index"
     },
     {
-      "id": "glossary/index:118",
+      "id": "glossary/index:117",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity-api",
@@ -11026,7 +11004,7 @@
       "searchText": "术语表 响应式 api 响应式 api 是组合式 api 的子集。 glossary/index"
     },
     {
-      "id": "glossary/index:119",
+      "id": "glossary/index:118",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity-api",
@@ -11037,7 +11015,7 @@
       "searchText": "术语表 响应式 api 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:120",
+      "id": "glossary/index:119",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#reactivity-api",
@@ -11048,7 +11026,7 @@
       "searchText": "术语表 响应式 api 响应式 api：核心 响应式 api：工具 响应式 api：进阶 glossary/index"
     },
     {
-      "id": "glossary/index:121",
+      "id": "glossary/index:120",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#ref",
@@ -11059,7 +11037,7 @@
       "searchText": "术语表 ref ref glossary/index"
     },
     {
-      "id": "glossary/index:122",
+      "id": "glossary/index:121",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#ref",
@@ -11070,7 +11048,7 @@
       "searchText": "术语表 ref 此条目是关于将 ref 用于响应性。对于模板中使用的 ref 属性，请改为参见模板 ref。 glossary/index"
     },
     {
-      "id": "glossary/index:123",
+      "id": "glossary/index:122",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#ref",
@@ -11081,7 +11059,7 @@
       "searchText": "术语表 ref ref 是 rue 响应式系统的一部分。它是一个具有单个响应式属性（称为 value）的对象。 glossary/index"
     },
     {
-      "id": "glossary/index:124",
+      "id": "glossary/index:123",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#ref",
@@ -11092,7 +11070,7 @@
       "searchText": "术语表 ref 可使用 ref()、shallowref() 和 computed() 创建 ref。函数 isref() 可用于检查对象是否为 ref，isreadonly() 可用于检查 ref 是否允许直接重新赋值其值。 glossary/index"
     },
     {
-      "id": "glossary/index:125",
+      "id": "glossary/index:124",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#ref",
@@ -11103,7 +11081,7 @@
       "searchText": "术语表 ref 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:126",
+      "id": "glossary/index:125",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#ref",
@@ -11114,7 +11092,7 @@
       "searchText": "术语表 ref 指南 - 响应式基础 响应式 api：核心 响应式 api：工具 响应式 api：进阶 glossary/index"
     },
     {
-      "id": "glossary/index:127",
+      "id": "glossary/index:126",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#render-function",
@@ -11125,7 +11103,7 @@
       "searchText": "术语表 渲染函数 渲染函数 glossary/index"
     },
     {
-      "id": "glossary/index:128",
+      "id": "glossary/index:127",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#render-function",
@@ -11136,7 +11114,7 @@
       "searchText": "术语表 渲染函数 渲染函数是函数组件中返回 jsx / tsx 的部分。rue 编译器会把这段源码转换为 renderable / block 及相应的窄挂载操作。 glossary/index"
     },
     {
-      "id": "glossary/index:129",
+      "id": "glossary/index:128",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#render-function",
@@ -11147,7 +11125,7 @@
       "searchText": "术语表 渲染函数 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:130",
+      "id": "glossary/index:129",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#render-function",
@@ -11158,7 +11136,7 @@
       "searchText": "术语表 渲染函数 指南 - 渲染函数 & jsx glossary/index"
     },
     {
-      "id": "glossary/index:131",
+      "id": "glossary/index:130",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scheduler",
@@ -11169,7 +11147,7 @@
       "searchText": "术语表 调度器 调度器 glossary/index"
     },
     {
-      "id": "glossary/index:132",
+      "id": "glossary/index:131",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scheduler",
@@ -11180,7 +11158,7 @@
       "searchText": "术语表 调度器 调度器是 rue 内部控制响应式副作用运行时间的部分。 glossary/index"
     },
     {
-      "id": "glossary/index:133",
+      "id": "glossary/index:132",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scheduler",
@@ -11191,7 +11169,7 @@
       "searchText": "术语表 调度器 当响应式状态更改时，rue 不会立即触发渲染更新。相反，它使用队列将它们批量处理在一起。这确保了一个组件只重新渲染一次，即使对底层数据进行了多次更改。 glossary/index"
     },
     {
-      "id": "glossary/index:134",
+      "id": "glossary/index:133",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scheduler",
@@ -11202,7 +11180,7 @@
       "searchText": "术语表 调度器 侦听器也使用调度器队列进行批处理。具有 flush: 'pre'（默认）的侦听器将在组件渲染之前运行，而那些具有 flush: 'post' 的将在组件渲染之后运行。 glossary/index"
     },
     {
-      "id": "glossary/index:135",
+      "id": "glossary/index:134",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scheduler",
@@ -11213,7 +11191,7 @@
       "searchText": "术语表 调度器 调度器中的作业还用于执行各种其他内部任务，例如触发某些生命周期钩子和更新模板 ref。 glossary/index"
     },
     {
-      "id": "glossary/index:136",
+      "id": "glossary/index:135",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scoped-slot",
@@ -11224,7 +11202,7 @@
       "searchText": "术语表 作用域插槽 作用域插槽 glossary/index"
     },
     {
-      "id": "glossary/index:137",
+      "id": "glossary/index:136",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scoped-slot",
@@ -11235,7 +11213,7 @@
       "searchText": "术语表 作用域插槽 作用域插槽这个术语用于指接收prop的插槽。 glossary/index"
     },
     {
-      "id": "glossary/index:138",
+      "id": "glossary/index:137",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scoped-slot",
@@ -11246,7 +11224,7 @@
       "searchText": "术语表 作用域插槽 从历史上看，rue 对作用域插槽和非作用域插槽做了更大的区分。在某种程度上，它们可以被视为两个独立的特性，统一在共同的模板语法之后。 glossary/index"
     },
     {
-      "id": "glossary/index:139",
+      "id": "glossary/index:138",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scoped-slot",
@@ -11257,7 +11235,7 @@
       "searchText": "术语表 作用域插槽 在 rue 3 中，插槽 api 被简化为使所有插槽的行为都像作用域插槽。然而，作用域和非作用域插槽的用例通常不同，因此该术语仍然有用，作为指代带有 props 的插槽的方式。 glossary/index"
     },
     {
-      "id": "glossary/index:140",
+      "id": "glossary/index:139",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scoped-slot",
@@ -11268,7 +11246,7 @@
       "searchText": "术语表 作用域插槽 传递给插槽的 props 只能在父模板中定义插槽内容的特定区域内使用。模板的这个区域充当 props 的变量作用域，因此得名\"作用域插槽\"。 glossary/index"
     },
     {
-      "id": "glossary/index:141",
+      "id": "glossary/index:140",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scoped-slot",
@@ -11279,7 +11257,7 @@
       "searchText": "术语表 作用域插槽 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:142",
+      "id": "glossary/index:141",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#scoped-slot",
@@ -11290,7 +11268,7 @@
       "searchText": "术语表 作用域插槽 指南 - 插槽 - 作用域插槽 glossary/index"
     },
     {
-      "id": "glossary/index:143",
+      "id": "glossary/index:142",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#side-effect",
@@ -11301,7 +11279,7 @@
       "searchText": "术语表 副作用 副作用 glossary/index"
     },
     {
-      "id": "glossary/index:144",
+      "id": "glossary/index:143",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#side-effect",
@@ -11312,7 +11290,7 @@
       "searchText": "术语表 副作用 副作用这个术语并不是 rue 特有的。它用于描述在其局部作用域之外执行某些操作的函数或操作。 glossary/index"
     },
     {
-      "id": "glossary/index:145",
+      "id": "glossary/index:144",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#side-effect",
@@ -11323,7 +11301,7 @@
       "searchText": "术语表 副作用 例如，在设置 user.name = null 这样的属性的上下文中，预期这会改变 user.name 的值。如果它还执行其他操作，例如触发 rue 的响应式系统，那么这将被描述为副作用。这就是 rue 中响应式副作用这个术语的起源。 glossary/index"
     },
     {
-      "id": "glossary/index:146",
+      "id": "glossary/index:145",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#side-effect",
@@ -11334,7 +11312,7 @@
       "searchText": "术语表 副作用 当函数被描述为具有副作用时，这意味着该函数执行某种在函数外部可观察的操作，而不仅仅是返回一个值。这可能意味着它更新了状态中的值，或触发了网络请求。 glossary/index"
     },
     {
-      "id": "glossary/index:147",
+      "id": "glossary/index:146",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#side-effect",
@@ -11345,7 +11323,7 @@
       "searchText": "术语表 副作用 该术语通常在描述渲染或计算属性时使用。渲染没有副作用被认为是最佳实践。同样，计算属性的 getter 函数也不应该有副作用。 glossary/index"
     },
     {
-      "id": "glossary/index:148",
+      "id": "glossary/index:147",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#slot",
@@ -11356,7 +11334,7 @@
       "searchText": "术语表 插槽 插槽 glossary/index"
     },
     {
-      "id": "glossary/index:149",
+      "id": "glossary/index:148",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#slot",
@@ -11367,7 +11345,7 @@
       "searchText": "术语表 插槽 插槽用于将内容传递给子组件。props 用于传递数据值，而插槽用于传递由 html 元素和其他 rue 组件组成的更丰富内容。 glossary/index"
     },
     {
-      "id": "glossary/index:150",
+      "id": "glossary/index:149",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#slot",
@@ -11378,7 +11356,7 @@
       "searchText": "术语表 插槽 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:151",
+      "id": "glossary/index:150",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#slot",
@@ -11389,7 +11367,7 @@
       "searchText": "术语表 插槽 指南 - 插槽 glossary/index"
     },
     {
-      "id": "glossary/index:152",
+      "id": "glossary/index:151",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#template-ref",
@@ -11400,7 +11378,7 @@
       "searchText": "术语表 模板 ref 模板 ref glossary/index"
     },
     {
-      "id": "glossary/index:153",
+      "id": "glossary/index:152",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#template-ref",
@@ -11411,7 +11389,7 @@
       "searchText": "术语表 模板 ref 模板 ref这个术语指的是在模板中的标签上使用 ref 属性。组件渲染后，此属性用于用与模板中标签对应的 html 元素或组件实例填充相应的属性。 glossary/index"
     },
     {
-      "id": "glossary/index:154",
+      "id": "glossary/index:153",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#template-ref",
@@ -11422,7 +11400,7 @@
       "searchText": "术语表 模板 ref 如果你使用的是选项式 api，则 refs 通过 $refs 对象的属性公开。 glossary/index"
     },
     {
-      "id": "glossary/index:155",
+      "id": "glossary/index:154",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#template-ref",
@@ -11433,7 +11411,7 @@
       "searchText": "术语表 模板 ref 在当前的 composition api / jsx 路径中，模板 ref 通常通过 useref() 返回的 { current } 容器或函数 ref 来持有。 glossary/index"
     },
     {
-      "id": "glossary/index:156",
+      "id": "glossary/index:155",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#template-ref",
@@ -11444,7 +11422,7 @@
       "searchText": "术语表 模板 ref 模板 ref 不应与 rue 响应式系统中的响应式 ref 混淆：前者通常用于命令式持有 dom 或组件实例，后者是带 .value 的响应式状态单元。 glossary/index"
     },
     {
-      "id": "glossary/index:157",
+      "id": "glossary/index:156",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#template-ref",
@@ -11455,7 +11433,7 @@
       "searchText": "术语表 模板 ref 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:158",
+      "id": "glossary/index:157",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#template-ref",
@@ -11466,7 +11444,7 @@
       "searchText": "术语表 模板 ref 指南 - 模板 refs glossary/index"
     },
     {
-      "id": "glossary/index:159",
+      "id": "glossary/index:158",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#public-render-output",
@@ -11477,7 +11455,7 @@
       "searchText": "术语表 公开渲染输出 公开渲染输出 glossary/index"
     },
     {
-      "id": "glossary/index:161",
+      "id": "glossary/index:160",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#public-render-output",
@@ -11488,7 +11466,7 @@
       "searchText": "术语表 公开渲染输出 这个锚点保留给历史跳转使用。rue 当前的公开边界是经过编译的 jsx / tsx；生成的 renderable / block 和挂载 helper 属于编译 abi，不是应用手写的通用树对象。 glossary/index"
     },
     {
-      "id": "glossary/index:162",
+      "id": "glossary/index:161",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#public-render-output",
@@ -11499,7 +11477,7 @@
       "searchText": "术语表 公开渲染输出 更多信息请参见指南 - 渲染机制。 glossary/index"
     },
     {
-      "id": "glossary/index:163",
+      "id": "glossary/index:162",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#web-component",
@@ -11510,7 +11488,7 @@
       "searchText": "术语表 web 组件 web 组件 glossary/index"
     },
     {
-      "id": "glossary/index:164",
+      "id": "glossary/index:163",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#web-component",
@@ -11521,7 +11499,7 @@
       "searchText": "术语表 web 组件 web 组件标准是现代 web 浏览器中实现的一组功能。 glossary/index"
     },
     {
-      "id": "glossary/index:165",
+      "id": "glossary/index:164",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#web-component",
@@ -11532,7 +11510,7 @@
       "searchText": "术语表 web 组件 rue 组件不是 web 组件，但 usecustomelement() 可用于从 rue 组件创建自定义元素。rue 还支持在 rue 组件内部使用自定义元素。 glossary/index"
     },
     {
-      "id": "glossary/index:166",
+      "id": "glossary/index:165",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#web-component",
@@ -11543,7 +11521,7 @@
       "searchText": "术语表 web 组件 更多详情请参见： glossary/index"
     },
     {
-      "id": "glossary/index:167",
+      "id": "glossary/index:166",
       "docId": "glossary/index",
       "route": "/page/glossary/index",
       "href": "/page/glossary/index#web-component",
@@ -41327,8 +41305,8 @@
       "title": "优先级 A 规则：必要",
       "sectionTitle": "避免在 v-for 中使用 v-if",
       "type": "list",
-      "text": "过滤列表中的项目（例如 v-for=\"user in users\" v-if=\"user.isActive\"）。在这些情况下，将 users 替换为返回过滤列表的新计算属性（例如 activeUsers）。",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 过滤列表中的项目（例如 v-for=\"user in users\" v-if=\"user.isactive\"）。在这些情况下，将 users 替换为返回过滤列表的新计算属性（例如 activeusers）。 style-guide/rules-essential"
+      "text": "过滤列表中的项目（例如 v-for=\"user in users\" v-if={user.isActive}）。在这些情况下，将 users 替换为返回过滤列表的新计算属性（例如 activeUsers）。",
+      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 过滤列表中的项目（例如 v-for=\"user in users\" v-if={user.isactive}）。在这些情况下，将 users 替换为返回过滤列表的新计算属性（例如 activeusers）。 style-guide/rules-essential"
     },
     {
       "id": "style-guide/rules-essential:38",
@@ -41338,8 +41316,8 @@
       "title": "优先级 A 规则：必要",
       "sectionTitle": "避免在 v-for 中使用 v-if",
       "type": "list",
-      "text": "如果应该隐藏列表，则避免渲染列表（例如 v-for=\"user in users\" v-if=\"shouldShowUsers\"）。在这些情况下，将 v-if 移动到容器元素（例如 div、ul）。",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 如果应该隐藏列表，则避免渲染列表（例如 v-for=\"user in users\" v-if=\"shouldshowusers\"）。在这些情况下，将 v-if 移动到容器元素（例如 div、ul）。 style-guide/rules-essential"
+      "text": "如果应该隐藏列表，则避免渲染列表（例如 v-for=\"user in users\" v-if={shouldShowUsers}）。在这些情况下，将 v-if 移动到容器元素（例如 div、ul）。",
+      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 如果应该隐藏列表，则避免渲染列表（例如 v-for=\"user in users\" v-if={shouldshowusers}）。在这些情况下，将 v-if 移动到容器元素（例如 div、ul）。 style-guide/rules-essential"
     },
     {
       "id": "style-guide/rules-essential:39",
@@ -41360,8 +41338,8 @@
       "title": "优先级 A 规则：必要",
       "sectionTitle": "避免在 v-for 中使用 v-if",
       "type": "code",
-      "text": "<ul> <li v-for=\"user in users\" v-if=\"user.isActive\" key={user.id}> {user.name} </li> </ul>",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if <ul> <li v-for=\"user in users\" v-if=\"user.isactive\" key={user.id}> {user.name} </li> </ul> style-guide/rules-essential"
+      "text": "<ul> <li v-for=\"user in users\" v-if={user.isActive} key={user.id}> {user.name} </li> </ul>",
+      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if <ul> <li v-for=\"user in users\" v-if={user.isactive} key={user.id}> {user.name} </li> </ul> style-guide/rules-essential"
     },
     {
       "id": "style-guide/rules-essential:41",
@@ -41437,8 +41415,8 @@
       "title": "优先级 A 规则：必要",
       "sectionTitle": "避免在 v-for 中使用 v-if",
       "type": "code",
-      "text": "<ul> <li v-for=\"user in users\" v-if=\"user.isActive\" key={user.id}> {user.name} </li> </ul>",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if <ul> <li v-for=\"user in users\" v-if=\"user.isactive\" key={user.id}> {user.name} </li> </ul> style-guide/rules-essential"
+      "text": "<ul> <li v-for=\"user in users\" v-if={user.isActive} key={user.id}> {user.name} </li> </ul>",
+      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if <ul> <li v-for=\"user in users\" v-if={user.isactive} key={user.id}> {user.name} </li> </ul> style-guide/rules-essential"
     },
     {
       "id": "style-guide/rules-essential:49",

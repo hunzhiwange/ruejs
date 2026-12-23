@@ -3,7 +3,7 @@ use swc_plugin_rue::{apply, apply_pre};
 mod utils;
 
 #[test]
-fn rewrites_v_for_and_r_for_to_standard_map() {
+fn rewrites_v_for_to_standard_map() {
     let src = r##"
 import { type FC } from '@rue-js/rue';
 
@@ -22,7 +22,7 @@ const Demo: FC = () => (
     <ul>
       <li v-for="(item, index) in list" key={item.id}>{index + 1}. {item.name}</li>
     </ul>
-    <div r-for="(value, key) in userInfo">{key}: {value}</div>
+    <div v-for="(value, key) in userInfo">{key}: {value}</div>
     <span v-for="n in 3">{n}</span>
   </div>
 );
@@ -37,7 +37,7 @@ export default Demo;
     let out = utils::normalize(&emitted);
 
     assert!(!out.contains("v-for"));
-    assert!(!out.contains("r-for"));
+    assert!(!out.contains("v-for"));
     assert!(
         out.contains(&utils::normalize("((__rue_v_for_source)=>Array.isArray(__rue_v_for_source)"))
     );

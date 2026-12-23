@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setReactiveScheduling } from '../src'
-import VIfAndRIf from '../../../app/pages/jsx/VIfAndRIf'
+import VIf from '../../../app/pages/jsx/VIf'
 import { click, mountContainer, render, waitForContent } from './page-test-utils'
 
 vi.mock('../../../app/pages/site/SidebarPlaygroundExample', () => ({
@@ -35,14 +35,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('VIfAndRIf actual page', () => {
-  it('switches both v-if and r-if branches so only the active branch content remains mounted', async () => {
+describe('VIf actual page', () => {
+  it('switches both v-if chains so only the active branch content remains mounted', async () => {
     const container = mountContainer()
     resetActiveRuntime()
-    render(<VIfAndRIf />, container)
+    render(<VIf />, container)
 
     await waitForContent(() => {
-      expect(container.textContent).toContain('v-if / r-if')
+      expect(container.textContent).toContain('v-if')
       expect(findTab(container, '代码')?.className).toContain('tab-active')
     })
 

@@ -2,14 +2,14 @@ import { type FC, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundExample'
 import Code from '../site/components/Code'
 
-const VShowAndRShow: FC = () => {
+const VShow: FC = () => {
   const activeTab = ref<'preview' | 'code'>('code')
   const showChart = ref(true)
   const showNotice = ref(false)
 
   return (
     <SidebarPlayground>
-      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-show / r-show</h1>
+      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-show</h1>
 
       <div role="tablist" className="tabs tabs-box">
         <button
@@ -41,7 +41,7 @@ const VShowAndRShow: FC = () => {
                 lang="tsx"
                 code={`import { type FC, ref } from '@rue-js/rue';
 
-const VShowAndRShow: FC = () => {
+const VShow: FC = () => {
   const showChart = ref(true);
   const showNotice = ref(false);
 
@@ -54,15 +54,15 @@ const VShowAndRShow: FC = () => {
       </div>
 
       <div className="min-h-24 rounded-box border border-dashed p-4">
-        <div r-show={showNotice.value} className="alert alert-success">
-          r-show 也会复用同样的显示控制逻辑。
+        <div v-show={showNotice.value} className="alert alert-success">
+          v-show 也会复用同样的显示控制逻辑。
         </div>
       </div>
     </div>
   );
 };
 
-export default VShowAndRShow;`}
+export default VShow;`}
               />
             </div>
           </div>
@@ -95,7 +95,7 @@ export default VShowAndRShow;`}
 
               <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-xl font-semibold">r-show</h2>
+                  <h2 className="text-xl font-semibold">v-show</h2>
                   <button
                     className="btn btn-sm"
                     onClick={() => {
@@ -107,8 +107,8 @@ export default VShowAndRShow;`}
                 </div>
 
                 <div className="min-h-28 rounded-box border border-dashed border-base-300 p-4">
-                  <div r-show={showNotice.value} className="alert alert-success">
-                    r-show 适合需要保留节点状态、只切换显示的场景。
+                  <div v-show={showNotice.value} className="alert alert-success">
+                    v-show 适合需要保留节点状态、只切换显示的场景。
                   </div>
                 </div>
 
@@ -122,4 +122,4 @@ export default VShowAndRShow;`}
   )
 }
 
-export default VShowAndRShow
+export default VShow

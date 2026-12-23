@@ -654,7 +654,7 @@ function View(props) {
   const draft = ref('');
   return <form onSubmit={e => { e.preventDefault(); props.save(draft.value); }}>
     <h1 v-text={props.title}>old</h1>
-    <article v-html="props.markup"><span /></article>
+    <article v-html={props.markup}><span /></article>
     <input value={draft.value} onInput={event => { draft.value = event.target.value.trim(); }} />
     <Badge v-memo={[props.title]}>{draft.value}</Badge>
   </form>;
@@ -775,7 +775,7 @@ function View(props) {
   return <section>
     <template v-for="(row, index) in props.rows">
       <article v-if={row.visible} v-text={row.title} />
-      <article v-else v-html="row.html" />
+      <article v-else v-html={row.html} />
       <input value={props.form[index].value} onInput={event => { props.form[index].value = parseFloat(event.target.value); }} />
     </template>
   </section>;
@@ -857,7 +857,7 @@ function View(props) {
     <template v-for="{ item, index } in props.entries">
       <Field userName={item.user.name} onUserNameChange={value => { item.user.name = value; }} onTouch={() => props.touch(index)} />
       <span v-if={item.visible} v-text={item.title} />
-      <span v-else-if={item.html} v-html="item.html" />
+      <span v-else-if={item.html} v-html={item.html} />
       <span v-else>Empty</span>
     </template>
   </section>;
@@ -950,7 +950,7 @@ function View(props) {
   return <>
     <input value={props.form.name} onInput={event => { props.form.name = event.target.value.trim(); }} onKeyUp={e => { if (e.key === "Enter") { e.preventDefault(); props.submit(props.form.name); } }} />
     <section>
-      <span r-for="(item, index) of props.items" r-show={props.ready} r-text={item.visible ? index : item.name} />
+      <span v-for="(item, index) of props.items" v-show={props.ready} v-text={item.visible ? index : item.name} />
     </section>
   </>;
 }
@@ -965,8 +965,8 @@ function View(props) {
     assert!(out.contains("preventDefault"));
     assert!(out.contains("item.visible ? index : item.name"));
     assert!(out.contains("_$compiledShowStyle"));
-    assert!(!out.contains("r-for"));
-    assert!(!out.contains("r-text"));
+    assert!(!out.contains("v-for"));
+    assert!(!out.contains("v-text"));
 }
 
 #[test]
@@ -977,7 +977,7 @@ function View(props) {
     <template v-for="(row, index) in props.rows">
       <Field title={row.title} onTitleChange={value => { row.title = value; }} onTouch={() => props.touch(row.id)} />
       <span v-if={row.visible} v-show={props.ready} v-text={row.label ?? index} />
-      <span v-else-if={row.html} v-html="row.html" />
+      <span v-else-if={row.html} v-html={row.html} />
       <span v-else>{props.empty}</span>
     </template>
     <template slot="actions">
@@ -1166,7 +1166,7 @@ fn apply_pre_hardens_pre_islands_inside_template_lists() {
 function View(props) {
   return <section>
     <template v-for="row in props.rows">
-      <article v-pre v-if={row.skip} v-show={row.visible} v-html="row.raw">{row.raw}</article>
+      <article v-pre v-if={row.skip} v-show={row.visible} v-html={row.raw}>{row.raw}</article>
       <article v-if={row.visible} v-text={row.title} />
       <article v-else>Hidden</article>
     </template>
@@ -1290,7 +1290,7 @@ fn apply_pre_hardens_duplicate_show_for_field_if_and_pre_boundaries() {
     let src = r#"
 function View(props) {
   return <section>
-    <input value={props.count} onInput={event => { props.count = parseFloat(event.target.value); }} v-show={props.visible} r-show={props.enabled} />
+    <input value={props.count} onInput={event => { props.count = parseFloat(event.target.value); }} v-show={props.visible} v-show={props.enabled} />
     <template v-for="item in props.items">
       <span v-if={item.ready}>{item.label}</span>
       <span v-pre v-else>{item.raw}</span>
@@ -1661,4 +1661,38 @@ export const Table = props => {
     assert!(out.contains("const children = record.children ?? [];"), "{out}");
     assert!(out.contains("children.length > 0"), "{out}");
     assert!(!out.contains("\"children\").length"), "{out}");
+}
+
+#[test]
+fn rejects_removed_aliases_and_quoted_view_directives() {
+    for attr in [
+        "r-if={ok}",
+        "r-else-if={ok}",
+        "r-else",
+        "r-show={ok}",
+        "r-once",
+        "r-pre",
+        "r-text={msg}",
+        "r-html={html}",
+        "r-memo={[id]}",
+        "r-for=\"item in items\"",
+        "v-if=\"visible.value\"",
+        "v-else-if='ready'",
+        "v-show='ok'",
+        "v-text='msg'",
+        "v-html='html'",
+        "v-memo='[id]'",
+        "v-once='true'",
+        "v-pre='true'",
+        "v-else='true'",
+    ] {
+        let src = format!("const View = () => <div><span {attr} /></div>;");
+        for transform in [apply_pre, apply, apply_server, apply_hydrate] {
+            let (program, _) = parse_program(&src);
+            let err =
+                std::panic::catch_unwind(|| transform(program)).expect_err("invalid directive");
+            let message = err.downcast_ref::<String>().expect("directive error");
+            assert!(message.contains(attr.split('=').next().unwrap()), "{message}");
+        }
+    }
 }

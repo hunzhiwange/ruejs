@@ -14,9 +14,55 @@ struct PreIslands<'a> {
     source: Option<&'a dyn Fn(Span) -> Option<String>>,
 }
 
+fn validate_directives(opening: &JSXOpeningElement, raw: bool) {
+    for item in &opening.attrs {
+        let JSXAttrOrSpread::JSXAttr(attr) = item else { continue };
+        let JSXAttrName::Ident(id) = &attr.name else { continue };
+        let name = id.sym.as_ref();
+        if raw && name != "v-pre" {
+            continue;
+        }
+        let Some((prefix, kind)) = name.split_once('-') else { continue };
+        let message = match (prefix, kind) {
+            (
+                "r",
+                "if" | "else-if" | "else" | "for" | "show" | "text" | "html" | "memo" | "once"
+                | "pre",
+            ) => format!("Rue: {name} was removed. Use v-{kind} instead."),
+            ("v", "if" | "else-if" | "show" | "text" | "html" | "memo")
+                if !matches!(
+                    &attr.value,
+                    Some(JSXAttrValue::JSXExprContainer(JSXExprContainer {
+                        expr: JSXExpr::Expr(_),
+                        ..
+                    }))
+                ) =>
+            {
+                format!("Rue: {name} requires a JSX expression. Use {name}={{expression}}.")
+            }
+            ("v", "else" | "once" | "pre") if attr.value.is_some() => {
+                format!("Rue: use {name} without a value.")
+            }
+            _ => continue,
+        };
+        use swc_core::common::errors::HANDLER;
+        if HANDLER.is_set() {
+            HANDLER.with(|handler| handler.struct_span_err(attr.span, &message).emit());
+        } else {
+            panic!("{message}");
+        }
+    }
+}
+
 impl VisitMut for PreIslands<'_> {
     fn visit_mut_jsx_element(&mut self, el: &mut JSXElement) {
-        if has_pre_directive(el) {
+        // The plugin first captures source snippets, then every target runs this pass
+        // without a source mapper. Frozen v-pre contents are literal, not directives.
+        let raw = has_pre_directive(el);
+        if self.source.is_none() {
+            validate_directives(&el.opening, raw);
+        }
+        if raw {
             el.visit_mut_with(&mut RawJsx { source: self.source });
         } else {
             el.visit_mut_children_with(self);

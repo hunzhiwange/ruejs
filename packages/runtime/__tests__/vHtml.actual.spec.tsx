@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setReactiveScheduling } from '../src'
-import VTextAndRText from '../../../app/pages/jsx/VTextAndRText'
+import VHtml from '../../../app/pages/jsx/VHtml'
 import { click, mountContainer, render, waitForContent } from './page-test-utils'
 
 vi.mock('../../../app/pages/site/SidebarPlaygroundExample', () => ({
@@ -35,40 +35,39 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('VTextAndRText actual page', () => {
-  it('updates directive-rendered text content after input and explicit sync action', async () => {
+describe('VHtml actual page', () => {
+  it('renders raw html into both block content and badge content after update', async () => {
     const container = mountContainer()
     resetActiveRuntime()
-    render(<VTextAndRText />, container)
+    render(<VHtml />, container)
 
     await waitForContent(() => {
-      expect(container.textContent).toContain('v-text / r-text')
+      expect(container.textContent).toContain('v-html')
       expect(findTab(container, '代码')?.className).toContain('tab-active')
     })
 
     await click(findTab(container, '效果'))
 
-    const input = container.querySelector('input.input') as HTMLInputElement | null
-    expect(input).not.toBeNull()
-    expect(container.querySelector('.rounded-box h2')?.textContent).toBe('Rue 文本指令')
-    expect(container.querySelector('.alert.alert-info')?.textContent).toBe('等待同步')
+    const article = container.querySelector('.alert.alert-info') as HTMLElement | null
+    const badge = container.querySelector('.badge.badge-success.badge-lg') as HTMLElement | null
+    expect(article).not.toBeNull()
+    expect(badge).not.toBeNull()
+    expect(article!.innerHTML).toContain('<strong>草稿</strong>')
+    expect(article!.textContent).toContain('文档仍在编辑中。')
+    expect(badge!.innerHTML).toContain('<strong>Pro</strong>')
+    expect(badge!.textContent).toContain('专业版在线')
 
-    input!.value = 'Rue 已同步'
-    input!.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }))
-
-    await waitForContent(() => {
-      expect(container.querySelector('.rounded-box h2')?.textContent).toBe('Rue 已同步')
-      expect(container.querySelector('.alert.alert-info')?.textContent).toBe('等待同步')
-    })
-
-    await click(findButton(container, '同步状态'))
+    await click(findButton(container, '更新 HTML'))
 
     await waitForContent(() => {
-      expect(container.querySelector('.alert.alert-info')?.textContent).toBe('已同步：Rue 已同步')
+      expect(article!.innerHTML).toContain('<strong>已发布</strong>')
+      expect(article!.textContent).toContain('文档已经公开。')
+      expect(badge!.innerHTML).toContain('<strong>Basic</strong>')
+      expect(badge!.textContent).toContain('标准版在线')
     })
 
     await click(findTab(container, '代码'))
 
-    expect(container.querySelector('input.input')).toBeNull()
+    expect(container.querySelector('.alert.alert-info')).toBeNull()
   })
 })

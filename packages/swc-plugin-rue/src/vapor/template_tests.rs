@@ -60,21 +60,19 @@ fn escapes_legacy_edge_hyphens_in_static_html_patterns() {
 
 #[test]
 fn once_directives_do_not_install_scalar_subscriptions() {
-    for directive in ["v-once", "r-once"] {
-        let output = transform_module(&format!(
-            r#"import {{ ref }} from '@rue-js/rue';
-const Demo = () => {{
+    let output = transform_module(
+        r#"import { ref } from '@rue-js/rue';
+const Demo = () => {
   const count = ref(0);
-  return <section>{{true && <span {directive}>count: {{count.value}}</span>}}</section>;
-}};"#
-        ));
-        let code = compact(&without_imports(&output));
-        assert!(code.contains("_$compiledMemo("), "{output}");
-        assert!(code.contains("count.value"), "{output}");
-        assert!(!code.contains("_$compiledText("), "{output}");
-        assert!(!code.contains("_$compiledScalarText("), "{output}");
-        assert!(!code.contains("effect("), "{output}");
-    }
+  return <section>{true && <span v-once>count: {count.value}</span>}</section>;
+};"#,
+    );
+    let code = compact(&without_imports(&output));
+    assert!(code.contains("_$compiledMemo("), "{output}");
+    assert!(code.contains("count.value"), "{output}");
+    assert!(!code.contains("_$compiledText("), "{output}");
+    assert!(!code.contains("_$compiledScalarText("), "{output}");
+    assert!(!code.contains("effect("), "{output}");
 }
 
 #[test]

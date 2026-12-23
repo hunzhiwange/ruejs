@@ -24,6 +24,15 @@ const invokeTransform = async (source: string, id: string) => {
 }
 
 describe('vite-plugin-rue template syntax transform', () => {
+  it.each([
+    ['v-if="visible.value"', 'v-if requires a JSX expression'],
+    ['r-if={visible.value}', 'Use v-if instead'],
+    ['r-for="item in items"', 'Use v-for instead'],
+  ])('rejects obsolete syntax %s', async (attr, message) => {
+    const source = `export const View = () => <div><span ${attr} /></div>`
+    await expect(invokeTransform(source, '/app/View.tsx')).rejects.toThrow(message)
+  })
+
   it('lowers lowercase template v-if / v-for / #slot syntax into existing runtime paths', async () => {
     const source = `
       import { type FC, Slot, ref } from '@rue-js/rue'

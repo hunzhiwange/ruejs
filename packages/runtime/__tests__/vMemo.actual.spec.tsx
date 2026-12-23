@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setReactiveScheduling } from '../src'
-import VMemoAndRMemo from '../../../app/pages/jsx/VMemoAndRMemo'
+import VMemo from '../../../app/pages/jsx/VMemo'
 import { click, mountContainer, render, waitForContent } from './page-test-utils'
 
 vi.mock('../../../app/pages/site/SidebarPlaygroundExample', () => ({
@@ -45,14 +45,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('VMemoAndRMemo actual page', () => {
+describe('VMemo actual page', () => {
   it('keeps memoized refresh text stable until the selected dependency actually changes', async () => {
     const container = mountContainer()
     resetActiveRuntime()
-    render(<VMemoAndRMemo />, container)
+    render(<VMemo />, container)
 
     await waitForContent(() => {
-      expect(container.textContent).toContain('v-memo / r-memo')
+      expect(container.textContent).toContain('v-memo')
       expect(findTab(container, '代码')?.className).toContain('tab-active')
     })
 
@@ -61,7 +61,7 @@ describe('VMemoAndRMemo actual page', () => {
     await waitForContent(() => {
       expect(container.textContent).toContain('每行的 v-memo 依赖是 [row.id === selectedId.value]')
       expect(container.textContent).toContain('只有旧选中行和新选中行会刷新')
-      expect(container.textContent).toContain('r-memo 依赖 [selectedId.value]')
+      expect(container.textContent).toContain('v-memo 依赖 [selectedId.value]')
       expect(normalizeText(findRow(container, 'Alpha')?.textContent)).toContain('选中：是')
       expect(normalizeText(findRow(container, 'Alpha')?.textContent)).toContain('刷新：0')
       expect(normalizeText(findRow(container, 'Beta')?.textContent)).toContain('选中：否')

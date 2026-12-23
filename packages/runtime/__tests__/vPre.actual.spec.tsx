@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setReactiveScheduling } from '../src'
-import VPreAndRPre from '../../../app/pages/jsx/VPreAndRPre'
+import VPre from '../../../app/pages/jsx/VPre'
 import { click, mountContainer, render, waitForContent } from './page-test-utils'
 
 vi.mock('../../../app/pages/site/SidebarPlaygroundExample', () => ({
@@ -45,14 +45,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('VPreAndRPre actual page', () => {
+describe('VPre actual page', () => {
   it('preserves literal directive markup inside pre blocks while the comparison panel still rues', async () => {
     const container = mountContainer()
     resetActiveRuntime()
-    render(<VPreAndRPre />, container)
+    render(<VPre />, container)
 
     await waitForContent(() => {
-      expect(container.textContent).toContain('v-pre / r-pre')
+      expect(container.textContent).toContain('v-pre')
       expect(findTab(container, '效果')?.className).toContain('tab-active')
     })
 

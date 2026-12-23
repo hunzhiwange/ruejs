@@ -1,7 +1,7 @@
 {
   "task": 6,
   "status": "completed",
-  "focusedCommand": "pnpm exec vitest run --project unit-jsdom packages/runtime/__tests__/keyedList.external-state.regression.spec.tsx packages/runtime/__tests__/keyedRetention.full.spec.ts packages/runtime/__tests__/listsAndKeys.actual.spec.tsx packages/runtime/__tests__/mapListRendering.actual.spec.tsx packages/runtime/__tests__/sortFilterGrid.actual.spec.tsx packages/runtime/__tests__/vForAndRFor.actual.spec.tsx",
+  "focusedCommand": "pnpm exec vitest run --project unit-jsdom packages/runtime/__tests__/keyedList.external-state.regression.spec.tsx packages/runtime/__tests__/keyedRetention.full.spec.ts packages/runtime/__tests__/listsAndKeys.actual.spec.tsx packages/runtime/__tests__/mapListRendering.actual.spec.tsx packages/runtime/__tests__/sortFilterGrid.actual.spec.tsx packages/runtime/__tests__/vFor.actual.spec.tsx",
   "transitions": ["insert", "remove", "reverse/reorder", "sort", "filter", "same-key update"],
   "identityAssertions": [
     "DOM node reuse",
@@ -56,8 +56,8 @@
       "evidencePath": "packages/runtime/__tests__/keyedRetention.full.spec.ts"
     },
     {
-      "originalPath": "packages/runtime/__tests__/vForAndRFor.actual.spec.tsx",
-      "evidencePath": "packages/runtime/__tests__/vForAndRFor.actual.spec.tsx"
+      "originalPath": "packages/runtime/__tests__/vFor.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/vFor.actual.spec.tsx"
     },
     {
       "originalPath": "packages/runtime/__tests__/vaporKeyedList.proxyDrift.spec.ts",

@@ -2,14 +2,14 @@ import { type FC, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundExample'
 import Code from '../site/components/Code'
 
-const VTextAndRText: FC = () => {
+const VHtml: FC = () => {
   const activeTab = ref<'preview' | 'code'>('code')
-  const title = ref('Rue 文本指令')
-  const status = ref('等待同步')
+  const articleHtml = ref('<strong>草稿</strong><span> 文档仍在编辑中。</span>')
+  const badgeHtml = ref('<strong>Pro</strong><span> 专业版在线</span>')
 
   return (
     <SidebarPlayground>
-      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-text / r-text</h1>
+      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-html</h1>
 
       <div role="tablist" className="tabs tabs-box">
         <button
@@ -41,28 +41,26 @@ const VTextAndRText: FC = () => {
                 lang="tsx"
                 code={`import { type FC, ref } from '@rue-js/rue';
 
-const VTextAndRText: FC = () => {
-  const title = ref('Rue 文本指令');
-  const status = ref('等待同步');
+const VHtml: FC = () => {
+  const articleHtml = ref('<strong>草稿</strong><span> 文档仍在编辑中。</span>');
+  const badgeHtml = ref('<strong>Pro</strong><span> 专业版在线</span>');
 
   return (
     <div className="grid gap-4">
-      <input className="input input-bordered" value={title.value} onInput={event => {
-        title.value = (event.target as HTMLInputElement).value;
-      }} />
       <button className="btn btn-sm" onClick={() => {
-        status.value = '已同步：' + title.value;
+        articleHtml.value = '<strong>已发布</strong><span> 文档已经公开。</span>';
+        badgeHtml.value = '<strong>Basic</strong><span> 标准版在线</span>';
       }}>
-        同步状态
+        更新 HTML
       </button>
 
-      <h2 v-text="title.value" className="text-xl font-semibold"></h2>
-      <p r-text={status.value} className="alert alert-info"></p>
+      <div v-html={articleHtml.value} className="alert alert-info"></div>
+      <p v-html={badgeHtml.value} className="badge badge-success badge-lg"></p>
     </div>
   );
 };
 
-export default VTextAndRText;`}
+export default VHtml;`}
               />
             </div>
           </div>
@@ -72,27 +70,22 @@ export default VTextAndRText;`}
           <div className="card bg-base-100 shadow">
             <div className="card-body grid gap-6">
               <section className="space-y-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    className="input input-bordered"
-                    value={title.value}
-                    onInput={(event: Event) => {
-                      title.value = (event.target as HTMLInputElement).value
-                    }}
-                  />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-xl font-semibold">v-html</h2>
                   <button
                     className="btn btn-sm"
                     onClick={() => {
-                      status.value = '已同步：' + title.value
+                      articleHtml.value = '<strong>已发布</strong><span> 文档已经公开。</span>'
+                      badgeHtml.value = '<strong>Basic</strong><span> 标准版在线</span>'
                     }}
                   >
-                    同步状态
+                    更新 HTML
                   </button>
                 </div>
 
                 <div className="rounded-box border border-base-300 p-4 grid gap-3">
-                  <h2 v-text="title.value" className="text-xl font-semibold"></h2>
-                  <p r-text={status.value} className="alert alert-info"></p>
+                  <div v-html={articleHtml.value} className="alert alert-info"></div>
+                  <p v-html={badgeHtml.value} className="badge badge-success badge-lg"></p>
                 </div>
               </section>
             </div>
@@ -103,4 +96,4 @@ export default VTextAndRText;`}
   )
 }
 
-export default VTextAndRText
+export default VHtml

@@ -159,198 +159,167 @@ describe('compiled keyed list codegen', () => {
     disposeOwner(owner)
   })
 
-  it.each(
-    ['v-memo', 'r-memo'].flatMap(directive =>
-      ['map', 'block', 'for'].map(shape => [directive, shape]),
-    ),
-  )('preserves keyed identity and memo dependencies with %s / %s', async (directive, shape) => {
-    let input = source.replace(
-      'key={row.id}',
-      `key={row.id} ${directive}={[row.label, row.active]}`,
+  it.each(['map', 'block', 'for'])(
+    'preserves keyed identity and v-memo dependencies with %s',
+    async shape => {
+      let input = source.replace('key={row.id}', `key={row.id} v-memo={[row.label, row.active]}`)
+      if (shape === 'block')
+        input = input.replace('row => (', 'row => { return (').replace('))}', '); })}')
+      if (shape === 'for')
+        input = `export const View = () => <tbody><tr v-for="row in rows.get()" key={row.id} v-memo={[row.label, row.active]} data-id={row.id}><td>{row.label}</td></tr></tbody>`
+      const output = compile(input)
+      expect(output).toContain('_$reconcileKeyed')
+      const rows = signal<Row[]>([
+        { id: 1, label: 'one' },
+        { id: 2, label: 'two' },
+      ])
+      const owner = createOwner()
+      const host = document.createElement('table')
+      document.body.appendChild(host)
+      runWithOwner(owner, () => {
+        const handle = evaluateView(output, rows)()
+        host.appendChild(handle.__rue_compiled_mount(host)!)
+      })
+      const original = [...host.querySelectorAll('tr')]
+      rows.set([rows.peek()[1], rows.peek()[0]])
+      await flushCompiledEffects()
+      expect([...host.querySelectorAll('tr')]).toEqual([original[1], original[0]])
+      rows.update(items => items.map(row => (row.id === 1 ? { ...row, label: 'ONE' } : row)))
+      await flushCompiledEffects()
+      expect(original[0].textContent).toBe('ONE')
+      expect(host.querySelectorAll('tr')[1]).toBe(original[0])
+      rows.peek()[0].label = 'TWO'
+      rows.set(rows.peek().slice())
+      await flushCompiledEffects()
+      expect(original[1].textContent).toBe('TWO')
+      rows.set([])
+      await flushCompiledEffects()
+      expect(host.querySelectorAll('tr')).toHaveLength(0)
+      disposeOwner(owner)
+    },
+  )
+
+  it('skips unchanged rows and tracks external selection with v-memo', async () => {
+    const { signal } = compactRuntime
+    const output = compile(`export const View = () => <tbody>{rows.get().map(row =>
+      <tr key={row.id} v-memo={[row.label, row.id === selected.get()]}
+        className={row.id === selected.get() ? 'selected' : ''} data-id={row.id}>
+        <td>{String(capture(row.id, row.label + ':' + (row.id === selected.get()) + ':' + unrelated.get()))}</td>
+      </tr>)}</tbody>`)
+    const rows = signal<Row[]>(
+      Array.from({ length: 1_000 }, (_, index) => ({ id: index + 1, label: 'same' })),
     )
-    if (shape === 'block')
-      input = input.replace('row => (', 'row => { return (').replace('))}', '); })}')
-    if (shape === 'for')
-      input = `export const View = () => <tbody><tr ${directive.startsWith('v') ? 'v-for' : 'r-for'}="row in rows.get()" key={row.id} ${directive}={[row.label, row.active]} data-id={row.id}><td>{row.label}</td></tr></tbody>`
-    const output = compile(input)
-    expect(output).toContain('_$reconcileKeyed')
+    const selectedSignal = signal(1)
+    let selectedDependencyReads = 0
+    const selected = {
+      get: () => {
+        selectedDependencyReads += 1
+        return selectedSignal.get()
+      },
+      set: (value: number) => selectedSignal.set(value),
+    }
+    const unrelated = signal(0)
+    const calls: number[] = []
+    const capture = (id: number, text: string) => {
+      calls.push(id)
+      return text
+    }
+    const owner = compactRuntime.createOwner()
+    const host = document.createElement('table')
+    compactRuntime.runWithOwner(owner, () => {
+      const handle = evaluateView(output, rows, { selected, unrelated, capture })()
+      host.appendChild(handle.__rue_compiled_mount(host)!)
+    })
+    const original = [...host.querySelectorAll('tr')]
+    calls.length = 0
+    unrelated.set(1)
+    rows.set(rows.peek().map(row => ({ ...row })))
+    await flushCompiledEffects()
+    expect(calls).toEqual([])
+    expect(original[0].textContent).toBe('same:true:0')
+    selectedDependencyReads = 0
+    selected.set(2)
+    await flushCompiledEffects()
+    expect(selectedDependencyReads).toBe(3)
+    expect(calls.sort()).toEqual([1, 2])
+    expect(original[0].textContent).toBe('same:false:1')
+    expect(original[1].textContent).toBe('same:true:1')
+    expect(original[2].textContent).toBe('same:false:0')
+    calls.length = 0
+    rows.set([rows.peek()[2], rows.peek()[1], rows.peek()[0]])
+    await flushCompiledEffects()
+    expect([...host.querySelectorAll('tr')]).toEqual([original[2], original[1], original[0]])
+    expect(calls).toEqual([])
+    rows.set([{ id: 1_001, label: 'same' }, rows.peek()[1]])
+    await flushCompiledEffects()
+    expect(host.querySelectorAll('tr')[0]).not.toBe(original[2])
+    calls.length = 0
+    selectedDependencyReads = 0
+    selected.set(3)
+    await flushCompiledEffects()
+    expect(selectedDependencyReads).toBe(2)
+    expect(calls).toEqual([2])
+    compactRuntime.disposeOwner(owner)
+    calls.length = 0
+    selected.set(1_001)
+    await flushCompiledEffects()
+    expect(calls).toEqual([])
+  })
+
+  it('keeps empty v-memo dependencies frozen while keys move or change', async () => {
+    const output = compile(source.replace('key={row.id}', `key={row.id} v-memo={[]}`))
     const rows = signal<Row[]>([
       { id: 1, label: 'one' },
       { id: 2, label: 'two' },
     ])
     const owner = createOwner()
     const host = document.createElement('table')
-    document.body.appendChild(host)
     runWithOwner(owner, () => {
       const handle = evaluateView(output, rows)()
       host.appendChild(handle.__rue_compiled_mount(host)!)
     })
     const original = [...host.querySelectorAll('tr')]
-    rows.set([rows.peek()[1], rows.peek()[0]])
+    rows.set([
+      { id: 2, label: 'TWO' },
+      { id: 1, label: 'ONE' },
+    ])
     await flushCompiledEffects()
     expect([...host.querySelectorAll('tr')]).toEqual([original[1], original[0]])
-    rows.update(items => items.map(row => (row.id === 1 ? { ...row, label: 'ONE' } : row)))
+    expect(original.map(row => row.textContent)).toEqual(['one', 'two'])
+    rows.set([{ id: 3, label: 'three' }])
     await flushCompiledEffects()
-    expect(original[0].textContent).toBe('ONE')
-    expect(host.querySelectorAll('tr')[1]).toBe(original[0])
-    rows.peek()[0].label = 'TWO'
-    rows.set(rows.peek().slice())
-    await flushCompiledEffects()
-    expect(original[1].textContent).toBe('TWO')
-    rows.set([])
-    await flushCompiledEffects()
-    expect(host.querySelectorAll('tr')).toHaveLength(0)
+    expect(host.querySelector('tr')).not.toBe(original[0])
+    expect(host.querySelector('tr')?.textContent).toBe('three')
     disposeOwner(owner)
   })
 
-  it.each([
-    ['v-memo', compactRuntime],
-    ['r-memo', compactRuntime],
-  ] as const)(
-    'skips unchanged rows and tracks external selection with %s (%#)',
-    async (directive, runtime) => {
-      const { signal } = runtime
-      const output = compile(`export const View = () => <tbody>{rows.get().map(row =>
-      <tr key={row.id} ${directive}={[row.label, row.id === selected.get()]}
-        className={row.id === selected.get() ? 'selected' : ''} data-id={row.id}>
-        <td>{String(capture(row.id, row.label + ':' + (row.id === selected.get()) + ':' + unrelated.get()))}</td>
-      </tr>)}</tbody>`)
-      const rows = signal<Row[]>(
-        Array.from({ length: 1_000 }, (_, index) => ({ id: index + 1, label: 'same' })),
-      )
-      const selectedSignal = signal(1)
-      let selectedDependencyReads = 0
-      const selected = {
-        get: () => {
-          selectedDependencyReads += 1
-          return selectedSignal.get()
-        },
-        set: (value: number) => selectedSignal.set(value),
-      }
-      const unrelated = signal(0)
-      const calls: number[] = []
-      const capture = (id: number, text: string) => {
-        calls.push(id)
-        return text
-      }
-      const owned =
-        runtime === compactRuntime
-          ? (() => {
-              const owner = compactRuntime.createOwner()
-              return {
-                run: (fn: () => void) => compactRuntime.runWithOwner(owner, fn),
-                dispose: () => compactRuntime.disposeOwner(owner),
-              }
-            })()
-          : (() => {
-              const owner = createOwner()
-              return {
-                run: (fn: () => void) => runWithOwner(owner, fn),
-                dispose: () => disposeOwner(owner),
-              }
-            })()
-      const host = document.createElement('table')
-      owned.run(() => {
-        const handle = evaluateView(output, rows, { selected, unrelated, capture })()
-        host.appendChild(handle.__rue_compiled_mount(host)!)
-      })
-      const original = [...host.querySelectorAll('tr')]
-      calls.length = 0
-      unrelated.set(1)
-      rows.set(rows.peek().map(row => ({ ...row })))
-      await flushCompiledEffects()
-      expect(calls).toEqual([])
-      expect(original[0].textContent).toBe('same:true:0')
-      selectedDependencyReads = 0
-      selected.set(2)
-      await flushCompiledEffects()
-      expect(selectedDependencyReads).toBe(3)
-      expect(calls.sort()).toEqual([1, 2])
-      expect(original[0].textContent).toBe('same:false:1')
-      expect(original[1].textContent).toBe('same:true:1')
-      expect(original[2].textContent).toBe('same:false:0')
-      calls.length = 0
-      rows.set([rows.peek()[2], rows.peek()[1], rows.peek()[0]])
-      await flushCompiledEffects()
-      expect([...host.querySelectorAll('tr')]).toEqual([original[2], original[1], original[0]])
-      expect(calls).toEqual([])
-      rows.set([{ id: 1_001, label: 'same' }, rows.peek()[1]])
-      await flushCompiledEffects()
-      expect(host.querySelectorAll('tr')[0]).not.toBe(original[2])
-      calls.length = 0
-      selectedDependencyReads = 0
-      selected.set(3)
-      await flushCompiledEffects()
-      expect(selectedDependencyReads).toBe(2)
-      expect(calls).toEqual([2])
-      owned.dispose()
-      calls.length = 0
-      selected.set(1_001)
-      await flushCompiledEffects()
-      expect(calls).toEqual([])
-    },
-  )
+  it('keeps mixed in-place dependency updates visible during a v-memo swap', async () => {
+    const output = compile(
+      source.replace('key={row.id}', `key={row.id} v-memo={[row.label, row.active]}`),
+    )
+    const rows = signal<Row[]>([
+      { id: 1, label: 'one' },
+      { id: 2, label: 'two' },
+      { id: 3, label: 'three' },
+    ])
+    const owner = createOwner()
+    const host = document.createElement('table')
+    runWithOwner(owner, () => {
+      const handle = evaluateView(output, rows)()
+      host.appendChild(handle.__rue_compiled_mount(host)!)
+    })
+    const original = [...host.querySelectorAll('tr')]
+    const mixed = rows.peek().slice()
+    ;[mixed[0], mixed[2]] = [mixed[2], mixed[0]]
+    mixed[1].label = 'TWO'
 
-  it.each(['v-memo', 'r-memo'])(
-    'keeps empty %s dependencies frozen while keys move or change',
-    async directive => {
-      const output = compile(source.replace('key={row.id}', `key={row.id} ${directive}={[]}`))
-      const rows = signal<Row[]>([
-        { id: 1, label: 'one' },
-        { id: 2, label: 'two' },
-      ])
-      const owner = createOwner()
-      const host = document.createElement('table')
-      runWithOwner(owner, () => {
-        const handle = evaluateView(output, rows)()
-        host.appendChild(handle.__rue_compiled_mount(host)!)
-      })
-      const original = [...host.querySelectorAll('tr')]
-      rows.set([
-        { id: 2, label: 'TWO' },
-        { id: 1, label: 'ONE' },
-      ])
-      await flushCompiledEffects()
-      expect([...host.querySelectorAll('tr')]).toEqual([original[1], original[0]])
-      expect(original.map(row => row.textContent)).toEqual(['one', 'two'])
-      rows.set([{ id: 3, label: 'three' }])
-      await flushCompiledEffects()
-      expect(host.querySelector('tr')).not.toBe(original[0])
-      expect(host.querySelector('tr')?.textContent).toBe('three')
-      disposeOwner(owner)
-    },
-  )
+    rows.set(mixed)
+    await flushCompiledEffects()
 
-  it.each(['v-memo', 'r-memo'])(
-    'keeps mixed in-place dependency updates visible during a %s swap',
-    async directive => {
-      const output = compile(
-        source.replace('key={row.id}', `key={row.id} ${directive}={[row.label, row.active]}`),
-      )
-      const rows = signal<Row[]>([
-        { id: 1, label: 'one' },
-        { id: 2, label: 'two' },
-        { id: 3, label: 'three' },
-      ])
-      const owner = createOwner()
-      const host = document.createElement('table')
-      runWithOwner(owner, () => {
-        const handle = evaluateView(output, rows)()
-        host.appendChild(handle.__rue_compiled_mount(host)!)
-      })
-      const original = [...host.querySelectorAll('tr')]
-      const mixed = rows.peek().slice()
-      ;[mixed[0], mixed[2]] = [mixed[2], mixed[0]]
-      mixed[1].label = 'TWO'
-
-      rows.set(mixed)
-      await flushCompiledEffects()
-
-      expect([...host.querySelectorAll('tr')]).toEqual([original[2], original[1], original[0]])
-      expect(original[1].textContent).toBe('TWO')
-      disposeOwner(owner)
-    },
-  )
+    expect([...host.querySelectorAll('tr')]).toEqual([original[2], original[1], original[0]])
+    expect(original[1].textContent).toBe('TWO')
+    disposeOwner(owner)
+  })
 
   it('executes the real SWC output through nine keyed operations without the generic list', async () => {
     const output = compile(source)

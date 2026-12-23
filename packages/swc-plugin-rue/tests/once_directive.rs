@@ -1,4 +1,4 @@
-//! SWC plugin transform tests: v-once / r-once
+//! SWC plugin transform tests: v-once
 use swc_plugin_rue::apply_pre;
 
 mod utils;
@@ -14,7 +14,7 @@ const OnceDemo: FC = () => {
   return (
     <div>
       <span v-once>{msg.value}</span>
-      <strong r-once>{alt.value}</strong>
+      <strong v-once>{alt.value}</strong>
     </div>
   )
 }
@@ -34,7 +34,6 @@ export default OnceDemo
     assert_eq!(normalized.matches("_$compiledMemo(\"memo:").count(), 2);
     assert!(!normalized.contains("useMemo"));
     assert!(!normalized.contains("v-once"));
-    assert!(!normalized.contains("r-once"));
 }
 
 #[test]
@@ -46,7 +45,7 @@ const Chain: FC<{ ok: boolean; msg: string; fallback: string }> = (props) => {
   return (
     <div>
       <span v-if={props.ok} v-once>{props.msg}</span>
-      <span r-else r-once>{props.fallback}</span>
+      <span v-else v-once>{props.fallback}</span>
     </div>
   )
 }
@@ -66,5 +65,4 @@ export default Chain
     assert_eq!(normalized.matches("_$compiledMemo(\"memo:").count(), 2);
     assert!(!normalized.contains("useMemo"));
     assert!(!normalized.contains("v-once"));
-    assert!(!normalized.contains("r-once"));
 }

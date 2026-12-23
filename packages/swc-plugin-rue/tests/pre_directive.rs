@@ -1,4 +1,4 @@
-//! SWC plugin transform tests: v-pre / r-pre
+//! SWC plugin transform tests: v-pre
 use swc_plugin_rue::apply_pre;
 
 mod utils;
@@ -12,7 +12,7 @@ const Demo: FC<{ ok: boolean; show: boolean; msg: string }> = (props) => {
   return (
     <div>
       <section v-pre v-show={props.show}>
-        <span v-if={props.ok} v-text="props.msg"></span>
+        <span v-if={props.ok} v-text={props.msg}></span>
       </section>
       <p v-if={props.ok}>A</p>
       <p v-else>B</p>
@@ -36,15 +36,15 @@ export default Demo
 }
 
 #[test]
-fn r_pre_breaks_if_chain_on_same_element() {
+fn v_pre_breaks_if_chain_on_same_element() {
     let src = r##"
 import { type FC } from '@rue-js/rue'
 
 const Demo: FC<{ ok: boolean }> = (props) => {
   return (
     <div>
-      <p r-pre r-if={props.ok}>raw</p>
-      <p r-else>fallback</p>
+      <p v-pre v-if={props.ok}>raw</p>
+      <p v-else>fallback</p>
     </div>
   )
 }
@@ -55,9 +55,9 @@ export default Demo
     let program = apply_pre(program);
     let out = utils::emit(program, cm);
 
-    assert!(out.contains("r-pre"));
-    assert!(out.contains("r-if"));
-    assert!(out.contains("r-else"));
+    assert!(out.contains("v-pre"));
+    assert!(out.contains("v-if"));
+    assert!(out.contains("v-else"));
     assert!(!out.contains("props.ok ?"));
 }
 
@@ -83,46 +83,42 @@ fn pre_preserves_expression_syntax_without_evaluating_it() {
             call.visit_children_with(self);
         }
     }
-    for directive in ["v-pre", "r-pre"] {
-        let src = format!(
-            r#"
+    let src = r#"
 const Demo = () => <div>
-  <section {directive} title={{explode()}}>
-    <span>{{phase.value}}</span>
-    <>{{explode()}}{{ok ? <b>yes</b> : null}}</>
+  <section v-pre title={explode()}>
+    <span>{phase.value}</span>
+    <>{explode()}{ok ? <b>yes</b> : null}</>
   </section>
-  <p>{{live.value}}</p>
+  <p>{live.value}</p>
 </div>;
-"#
+"#;
+    for transform in [
+        swc_plugin_rue::apply_pre,
+        swc_plugin_rue::apply,
+        swc_plugin_rue::apply_server,
+        swc_plugin_rue::apply_hydrate,
+    ] {
+        let (program, cm) = utils::parse(src, "pre_expressions.tsx");
+        let program = transform(program);
+        let mut expressions = Expressions::default();
+        program.visit_with(&mut expressions);
+        assert_eq!(expressions.calls, 0, "pre expressions must not execute");
+        assert!(
+            expressions.text.iter().any(|s| s.contains("{phase.value}")),
+            "{:?}",
+            expressions.text
         );
-        for transform in [
-            swc_plugin_rue::apply_pre,
-            swc_plugin_rue::apply,
-            swc_plugin_rue::apply_server,
-            swc_plugin_rue::apply_hydrate,
-        ] {
-            let (program, cm) = utils::parse(&src, "pre_expressions.tsx");
-            let program = transform(program);
-            let mut expressions = Expressions::default();
-            program.visit_with(&mut expressions);
-            assert_eq!(expressions.calls, 0, "pre expressions must not execute");
-            assert!(
-                expressions.text.iter().any(|s| s.contains("{phase.value}")),
-                "{:?}",
-                expressions.text
-            );
-            assert!(
-                expressions.text.iter().any(|s| s.contains("{explode()}")),
-                "{:?}",
-                expressions.text
-            );
-            assert!(
-                expressions.text.iter().any(|s| s.contains("<b>yes</b>")),
-                "{:?}",
-                expressions.text
-            );
-            let out = utils::emit(program, cm);
-            assert!(out.contains("live.value"), "outside expressions remain reactive: {out}");
-        }
+        assert!(
+            expressions.text.iter().any(|s| s.contains("{explode()}")),
+            "{:?}",
+            expressions.text
+        );
+        assert!(
+            expressions.text.iter().any(|s| s.contains("<b>yes</b>")),
+            "{:?}",
+            expressions.text
+        );
+        let out = utils::emit(program, cm);
+        assert!(out.contains("live.value"), "outside expressions remain reactive: {out}");
     }
 }

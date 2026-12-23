@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setReactiveScheduling } from '../src'
-import VShowAndRShow from '../../../app/pages/jsx/VShowAndRShow'
+import VShow from '../../../app/pages/jsx/VShow'
 import { click, mountContainer, render, waitForContent } from './page-test-utils'
 
 vi.mock('../../../app/pages/site/SidebarPlaygroundExample', () => ({
@@ -35,14 +35,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('VShowAndRShow actual page', () => {
+describe('VShow actual page', () => {
   it('toggles display while keeping both show-controlled nodes mounted in preview mode', async () => {
     const container = mountContainer()
     resetActiveRuntime()
-    render(<VShowAndRShow />, container)
+    render(<VShow />, container)
 
     await waitForContent(() => {
-      expect(container.textContent).toContain('v-show / r-show')
+      expect(container.textContent).toContain('v-show')
       expect(findTab(container, '代码')?.className).toContain('tab-active')
     })
 

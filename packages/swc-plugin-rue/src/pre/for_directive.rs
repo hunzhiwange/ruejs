@@ -7,26 +7,26 @@ use swc_core::ecma::parser::{Parser, StringInput, Syntax, TsSyntax};
 use crate::emit;
 
 /*
-v-for/r-for 预处理：
+v-for 预处理：
 - 输入形态：`<li v-for="(item, key, index) in source">...</li>`。
 - 输出形态：把该子元素替换为 `{ normalized(source).map(([item, key, index]) => <li>...</li>) }`。
 - source 归一化：数组、数字和对象统一转成 `[value, key, index]` 三元组，后续列表编译只处理 map。
 - 设计取舍：这里只做浅层语法改写，不直接生成 DOM；真正的 keyed diff 与锚点插入交给 Vapor 列表模块。
 */
-const FOR_DIRECTIVE_NAMES: &[&str] = &["v-for", "r-for"];
+const FOR_DIRECTIVE_NAME: &str = "v-for";
 
 struct ForDirectiveSpec {
     aliases: Vec<Pat>,
     source: Expr,
 }
 
-fn get_directive_attr<'a>(el: &'a JSXElement, names: &[&str]) -> Option<&'a JSXAttr> {
+fn get_directive_attr<'a>(el: &'a JSXElement, expected: &str) -> Option<&'a JSXAttr> {
     for a in &el.opening.attrs {
         if let JSXAttrOrSpread::JSXAttr(attr) = a
             && let JSXAttrName::Ident(n) = &attr.name
         {
             let name = n.sym.as_ref();
-            if names.contains(&name) {
+            if name == expected {
                 return Some(attr);
             }
         }
@@ -35,16 +35,7 @@ fn get_directive_attr<'a>(el: &'a JSXElement, names: &[&str]) -> Option<&'a JSXA
 }
 
 fn remove_directives(el: &mut JSXElement) {
-    el.opening.attrs.retain(|a| match a {
-        JSXAttrOrSpread::JSXAttr(attr) => match &attr.name {
-            JSXAttrName::Ident(n) => {
-                let name = n.sym.as_ref();
-                !(name == "v-for" || name == "r-for")
-            }
-            _ => true,
-        },
-        _ => true,
-    });
+    crate::element_component::remove_jsx_attr_ident(&mut el.opening.attrs, FOR_DIRECTIVE_NAME);
 }
 
 fn parse_expr(src: &str) -> Option<Expr> {
@@ -384,7 +375,7 @@ fn build_map_expr(el: JSXElement, spec: ForDirectiveSpec) -> Expr {
 }
 
 fn transform_directive_element(el: &JSXElement) -> Option<JSXElementChild> {
-    let attr = get_directive_attr(el, FOR_DIRECTIVE_NAMES)?;
+    let attr = get_directive_attr(el, FOR_DIRECTIVE_NAME)?;
     let spec = parse_directive_attr(attr)?;
     let mut clean = el.clone();
     // map 回调里继续保留原 JSX 内容，但必须移除指令属性，避免后续阶段再次处理。

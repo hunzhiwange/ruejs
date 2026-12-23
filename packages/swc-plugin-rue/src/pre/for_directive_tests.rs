@@ -90,26 +90,26 @@ fn parses_aliases_and_directive_specs_for_supported_forms() {
     assert!(parse_aliases("(a,").is_none());
 
     let directive_el = parse_jsx_element("<li v-for=\"(item, index) in list\" />");
-    let attr = get_directive_attr(&directive_el, FOR_DIRECTIVE_NAMES).expect("v-for attr");
+    let attr = get_directive_attr(&directive_el, FOR_DIRECTIVE_NAME).expect("v-for attr");
     let spec = parse_directive_attr(attr).expect("directive spec");
     assert_eq!(spec.aliases.len(), 2);
     assert_eq!(normalize(&emit_expr(spec.source)), normalize("list;"));
 
     let invalid_el = parse_jsx_element("<li v-for={items} />");
-    let invalid_attr = get_directive_attr(&invalid_el, FOR_DIRECTIVE_NAMES).expect("invalid attr");
+    let invalid_attr = get_directive_attr(&invalid_el, FOR_DIRECTIVE_NAME).expect("invalid attr");
     assert!(parse_directive_attr(invalid_attr).is_none());
 }
 
 #[test]
 fn handles_directive_attr_edge_values_and_preserves_non_ident_attrs() {
     let expr_string_el = parse_jsx_element("<li v-for={'item in list'} />");
-    let attr = get_directive_attr(&expr_string_el, FOR_DIRECTIVE_NAMES).expect("expr string attr");
+    let attr = get_directive_attr(&expr_string_el, FOR_DIRECTIVE_NAME).expect("expr string attr");
     let spec = parse_directive_attr(attr).expect("expr string directive");
     assert_eq!(spec.aliases.len(), 1);
     assert_eq!(normalize(&emit_expr(spec.source)), normalize("list;"));
 
     let bare_el = parse_jsx_element("<li v-for />");
-    let bare_attr = get_directive_attr(&bare_el, FOR_DIRECTIVE_NAMES).expect("bare attr");
+    let bare_attr = get_directive_attr(&bare_el, FOR_DIRECTIVE_NAME).expect("bare attr");
     assert!(parse_directive_attr(bare_attr).is_none());
 
     let mut empty_expr_el = parse_jsx_element("<li v-for=\"item in list\" />");
@@ -127,12 +127,12 @@ fn handles_directive_attr_edge_values_and_preserves_non_ident_attrs() {
             }));
         }
     }
-    let empty_attr = get_directive_attr(&empty_expr_el, FOR_DIRECTIVE_NAMES).expect("empty attr");
+    let empty_attr = get_directive_attr(&empty_expr_el, FOR_DIRECTIVE_NAME).expect("empty attr");
     assert!(parse_directive_attr(empty_attr).is_none());
 
     let mut clean = parse_jsx_element("<li {...props} data:x=\"y\" v-for=\"item in list\" />");
     remove_directives(&mut clean);
-    assert!(get_directive_attr(&clean, FOR_DIRECTIVE_NAMES).is_none());
+    assert!(get_directive_attr(&clean, FOR_DIRECTIVE_NAME).is_none());
     assert!(
         clean.opening.attrs.iter().any(|attr| matches!(attr, JSXAttrOrSpread::SpreadElement(_)))
     );
@@ -145,7 +145,7 @@ fn handles_directive_attr_edge_values_and_preserves_non_ident_attrs() {
     )));
 
     let non_ident_only = parse_jsx_element("<li data:x=\"y\" />");
-    assert!(get_directive_attr(&non_ident_only, FOR_DIRECTIVE_NAMES).is_none());
+    assert!(get_directive_attr(&non_ident_only, FOR_DIRECTIVE_NAME).is_none());
 }
 
 #[test]
@@ -182,12 +182,12 @@ fn rewrites_v_for_children_to_map_expr_and_preserves_other_children() {
     assert!(rendered.contains("key={item.id}"));
     assert!(matches!(&parent.children[1], JSXElementChild::JSXElement(_)));
 
-    let mut r_for_parent = parse_jsx_element("<div><span r-for=\"n in 3\">{n}</span></div>");
-    transform_element(&mut r_for_parent);
-    let r_for_expr = match &r_for_parent.children[0] {
+    let mut range_parent = parse_jsx_element("<div><span v-for=\"n in 3\">{n}</span></div>");
+    transform_element(&mut range_parent);
+    let r_for_expr = match &range_parent.children[0] {
         JSXElementChild::JSXExprContainer(container) => match &container.expr {
             JSXExpr::Expr(expr) => expr.as_ref(),
-            _ => panic!("expected r-for expr"),
+            _ => panic!("expected v-for expr"),
         },
         other => panic!("expected expr container, got {other:?}"),
     };
@@ -200,16 +200,16 @@ fn rewrites_v_for_children_to_map_expr_and_preserves_other_children() {
 fn hardens_malformed_for_specs_and_transform_noops() {
     let too_many_aliases = parse_jsx_element("<li v-for=\"(a, b, c, d) in list\" />");
     let too_many_attr =
-        get_directive_attr(&too_many_aliases, FOR_DIRECTIVE_NAMES).expect("too many attr");
+        get_directive_attr(&too_many_aliases, FOR_DIRECTIVE_NAME).expect("too many attr");
     assert!(parse_directive_attr(too_many_attr).is_none());
 
     let missing_source = parse_jsx_element("<li v-for=\"item in\" />");
-    let missing_attr = get_directive_attr(&missing_source, FOR_DIRECTIVE_NAMES).expect("attr");
+    let missing_attr = get_directive_attr(&missing_source, FOR_DIRECTIVE_NAME).expect("attr");
     assert!(parse_directive_attr(missing_attr).is_none());
 
     let missing_alias = parse_jsx_element("<li v-for=\" in items\" />");
     let missing_alias_attr =
-        get_directive_attr(&missing_alias, FOR_DIRECTIVE_NAMES).expect("missing alias attr");
+        get_directive_attr(&missing_alias, FOR_DIRECTIVE_NAME).expect("missing alias attr");
     assert!(parse_directive_attr(missing_alias_attr).is_none());
 
     let mut parent = parse_jsx_element("<ul><li v-for=\"item in\">{item}</li><li>A</li></ul>");
@@ -221,12 +221,12 @@ fn hardens_malformed_for_specs_and_transform_noops() {
 #[test]
 fn hardens_for_alias_parse_expression_and_empty_pattern_edges() {
     let empty_tuple = parse_jsx_element("<li v-for=\"() in items\" />");
-    let empty_tuple_attr = get_directive_attr(&empty_tuple, FOR_DIRECTIVE_NAMES).expect("attr");
+    let empty_tuple_attr = get_directive_attr(&empty_tuple, FOR_DIRECTIVE_NAME).expect("attr");
     assert!(parse_directive_attr(empty_tuple_attr).is_none());
 
     let expression_value = parse_jsx_element("<li v-for={'item in items'}>{item}</li>");
     let expression_attr =
-        get_directive_attr(&expression_value, FOR_DIRECTIVE_NAMES).expect("expression attr");
+        get_directive_attr(&expression_value, FOR_DIRECTIVE_NAME).expect("expression attr");
     let spec = parse_directive_attr(expression_attr).expect("string expression directive");
     assert_eq!(spec.aliases.len(), 1);
 
@@ -240,7 +240,7 @@ fn hardens_defaulted_destructured_aliases_and_complex_sources() {
     let directive_el = parse_jsx_element(
         "<li v-for=\"({ id, meta: [first] } = fallback, key, index) in rows.filter(row => row.kind === 'inbox')\" />",
     );
-    let attr = get_directive_attr(&directive_el, FOR_DIRECTIVE_NAMES).expect("v-for attr");
+    let attr = get_directive_attr(&directive_el, FOR_DIRECTIVE_NAME).expect("v-for attr");
     let spec = parse_directive_attr(attr).expect("directive spec");
 
     assert_eq!(spec.aliases.len(), 3);
@@ -253,7 +253,7 @@ fn hardens_defaulted_destructured_aliases_and_complex_sources() {
     );
 
     let mut parent = parse_jsx_element(
-        "<ul><li r-for=\"([id, meta] = fallback, index) of rows\" key={id}>{meta.label}:{index}</li></ul>",
+        "<ul><li v-for=\"([id, meta] = fallback, index) of rows\" key={id}>{meta.label}:{index}</li></ul>",
     );
     transform_element(&mut parent);
     let rendered = match &parent.children[0] {
@@ -265,7 +265,7 @@ fn hardens_defaulted_destructured_aliases_and_complex_sources() {
     };
 
     assert!(rendered.contains(".map(([[id, meta] = fallback, index])=>"), "{rendered}");
-    assert!(!rendered.contains("r-for"), "{rendered}");
+    assert!(!rendered.contains("v-for"), "{rendered}");
 }
 
 #[test]
@@ -277,7 +277,7 @@ fn hardens_for_alias_boundaries_and_safe_sources() {
     let directive_el = parse_jsx_element(
         "<li v-for=\"([first, { id }], key = fallbackKey) in source?.items ?? []\" />",
     );
-    let attr = get_directive_attr(&directive_el, FOR_DIRECTIVE_NAMES).expect("v-for attr");
+    let attr = get_directive_attr(&directive_el, FOR_DIRECTIVE_NAME).expect("v-for attr");
     let spec = parse_directive_attr(attr).expect("directive spec");
     assert_eq!(spec.aliases.len(), 2);
     assert_eq!(normalize(&emit_expr(spec.source)), normalize("source?.items ?? [];"));
@@ -301,7 +301,7 @@ fn hardens_for_directive_nested_separator_and_invalid_expression_edges() {
     let with_nested_words = parse_jsx_element(
         r#"<li v-for="([label = `in ${kind}`], index) in rows.filter(row => row.kind === 'of')" />"#,
     );
-    let attr = get_directive_attr(&with_nested_words, FOR_DIRECTIVE_NAMES).expect("attr");
+    let attr = get_directive_attr(&with_nested_words, FOR_DIRECTIVE_NAME).expect("attr");
     let spec = parse_directive_attr(attr).expect("nested words spec");
     assert_eq!(spec.aliases.len(), 2);
     assert_eq!(
@@ -315,7 +315,7 @@ fn hardens_for_directive_nested_separator_and_invalid_expression_edges() {
         "<li v-for=\"(item,, index) in rows\" />",
     ] {
         let el = parse_jsx_element(src);
-        let attr = get_directive_attr(&el, FOR_DIRECTIVE_NAMES).expect("attr");
+        let attr = get_directive_attr(&el, FOR_DIRECTIVE_NAME).expect("attr");
         assert!(parse_directive_attr(attr).is_none(), "{src}");
     }
 
@@ -341,10 +341,10 @@ fn hardens_for_alias_parser_direct_edges() {
     assert!(parse_aliases("(item, key,)").is_some());
 
     let invalid_source = parse_jsx_element("<li v-for=\"item in )\" />");
-    let attr = get_directive_attr(&invalid_source, FOR_DIRECTIVE_NAMES).expect("attr");
+    let attr = get_directive_attr(&invalid_source, FOR_DIRECTIVE_NAME).expect("attr");
     assert!(parse_directive_attr(attr).is_none());
 
     let expr_empty_string = parse_jsx_element("<li v-for={''} />");
-    let attr = get_directive_attr(&expr_empty_string, FOR_DIRECTIVE_NAMES).expect("attr");
+    let attr = get_directive_attr(&expr_empty_string, FOR_DIRECTIVE_NAME).expect("attr");
     assert!(parse_directive_attr(attr).is_none());
 }

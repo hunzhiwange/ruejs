@@ -64,7 +64,7 @@ mod reactive_provenance_tests;
 - 目标：将 TSX/JSX 在编译阶段转换为 Rue Vapor 的“原生 DOM 构造代码”，绕过运行时整树对象 Diff。
 - 流程：
   1) 预处理阶段（PreTransform）：
-    - 指令改写：`v-show/r-show` → 改写 `style`，`v-if/v-else-if/v-else` 与 `r-if/r-else-if/r-else` → 条件表达式
+    - 指令改写：`v-show` → 改写 `style`，`v-if/v-else-if/v-else` → 条件表达式
      - 组件 useSetup 注入：收集安全的声明与副作用，注入到返回 JSX 之前的块体中
      - Hook 包装：对 `useEffect/useRef/reactive/ref/useState/watchEffect` 进行 `_$compiledWithHookId` 包装，注入可追踪的作用域与索引
   2) Vapor 深编译：
@@ -306,7 +306,7 @@ fn first_residual_jsx_span(program: &Program) -> Option<Span> {
     detector.first_span
 }
 
-/// 仅运行浅编译预处理（v-show/r-show、v-if/r-if），不进入 Vapor 深编译
+/// 仅运行浅编译预处理（v-show、v-if），不进入 Vapor 深编译
 pub fn apply_pre(program: Program) -> Program {
     let mut p = program;
     log::info("rue-swc: apply_pre start");

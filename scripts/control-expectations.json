@@ -25296,7 +25296,7 @@
       ]
     ]
   },
-  "/jsx/v-pre-r-pre": {
+  "/jsx/v-pre": {
     "6": ["submit", "草稿", "stable", { "disabled": false, "classes": "", "text": "草稿" }],
     "7": [
       "submit",

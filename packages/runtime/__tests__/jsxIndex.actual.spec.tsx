@@ -43,7 +43,7 @@ describe('JSX index actual page', () => {
       expect(links[0]?.textContent).toContain('基础元素与自闭合标签')
       expect(links[0]?.getAttribute('href')).toBe('/jsx/basic-elements')
       expect(links[12]?.getAttribute('href')).toBe('/examples/form-inputs')
-      expect(links[14]?.getAttribute('href')).toBe('/jsx/v-for-r-for')
+      expect(links[14]?.getAttribute('href')).toBe('/jsx/v-for')
       expect(links[26]?.getAttribute('href')).toBe('/jsx/refs')
     })
 

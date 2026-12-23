@@ -258,7 +258,7 @@ fn rewrites_existing_style_with_unsupported_attr_value() {
 
 #[test]
 fn rewrites_static_conditions_with_existing_and_inserted_styles() {
-    let mut existing_string = parse_jsx_opening("<div r-show={false} style=\"color:red\" />");
+    let mut existing_string = parse_jsx_opening("<div v-show={false} style=\"color:red\" />");
     transform_opening(&mut existing_string);
     assert_eq!(existing_string.attrs.len(), 1);
     assert!(
@@ -270,7 +270,7 @@ fn rewrites_static_conditions_with_existing_and_inserted_styles() {
     assert_eq!(existing_object.attrs.len(), 1);
     assert_eq!(display_prop_value(style_expr(&existing_object)).as_deref(), Some(""));
 
-    let mut inserted = parse_jsx_opening("<div v-show=\"shown\" id=\"x\" />");
+    let mut inserted = parse_jsx_opening("<div v-show={\"shown\"} id=\"x\" />");
     transform_opening(&mut inserted);
     assert_eq!(inserted.attrs.len(), 2);
     assert_eq!(display_prop_value(style_expr(&inserted)).as_deref(), Some(""));
@@ -350,12 +350,12 @@ fn hardens_show_style_bare_and_static_false_insert_edges() {
         other => panic!("expected call expr, got {other:?}"),
     }
 
-    let mut inserted_false = parse_jsx_opening("<div r-show={false} />");
+    let mut inserted_false = parse_jsx_opening("<div v-show={false} />");
     transform_opening(&mut inserted_false);
     assert_eq!(display_prop_value(style_expr(&inserted_false)).as_deref(), Some("none"));
     assert!(inserted_false.attrs.iter().all(|attr| match attr {
         JSXAttrOrSpread::JSXAttr(attr) => match &attr.name {
-            JSXAttrName::Ident(name) => name.sym.as_ref() != "r-show",
+            JSXAttrName::Ident(name) => name.sym.as_ref() != "v-show",
             _ => true,
         },
         _ => true,
@@ -432,7 +432,7 @@ fn hardens_show_style_jsx_value_and_last_directive_wins() {
     }
 
     let mut duplicated =
-        parse_jsx_opening("<div v-show={first} r-show={second} style=\"display:block\" />");
+        parse_jsx_opening("<div v-show={first} v-show={second} style=\"display:block\" />");
     transform_opening(&mut duplicated);
     let out = format!("{:?}", style_expr(&duplicated));
     assert!(out.contains("second"), "{out}");
@@ -443,13 +443,6 @@ fn hardens_show_style_jsx_value_and_last_directive_wins() {
             ..
         }) if name.sym.as_ref() == "v-show"
     )));
-    assert!(duplicated.attrs.iter().all(|attr| match attr {
-        JSXAttrOrSpread::JSXAttr(attr) => match &attr.name {
-            JSXAttrName::Ident(name) => name.sym.as_ref() != "r-show",
-            _ => true,
-        },
-        _ => true,
-    }));
 }
 
 #[test]
@@ -477,7 +470,7 @@ fn hardens_show_static_folding_for_known_string_expressions() {
     }));
 
     let mut static_false =
-        parse_jsx_opening("<div r-show={void 0} style={`color:${theme.color}`} />");
+        parse_jsx_opening("<div v-show={void 0} style={`color:${theme.color}`} />");
     transform_opening(&mut static_false);
 
     match unwrap_expr(style_expr(&static_false)) {
@@ -491,7 +484,7 @@ fn hardens_show_static_folding_for_known_string_expressions() {
     }
     assert!(static_false.attrs.iter().all(|attr| match attr {
         JSXAttrOrSpread::JSXAttr(attr) => match &attr.name {
-            JSXAttrName::Ident(name) => name.sym.as_ref() != "r-show",
+            JSXAttrName::Ident(name) => name.sym.as_ref() != "v-show",
             _ => true,
         },
         _ => true,
@@ -522,12 +515,12 @@ fn hardens_show_insert_with_spreads_namespaces_and_static_values() {
         _ => true,
     }));
 
-    let mut static_true = parse_jsx_opening("<div id=\"x\" r-show={1} />");
+    let mut static_true = parse_jsx_opening("<div id=\"x\" v-show={1} />");
     transform_opening(&mut static_true);
     assert_eq!(display_prop_value(style_expr(&static_true)).as_deref(), Some(""));
     assert!(static_true.attrs.iter().all(|attr| match attr {
         JSXAttrOrSpread::JSXAttr(attr) => match &attr.name {
-            JSXAttrName::Ident(name) => name.sym.as_ref() != "r-show",
+            JSXAttrName::Ident(name) => name.sym.as_ref() != "v-show",
             _ => true,
         },
         _ => true,
@@ -553,7 +546,7 @@ fn hardens_show_empty_style_container_and_string_condition_insert() {
         other => panic!("expected show style call, got {other:?}"),
     }
 
-    let mut string_condition = parse_jsx_opening("<div r-show=\"ready\" />");
+    let mut string_condition = parse_jsx_opening("<div v-show={\"ready\"} />");
     transform_opening(&mut string_condition);
     match unwrap_expr(style_expr(&string_condition)) {
         Expr::Object(obj) => {

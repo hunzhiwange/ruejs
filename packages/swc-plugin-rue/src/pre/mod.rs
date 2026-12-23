@@ -3,7 +3,7 @@
 - 职责：在 SWC 的遍历阶段对源码进行“预处理改写”，为后续 Vapor 化与运行时绑定做准备。
 - 组成：
   - helpers：辅助逻辑（如检测函数体是否返回 JSX、收集安全语句、注入 useSetup 包裹与解构绑定、组件识别等）。
-  - for_directive：将元素上的 v-for / r-for 指令改写为标准 map 调用表达式，复用现有 TSX 列表路径。
+  - for_directive：将元素上的 v-for 指令改写为标准 map 调用表达式，复用现有 TSX 列表路径。
   - if_directive：将兄弟 JSX 元素上的 v-if / v-else-if / v-else 指令改写为条件表达式容器（{ cond ? <A/> : <B/> }）。
   - on_setup：构造 useSetup(()=>{ ...; return { ... }}) 以及 const/let 的解构绑定声明。
   - show_directive：将 v-show 类指令改写为受控显示逻辑（具体见该文件）。

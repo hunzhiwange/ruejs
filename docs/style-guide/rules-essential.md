@@ -128,16 +128,16 @@ const todos = ref([
 
 有两种常见情况可能诱使你这样做：
 
-- 过滤列表中的项目（例如 `v-for="user in users" v-if="user.isActive"`）。在这些情况下，将 `users` 替换为返回过滤列表的新计算属性（例如 `activeUsers`）。
+- 过滤列表中的项目（例如 `v-for="user in users" v-if={user.isActive}`）。在这些情况下，将 `users` 替换为返回过滤列表的新计算属性（例如 `activeUsers`）。
 
-- 如果应该隐藏列表，则避免渲染列表（例如 `v-for="user in users" v-if="shouldShowUsers"`）。在这些情况下，将 `v-if` 移动到容器元素（例如 `div`、`ul`）。
+- 如果应该隐藏列表，则避免渲染列表（例如 `v-for="user in users" v-if={shouldShowUsers}`）。在这些情况下，将 `v-if` 移动到容器元素（例如 `div`、`ul`）。
 
 ::: details 详细解释
 当 Rue 处理指令时，`v-if` 的优先级高于 `v-for`，因此以下模板：
 
 ```jsx
 <ul>
-  <li v-for="user in users" v-if="user.isActive" key={user.id}>
+  <li v-for="user in users" v-if={user.isActive} key={user.id}>
     {user.name}
   </li>
 </ul>
@@ -168,7 +168,7 @@ const activeUsers = computed(() => {
 
 ```jsx
 <ul>
-  <li v-for="user in users" v-if="user.isActive" key={user.id}>
+  <li v-for="user in users" v-if={user.isActive} key={user.id}>
     {user.name}
   </li>
 </ul>

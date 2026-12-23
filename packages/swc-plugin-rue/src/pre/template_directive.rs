@@ -7,8 +7,7 @@ template 指令预处理：
 - 这样后续 Vapor 编译可以复用组件、slot、条件和列表的既有 lowering 逻辑，
   不需要为小写 template 单独维护一套渲染分支。
 */
-const TEMPLATE_DIRECTIVE_NAMES: &[&str] =
-    &["slot", "v-if", "r-if", "v-else-if", "r-else-if", "v-else", "r-else", "v-for", "r-for"];
+const TEMPLATE_DIRECTIVE_NAMES: &[&str] = &["slot", "v-if", "v-else-if", "v-else", "v-for"];
 
 fn is_lowercase_template_element(el: &JSXElement) -> bool {
     matches!(&el.opening.name, JSXElementName::Ident(id) if id.sym.as_ref() == "template")

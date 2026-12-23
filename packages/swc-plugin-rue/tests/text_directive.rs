@@ -1,4 +1,4 @@
-//! SWC 插件转换行为测试：v-text / r-text / v-html / r-html
+//! SWC 插件转换行为测试：v-text / v-html
 use swc_plugin_rue::apply_pre;
 
 mod utils;
@@ -11,8 +11,8 @@ import { type FC } from '@rue-js/rue'
 const Chain: FC<{ ok: boolean; msg: string; fallback: string }> = (props) => {
   return (
     <div>
-      <span v-if={props.ok} v-text="props.msg"></span>
-      <span r-else r-text={props.fallback}></span>
+      <span v-if={props.ok} v-text={props.msg}></span>
+      <span v-else v-text={props.fallback}></span>
     </div>
   )
 }
@@ -50,8 +50,8 @@ import { type FC } from '@rue-js/rue'
 const Chain: FC<{ ok: boolean; html: string; fallback: string }> = (props) => {
   return (
     <div>
-      <section v-if={props.ok} v-html="props.html" className="prose">ignored</section>
-      <section r-else r-html={props.fallback} className="prose"></section>
+      <section v-if={props.ok} v-html={props.html} className="prose">ignored</section>
+      <section v-else v-html={props.fallback} className="prose"></section>
     </div>
   )
 }

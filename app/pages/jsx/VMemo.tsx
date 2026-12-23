@@ -2,7 +2,7 @@ import { type FC, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundExample'
 import Code from '../site/components/Code'
 
-const VMemoAndRMemo: FC = () => {
+const VMemo: FC = () => {
   const activeTab = ref<'preview' | 'code'>('code')
   const selectedId = ref(1)
   const refreshCount = ref(0)
@@ -14,7 +14,7 @@ const VMemoAndRMemo: FC = () => {
 
   return (
     <SidebarPlayground>
-      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-memo / r-memo</h1>
+      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-memo</h1>
 
       <div role="tablist" className="tabs tabs-box">
         <button
@@ -46,7 +46,7 @@ const VMemoAndRMemo: FC = () => {
                 lang="tsx"
                 code={`import { type FC, ref } from '@rue-js/rue';
 
-const VMemoAndRMemo: FC = () => {
+const VMemo: FC = () => {
   const selectedId = ref(1);
   const refreshCount = ref(0);
   const rows = [
@@ -66,7 +66,7 @@ const VMemoAndRMemo: FC = () => {
         </div>
       ))}
       {/* selectedId 变化时刷新；只改 refreshCount 时复用缓存。 */}
-      <p r-memo={[selectedId.value]} className="badge badge-outline">
+      <p v-memo={[selectedId.value]} className="badge badge-outline">
         selected id: {selectedId.value}
         <span>refresh: {refreshCount.value}</span>
       </p>
@@ -74,7 +74,7 @@ const VMemoAndRMemo: FC = () => {
   );
 };
 
-export default VMemoAndRMemo;`}
+export default VMemo;`}
               />
             </div>
           </div>
@@ -95,12 +95,12 @@ export default VMemoAndRMemo;`}
                     切换选中项时，只有旧选中行和新选中行会刷新。
                   </p>
                   <p>
-                    下方独立的 <code>r-memo</code> 依赖 <code>[selectedId.value]</code>
+                    下方独立的 <code>v-memo</code> 依赖 <code>[selectedId.value]</code>
                     ：选择变化时刷新，无关刷新时复用缓存。
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-xl font-semibold">v-memo / r-memo</h2>
+                  <h2 className="text-xl font-semibold">v-memo</h2>
                   <div className="join">
                     {rows.map(row => (
                       <button
@@ -141,7 +141,7 @@ export default VMemoAndRMemo;`}
                       <span>刷新：{refreshCount.value}</span>
                     </div>
                   ))}
-                  <p r-memo={[selectedId.value]} className="badge badge-outline badge-lg">
+                  <p v-memo={[selectedId.value]} className="badge badge-outline badge-lg">
                     selected id: {selectedId.value}
                     <span>refresh: {refreshCount.value}</span>
                   </p>
@@ -155,4 +155,4 @@ export default VMemoAndRMemo;`}
   )
 }
 
-export default VMemoAndRMemo
+export default VMemo

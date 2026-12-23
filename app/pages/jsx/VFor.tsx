@@ -15,7 +15,7 @@ const _profileMeta = {
   syntax: 'TSX directives',
 }
 
-const VForAndRFor: FC = () => {
+const VFor: FC = () => {
   const activeTab = ref<'preview' | 'code'>('code')
   const fruits = ref([...initialFruits])
   const count = ref(3)
@@ -28,7 +28,7 @@ const VForAndRFor: FC = () => {
 
   return (
     <SidebarPlayground>
-      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-for / r-for</h1>
+      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-for</h1>
 
       <div role="tablist" className="tabs tabs-box">
         <button
@@ -66,7 +66,7 @@ const meta = {
   syntax: 'TSX directives',
 };
 
-const VForAndRFor: FC = () => {
+const VFor: FC = () => {
   const fruits = ref([
     { id: 1, name: 'Apple' },
     { id: 2, name: 'Banana' },
@@ -83,7 +83,7 @@ const VForAndRFor: FC = () => {
       </ul>
 
       <div className="flex flex-wrap gap-2">
-        <span r-for="(value, key) in meta" className="badge badge-outline">
+        <span v-for="(value, key) in meta" className="badge badge-outline">
           {key}: {value}
         </span>
       </div>
@@ -97,7 +97,7 @@ const VForAndRFor: FC = () => {
   );
 };
 
-export default VForAndRFor;`}
+export default VFor;`}
               />
             </div>
           </div>
@@ -146,10 +146,10 @@ export default VForAndRFor;`}
               </section>
 
               <section className="space-y-3">
-                <h2 className="text-xl font-semibold">r-for：对象遍历</h2>
+                <h2 className="text-xl font-semibold">v-for：对象遍历</h2>
                 <div className="flex flex-wrap gap-2">
                   <span
-                    r-for="(value, key) in _profileMeta"
+                    v-for="(value, key) in _profileMeta"
                     key={key}
                     className="badge badge-outline badge-lg"
                   >
@@ -199,4 +199,4 @@ export default VForAndRFor;`}
   )
 }
 
-export default VForAndRFor
+export default VFor

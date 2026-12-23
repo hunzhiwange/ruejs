@@ -217,7 +217,7 @@ const Hint: FC<ValidatorHintProps> = ({
           <>
             {' '}
             {(lines ?? []).map((item, index) => (
-              <span key={`validator-line-${index}`} className="block" r-text={item}></span>
+              <span key={`validator-line-${index}`} className="block" v-text={item}></span>
             ))}{' '}
           </>
         ) : (
@@ -234,7 +234,7 @@ const Hint: FC<ValidatorHintProps> = ({
           <>
             {' '}
             {(lines ?? []).map((item, index) => (
-              <span key={`validator-line-${index}`} className="block" r-text={item}></span>
+              <span key={`validator-line-${index}`} className="block" v-text={item}></span>
             ))}{' '}
           </>
         ) : (
@@ -250,7 +250,7 @@ const Hint: FC<ValidatorHintProps> = ({
         <>
           {' '}
           {(lines ?? []).map((item, index) => (
-            <span key={`validator-line-${index}`} className="block" r-text={item}></span>
+            <span key={`validator-line-${index}`} className="block" v-text={item}></span>
           ))}{' '}
         </>
       ) : (
@@ -319,7 +319,7 @@ const Field: FC<ValidatorFieldProps> = ({
               <>
                 {' '}
                 {hint.map((item, index) => (
-                  <span key={`validator-line-${index}`} className="block" r-text={item}></span>
+                  <span key={`validator-line-${index}`} className="block" v-text={item}></span>
                 ))}{' '}
               </>
             ) : (
@@ -334,7 +334,7 @@ const Field: FC<ValidatorFieldProps> = ({
               <>
                 {' '}
                 {extra.map((item, index) => (
-                  <span key={`validator-line-${index}`} className="block" r-text={item}></span>
+                  <span key={`validator-line-${index}`} className="block" v-text={item}></span>
                 ))}{' '}
               </>
             ) : (
@@ -374,7 +374,7 @@ const Field: FC<ValidatorFieldProps> = ({
             <>
               {' '}
               {hint.map((item, index) => (
-                <span key={`validator-line-${index}`} className="block" r-text={item}></span>
+                <span key={`validator-line-${index}`} className="block" v-text={item}></span>
               ))}{' '}
             </>
           ) : (
@@ -389,7 +389,7 @@ const Field: FC<ValidatorFieldProps> = ({
             <>
               {' '}
               {extra.map((item, index) => (
-                <span key={`validator-line-${index}`} className="block" r-text={item}></span>
+                <span key={`validator-line-${index}`} className="block" v-text={item}></span>
               ))}{' '}
             </>
           ) : (

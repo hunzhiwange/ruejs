@@ -14,17 +14,17 @@ const Hello: FC = () => {
   const color = ref("blue")
   return (
     <div>
-      <div r-show={true} style={{ fontWeight: 'bold', color: 'red' }}>hello world</div>
-      <div r-show={true} style="color:blue;">hello world</div>
-      <div r-show={true} style={"color:" + color.value + ";"}>hello world</div>
-      <div r-show={true} style={null}>hello world</div>
-      <div r-show={true} style={undefined}>hello world</div>
-      <div r-show={true} style={0}>hello world</div>
-      <div r-show={true}>hello world</div>
-      <div r-show={true} style="">hello world</div>
-      <div r-show={true} style=" ">hello world</div>
-      <div r-show={true} style>hello world</div>
-      <div r-show={true}>hello world</div>
+      <div v-show={true} style={{ fontWeight: 'bold', color: 'red' }}>hello world</div>
+      <div v-show={true} style="color:blue;">hello world</div>
+      <div v-show={true} style={"color:" + color.value + ";"}>hello world</div>
+      <div v-show={true} style={null}>hello world</div>
+      <div v-show={true} style={undefined}>hello world</div>
+      <div v-show={true} style={0}>hello world</div>
+      <div v-show={true}>hello world</div>
+      <div v-show={true} style="">hello world</div>
+      <div v-show={true} style=" ">hello world</div>
+      <div v-show={true} style>hello world</div>
+      <div v-show={true}>hello world</div>
     </div>
   )
 }
@@ -83,5 +83,5 @@ export default Hello;
     assert!(normalized.contains("_$compiledSetup(\"useSetup:0:0\""), "{normalized}");
     assert!(normalized.contains("color.value"), "{normalized}");
     assert!(normalized.contains("fontWeight: 'bold'"), "{normalized}");
-    assert!(!normalized.contains("r-show"), "{normalized}");
+    assert!(!normalized.contains("v-show"), "{normalized}");
 }

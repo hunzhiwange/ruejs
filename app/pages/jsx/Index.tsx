@@ -24,25 +24,25 @@ const Index: FC = () => (
             <RouterLink to="/jsx/conditional-rendering">条件渲染（?:、&&、null）</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-if-r-if">v-if / r-if 指令</RouterLink>
+            <RouterLink to="/jsx/v-if">v-if 指令</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-show-r-show">v-show / r-show 指令</RouterLink>
+            <RouterLink to="/jsx/v-show">v-show 指令</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-pre-r-pre">v-pre / r-pre 指令</RouterLink>
+            <RouterLink to="/jsx/v-pre">v-pre 指令</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-once-r-once">v-once / r-once 指令</RouterLink>
+            <RouterLink to="/jsx/v-once">v-once 指令</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-memo-r-memo">v-memo / r-memo 指令</RouterLink>
+            <RouterLink to="/jsx/v-memo">v-memo 指令</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-text-r-text">v-text / r-text 指令</RouterLink>
+            <RouterLink to="/jsx/v-text">v-text 指令</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-html-r-html">v-html / r-html 指令</RouterLink>
+            <RouterLink to="/jsx/v-html">v-html 指令</RouterLink>
           </li>
           <li>
             <RouterLink to="/examples/form-inputs">表单输入与转换</RouterLink>
@@ -51,7 +51,7 @@ const Index: FC = () => (
             <RouterLink to="/jsx/lists-and-keys">列表渲染与 key</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-for-r-for">v-for / r-for 指令</RouterLink>
+            <RouterLink to="/jsx/v-for">v-for 指令</RouterLink>
           </li>
           <li>
             <RouterLink to="/jsx/template">Template 无包装容器</RouterLink>

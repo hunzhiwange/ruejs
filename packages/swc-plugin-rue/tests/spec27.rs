@@ -83,5 +83,5 @@ export default Hello;
     assert!(normalized.contains("_$compiledSetup(\"useSetup:0:0\""), "{normalized}");
     assert!(normalized.contains("color.value"), "{normalized}");
     assert!(normalized.contains("fontWeight: 'bold'"), "{normalized}");
-    assert!(!normalized.contains("r-show"), "{normalized}");
+    assert!(!normalized.contains("v-show"), "{normalized}");
 }

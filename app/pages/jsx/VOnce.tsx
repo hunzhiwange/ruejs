@@ -2,14 +2,14 @@ import { type FC, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundExample'
 import Code from '../site/components/Code'
 
-const VOnceAndROnce: FC = () => {
+const VOnce: FC = () => {
   const activeTab = ref<'preview' | 'code'>('code')
   const onceMessage = ref('首次渲染')
   const onceCount = ref(0)
 
   return (
     <SidebarPlayground>
-      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-once / r-once</h1>
+      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-once</h1>
 
       <div role="tablist" className="tabs tabs-box">
         <button
@@ -41,7 +41,7 @@ const VOnceAndROnce: FC = () => {
                 lang="tsx"
                 code={`import { type FC, ref } from '@rue-js/rue';
 
-const VOnceAndROnce: FC = () => {
+const VOnce: FC = () => {
   const onceMessage = ref('首次渲染');
   const onceCount = ref(0);
 
@@ -66,7 +66,7 @@ const VOnceAndROnce: FC = () => {
         </div>
         <div className="space-y-2">
           <div className="text-sm opacity-70">当前计数：{onceCount.value}</div>
-          <span r-once className="badge badge-secondary badge-lg">
+          <span v-once className="badge badge-secondary badge-lg">
             count: {onceCount.value}
           </span>
         </div>
@@ -75,7 +75,7 @@ const VOnceAndROnce: FC = () => {
   );
 };
 
-export default VOnceAndROnce;`}
+export default VOnce;`}
               />
             </div>
           </div>
@@ -86,7 +86,7 @@ export default VOnceAndROnce;`}
             <div className="card-body grid gap-6">
               <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-xl font-semibold">v-once / r-once</h2>
+                  <h2 className="text-xl font-semibold">v-once</h2>
                   <button
                     className="btn btn-sm"
                     onClick={() => {
@@ -111,7 +111,7 @@ export default VOnceAndROnce;`}
                   </div>
                   <div className="space-y-2">
                     <div className="text-sm opacity-70">当前计数：{onceCount.value}</div>
-                    <span r-once className="badge badge-secondary badge-lg">
+                    <span v-once className="badge badge-secondary badge-lg">
                       count: {onceCount.value}
                     </span>
                   </div>
@@ -125,4 +125,4 @@ export default VOnceAndROnce;`}
   )
 }
 
-export default VOnceAndROnce
+export default VOnce

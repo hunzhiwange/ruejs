@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setReactiveScheduling } from '../src'
-import VOnceAndROnce from '../../../app/pages/jsx/VOnceAndROnce'
+import VText from '../../../app/pages/jsx/VText'
 import { click, mountContainer, render, waitForContent } from './page-test-utils'
 
 vi.mock('../../../app/pages/site/SidebarPlaygroundExample', () => ({
@@ -30,45 +30,45 @@ const findButton = (root: ParentNode, label: string) =>
     button => button.textContent?.trim() === label,
   ) ?? null
 
-const badgeTexts = (root: ParentNode) =>
-  Array.from(root.querySelectorAll('.badge.badge-lg')).map(node => node.textContent?.trim())
-
 afterEach(() => {
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })
 
-describe('VOnceAndROnce actual page', () => {
-  it('keeps once-rendered badges frozen while adjacent live summaries continue updating', async () => {
+describe('VText actual page', () => {
+  it('updates directive-rendered text content after input and explicit sync action', async () => {
     const container = mountContainer()
     resetActiveRuntime()
-    render(<VOnceAndROnce />, container)
+    render(<VText />, container)
 
     await waitForContent(() => {
-      expect(container.textContent).toContain('v-once / r-once')
+      expect(container.textContent).toContain('v-text')
       expect(findTab(container, '代码')?.className).toContain('tab-active')
     })
 
     await click(findTab(container, '效果'))
 
+    const input = container.querySelector('input.input') as HTMLInputElement | null
+    expect(input).not.toBeNull()
+    expect(container.querySelector('.rounded-box h2')?.textContent).toBe('Rue 文本指令')
+    expect(container.querySelector('.alert.alert-info')?.textContent).toBe('等待同步')
+
+    input!.value = 'Rue 已同步'
+    input!.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }))
+
     await waitForContent(() => {
-      expect(badgeTexts(container)).toEqual(['首次渲染', 'count: 0'])
-      expect(container.textContent).toContain('当前值：首次渲染')
-      expect(container.textContent).toContain('当前计数：0')
-      expect(container.textContent).toContain('仅在当前组件挂载期间保持首次渲染值')
-      expect(container.textContent).toContain('离开路由后再次返回会重新取值')
+      expect(container.querySelector('.rounded-box h2')?.textContent).toBe('Rue 已同步')
+      expect(container.querySelector('.alert.alert-info')?.textContent).toBe('等待同步')
     })
 
-    await click(findButton(container, '更新数据'))
+    await click(findButton(container, '同步状态'))
 
     await waitForContent(() => {
-      expect(badgeTexts(container)).toEqual(['首次渲染', 'count: 0'])
-      expect(container.textContent).toContain('当前值：已更新 1 次')
-      expect(container.textContent).toContain('当前计数：1')
+      expect(container.querySelector('.alert.alert-info')?.textContent).toBe('已同步：Rue 已同步')
     })
 
     await click(findTab(container, '代码'))
 
-    expect(container.querySelectorAll('.badge.badge-lg')).toHaveLength(0)
+    expect(container.querySelector('input.input')).toBeNull()
   })
 })

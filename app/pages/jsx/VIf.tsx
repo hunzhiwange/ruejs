@@ -2,14 +2,14 @@ import { type FC, ref } from '@rue-js/rue'
 import SidebarPlayground from '../site/SidebarPlaygroundExample'
 import Code from '../site/components/Code'
 
-const VIfAndRIf: FC = () => {
+const VIf: FC = () => {
   const activeTab = ref<'preview' | 'code'>('code')
   const phase = ref<'draft' | 'review' | 'published'>('draft')
   const plan = ref<'pro' | 'basic' | 'offline'>('pro')
 
   return (
     <SidebarPlayground>
-      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-if / r-if</h1>
+      <h1 className="text-5xl font-semibold mb-4 md:mb-4">v-if</h1>
 
       <div role="tablist" className="tabs tabs-box">
         <button
@@ -41,7 +41,7 @@ const VIfAndRIf: FC = () => {
                 lang="tsx"
                 code={`import { type FC, ref } from '@rue-js/rue';
 
-const VIfAndRIf: FC = () => {
+const VIf: FC = () => {
   const phase = ref<'draft' | 'review' | 'published'>('draft');
   const plan = ref<'pro' | 'basic' | 'offline'>('pro');
 
@@ -51,14 +51,14 @@ const VIfAndRIf: FC = () => {
       <div v-else-if={phase.value === 'review'} className="alert alert-warning">审核中</div>
       <div v-else className="alert alert-success">已发布</div>
 
-      <p r-if={plan.value === 'pro'} className="badge badge-success badge-lg">专业版在线</p>
-      <p r-else-if={plan.value === 'basic'} className="badge badge-info badge-lg">标准版在线</p>
-      <p r-else className="badge badge-error badge-lg">当前离线</p>
+      <p v-if={plan.value === 'pro'} className="badge badge-success badge-lg">专业版在线</p>
+      <p v-else-if={plan.value === 'basic'} className="badge badge-info badge-lg">标准版在线</p>
+      <p v-else className="badge badge-error badge-lg">当前离线</p>
     </div>
   );
 };
 
-export default VIfAndRIf;`}
+export default VIf;`}
               />
             </div>
           </div>
@@ -113,7 +113,7 @@ export default VIfAndRIf;`}
 
               <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-xl font-semibold">r-if / r-else-if / r-else</h2>
+                  <h2 className="text-xl font-semibold">v-if / v-else-if / v-else</h2>
                   <div className="join">
                     <button
                       className="btn btn-sm join-item"
@@ -143,13 +143,13 @@ export default VIfAndRIf;`}
                 </div>
 
                 <div className="min-h-24 rounded-box border border-base-300 p-4 flex items-center">
-                  <p r-if={plan.value === 'pro'} className="badge badge-success badge-lg">
+                  <p v-if={plan.value === 'pro'} className="badge badge-success badge-lg">
                     专业版在线
                   </p>
-                  <p r-else-if={plan.value === 'basic'} className="badge badge-info badge-lg">
+                  <p v-else-if={plan.value === 'basic'} className="badge badge-info badge-lg">
                     标准版在线
                   </p>
-                  <p r-else className="badge badge-error badge-lg">
+                  <p v-else className="badge badge-error badge-lg">
                     当前离线
                   </p>
                 </div>
@@ -162,4 +162,4 @@ export default VIfAndRIf;`}
   )
 }
 
-export default VIfAndRIf
+export default VIf

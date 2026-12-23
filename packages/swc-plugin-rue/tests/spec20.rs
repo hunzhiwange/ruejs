@@ -17,11 +17,11 @@ const Chain: FC = () => {
   const d = ref(false);
   return (
     <div>
-      <div r-if={a}>A</div>
-      <div r-else-if={b}>B</div>
-      <div r-else-if={c}>C</div>
-      <div r-else-if={d}>D</div>
-      <div r-else>Else</div>
+      <div v-if={a}>A</div>
+      <div v-else-if={b}>B</div>
+      <div v-else-if={c}>C</div>
+      <div v-else-if={d}>D</div>
+      <div v-else>Else</div>
     </div>
   )
 }

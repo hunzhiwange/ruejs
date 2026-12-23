@@ -1,21 +1,19 @@
 # 内置指令 {#built-in-directives}
 
-Rue 使用 JSX/TSX 作为主要模板语法，同时在编译阶段支持一组面向 JSX 的内置指令。大多数指令都同时提供 `v-` 和 `r-` 前缀，两者语义相同；`r-` 更贴近 Rue 命名。
-
-指令值可以使用 JSX 表达式，也可以在部分指令上使用字符串表达式：
+Rue 的内置视图指令统一使用 `v-` 前缀。`v-if`、`v-else-if`、`v-show`、`v-text`、`v-html` 和 `v-memo` 的值必须写成 JSX 表达式 `{...}`。要传入字符串常量，使用 `v-text={'Ready'}`。`v-else`、`v-once` 和 `v-pre` 不带值。`v-for` 保留原有的循环语法。
 
 ```tsx
 <div v-if={ready.value}>Ready</div>
-<div r-if="ready.value">Ready</div>
+<div v-else>Loading</div>
 ```
 
 ::: tip
 如果你更习惯原生 JSX，也可以继续使用三元表达式、`Array.map()`、`onClick`、`value/onInput` 等写法。下面每个指令都会优先展示 Rue 指令写法，并在需要时补充 JSX 等价写法。
 :::
 
-## `v-text` / `r-text` {#v-text}
+## `v-text` {#v-text}
 
-更新元素的文本内容。`v-text` / `r-text` 会替换元素内部子节点。
+更新元素的文本内容。`v-text` 会替换元素内部子节点。
 
 ```tsx
 import { ref } from '@rue-js/rue'
@@ -26,8 +24,8 @@ const status = ref('等待同步')
 export default function Demo() {
   return (
     <section>
-      <h2 v-text="title.value"></h2>
-      <p r-text={status.value}></p>
+      <h2 v-text={title.value}></h2>
+      <p v-text={status.value}></p>
     </section>
   )
 }
@@ -40,9 +38,9 @@ JSX 等价写法：
 <p>{status.value}</p>
 ```
 
-## `v-html` / `r-html` {#v-html}
+## `v-html` {#v-html}
 
-更新元素的 HTML 内容。`v-html` / `r-html` 会被编译为 `dangerouslySetInnerHTML`。
+更新元素的 HTML 内容。`v-html` 会被编译为 `dangerouslySetInnerHTML`。
 
 ```tsx
 import { ref } from '@rue-js/rue'
@@ -53,8 +51,8 @@ const badgeHtml = ref('<strong>Pro</strong><span> 专业版在线</span>')
 export default function Demo() {
   return (
     <section>
-      <div v-html="articleHtml.value" className="alert alert-info"></div>
-      <p r-html={badgeHtml.value} className="badge badge-success"></p>
+      <div v-html={articleHtml.value} className="alert alert-info"></div>
+      <p v-html={badgeHtml.value} className="badge badge-success"></p>
     </section>
   )
 }
@@ -67,10 +65,10 @@ JSX 等价写法：
 ```
 
 ::: warning 安全提示
-动态渲染任意 HTML 可能导致 [XSS 攻击](https://en.wikipedia.org/wiki/Cross-site_scripting)。只在受信任内容上使用 `v-html` / `r-html`，不要渲染未经处理的用户输入。
+动态渲染任意 HTML 可能导致 [XSS 攻击](https://en.wikipedia.org/wiki/Cross-site_scripting)。只在受信任内容上使用 `v-html`，不要渲染未经处理的用户输入。
 :::
 
-## `v-show` / `r-show` {#v-show}
+## `v-show` {#v-show}
 
 根据表达式切换元素的 `display`，但不会销毁节点，适合频繁显示/隐藏且需要保留 DOM 状态的内容。
 
@@ -87,7 +85,7 @@ export default function Demo() {
         图表面板
       </div>
 
-      <p r-show={showNotice.value} className="notice">
+      <p v-show={showNotice.value} className="notice">
         通知内容
       </p>
     </section>
@@ -101,9 +99,9 @@ JSX 等价写法：
 <div style={{ display: showChart.value ? undefined : 'none' }}>图表面板</div>
 ```
 
-## `v-if` / `r-if` {#v-if}
+## `v-if` {#v-if}
 
-根据表达式决定是否渲染当前元素。`v-if` / `r-if` 会创建条件分支，不满足条件时不会保留对应节点。
+根据表达式决定是否渲染当前元素。`v-if` 会创建条件分支，不满足条件时不会保留对应节点。
 
 ```tsx
 import { ref } from '@rue-js/rue'
@@ -118,7 +116,7 @@ export default function Demo() {
         草稿中
       </div>
 
-      <p r-if={plan.value === 'pro'} className="badge badge-success">
+      <p v-if={plan.value === 'pro'} className="badge badge-success">
         专业版在线
       </p>
     </section>
@@ -126,11 +124,11 @@ export default function Demo() {
 }
 ```
 
-完整交互示例见 [`v-if / r-if` 指令页面](/jsx/v-if-r-if)。
+完整交互示例见 [`v-if` 指令页面](/jsx/v-if)。
 
-## `v-else-if` / `r-else-if` {#v-else-if}
+## `v-else-if` {#v-else-if}
 
-用于紧跟在 `v-if` / `r-if` 后的条件分支。中间只能有空白文本，不能插入其他节点或表达式。
+用于紧跟在 `v-if` 后的条件分支。中间只能有空白文本，不能插入其他节点或表达式。
 
 ```tsx
 <section>
@@ -144,13 +142,13 @@ export default function Demo() {
     已发布
   </div>
 
-  <p r-if={plan.value === 'pro'} className="badge badge-success">
+  <p v-if={plan.value === 'pro'} className="badge badge-success">
     专业版在线
   </p>
-  <p r-else-if={plan.value === 'basic'} className="badge badge-info">
+  <p v-else-if={plan.value === 'basic'} className="badge badge-info">
     标准版在线
   </p>
-  <p r-else className="badge badge-error">
+  <p v-else className="badge badge-error">
     当前离线
   </p>
 </section>
@@ -170,24 +168,24 @@ JSX 等价写法：
 }
 ```
 
-## `v-else` / `r-else` {#v-else}
+## `v-else` {#v-else}
 
-用于 `v-if` / `r-if` 条件链的兜底分支，不需要传入值。
+用于 `v-if` 条件链的兜底分支，不需要传入值。
 
 ```tsx
 <div v-if={ready.value}>Ready</div>
 <div v-else>Loading</div>
 
-<div r-if={online.value}>Online</div>
-<div r-else>Offline</div>
+<div v-if={online.value}>Online</div>
+<div v-else>Offline</div>
 ```
 
-## `v-for` / `r-for` {#v-for}
+## `v-for` {#v-for}
 
 遍历数组、对象或数字范围。表达式沿用 `item in source`、`(item, index) in source`、`(value, key) in object` 这类写法。
 
 ::: tip
-`v-for` / `r-for` 的局部变量由 Rue 编译转换引入。如果你的 TypeScript 检查流程直接读取转换前源码，可能需要在示例文件中临时使用 `// @ts-nocheck`。
+`v-for` 的局部变量由 Rue 编译转换引入。如果你的 TypeScript 检查流程直接读取转换前源码，可能需要在示例文件中临时使用 `// @ts-nocheck`。
 :::
 
 ```tsx
@@ -215,7 +213,7 @@ export default function Demo() {
         </li>
       </ul>
 
-      <span r-for="(value, key) in meta" key={key}>
+      <span v-for="(value, key) in meta" key={key}>
         {key}: {value}
       </span>
 
@@ -239,7 +237,7 @@ JSX 等价写法：
 </ul>
 ```
 
-完整交互示例见 [`v-for / r-for` 指令页面](/jsx/v-for-r-for)。
+完整交互示例见 [`v-for` 指令页面](/jsx/v-for)。
 
 ## `v-slot` {#v-slot}
 
@@ -259,7 +257,7 @@ Rue 组件通常通过 JSX 子元素、render props 或显式的 `slot` 属性�
 <DataProvider>{({ data }) => <pre>{JSON.stringify(data, null, 2)}</pre>}</DataProvider>
 ```
 
-## `v-pre` / `r-pre` {#v-pre}
+## `v-pre` {#v-pre}
 
 跳过当前元素及其子树中的 Rue 指令改写，并将 JSX 插值表达式按原始文本显示。例如 `{phase.value}` 显示为字面文本，不会读取变量或响应更新；HTML 元素仍正常渲染。表达式属性保留为文本，展开属性不会执行。
 
@@ -276,17 +274,17 @@ export default function Demo() {
         <span v-if={phase.value === 'draft'}>{phase.value}</span>
       </div>
 
-      <div r-pre>
-        <span r-if={plan.value === 'pro'}>{plan.value}</span>
+      <div v-pre>
+        <span v-if={plan.value === 'pro'}>{plan.value}</span>
       </div>
     </section>
   )
 }
 ```
 
-完整交互示例见 [`v-pre / r-pre` 指令页面](/jsx/v-pre-r-pre)。
+完整交互示例见 [`v-pre` 指令页面](/jsx/v-pre)。
 
-## `v-once` / `r-once` {#v-once}
+## `v-once` {#v-once}
 
 只渲染一次当前元素内容，后续响应式更新不会重新计算这段子树。
 
@@ -300,7 +298,7 @@ export default function Demo() {
   return (
     <section>
       <span v-once>{message.value}</span>
-      <strong r-once>count: {count.value}</strong>
+      <strong v-once>count: {count.value}</strong>
     </section>
   )
 }
@@ -312,9 +310,9 @@ JSX 等价写法通常是把静态内容提升到组件外部，或根据场景�
 const staticMessage = <span>This will never change</span>
 ```
 
-完整交互示例见 [`v-once / r-once` 指令页面](/jsx/v-once-r-once)。
+完整交互示例见 [`v-once` 指令页面](/jsx/v-once)。
 
-## `v-memo` / `r-memo` {#v-memo}
+## `v-memo` {#v-memo}
 
 根据依赖数组缓存一段子树。只有依赖变化时，这段子树才会重新计算。
 
@@ -339,7 +337,7 @@ export default function Demo() {
         </div>
       ))}
 
-      <p r-memo={[selectedId.value]}>selected id: {selectedId.value}</p>
+      <p v-memo={[selectedId.value]}>selected id: {selectedId.value}</p>
     </section>
   )
 }
@@ -347,9 +345,9 @@ export default function Demo() {
 
 在 keyed 列表中，将 `key` 与 memo 放在同一个行根元素上。缓存按 `key` 随行保留：换位只移动原 DOM，依赖数组中的值通过 `Object.is` 逐项比较，未变化时跳过行内更新。`key` 不需要重复放入 memo 依赖数组；更换 `key` 会创建新行。
 
-两种指令均支持 `map` 列表及 `v-for` / `r-for` 列表。应将需要触发行内容更新的值（例如 `row.label`、`row.id === selectedId.value`）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。
+`v-memo` 支持 `map` 列表及 `v-for` 列表。应将需要触发行内容更新的值（例如 `row.label`、`row.id === selectedId.value`）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。
 
-完整交互示例见 [`v-memo / r-memo` 指令页面](/jsx/v-memo-r-memo)。
+完整交互示例见 [`v-memo` 指令页面](/jsx/v-memo)。
 
 ## `v-cloak` {#v-cloak}
 
@@ -361,17 +359,17 @@ Rue 使用编译后的 JSX/TSX 运行，通常不需要 `v-cloak`。如果应用
 
 ## 指令速查 {#directive-reference}
 
-| 指令                      | Rue TSX 写法                                       | JSX 等价写法                                                      |
-| ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
-| `v-text` / `r-text`       | `<span v-text="msg.value" />`                      | `<span>{msg.value}</span>`                                        |
-| `v-html` / `r-html`       | `<div r-html={html.value} />`                      | `<div dangerouslySetInnerHTML={{ __html: html.value }} />`        |
-| `v-show` / `r-show`       | `<div v-show={visible.value} />`                   | `<div style={{ display: visible.value ? undefined : 'none' }} />` |
-| `v-if` / `r-if`           | `<div v-if={ok.value}>OK</div>`                    | `{ok.value ? <div>OK</div> : null}`                               |
-| `v-else-if` / `r-else-if` | `<div v-else-if={pending.value}>Pending</div>`     | 三元表达式的中间分支                                              |
-| `v-else` / `r-else`       | `<div v-else>Fallback</div>`                       | 三元表达式的兜底分支                                              |
-| `v-for` / `r-for`         | `<li v-for="item in items.value" key={item.id} />` | `items.value.map(item => <li key={item.id} />)`                   |
-| `v-slot`                  | 使用 JSX children / render props                   | `<Panel><div slot="header" /></Panel>`                            |
-| `v-pre` / `r-pre`         | `<div v-pre><span v-if={raw} /></div>`             | 不参与 Rue 指令改写                                               |
-| `v-once` / `r-once`       | `<span v-once>{msg.value}</span>`                  | 静态提升或缓存                                                    |
-| `v-memo` / `r-memo`       | `<div v-memo={[dep.value]} />`                     | 根据依赖缓存子树                                                  |
-| `v-cloak`                 | 通常不需要                                         | 自定义属性 + CSS                                                  |
+| 指令        | Rue TSX 写法                                       | JSX 等价写法                                                      |
+| ----------- | -------------------------------------------------- | ----------------------------------------------------------------- |
+| `v-text`    | `<span v-text={msg.value} />`                      | `<span>{msg.value}</span>`                                        |
+| `v-html`    | `<div v-html={html.value} />`                      | `<div dangerouslySetInnerHTML={{ __html: html.value }} />`        |
+| `v-show`    | `<div v-show={visible.value} />`                   | `<div style={{ display: visible.value ? undefined : 'none' }} />` |
+| `v-if`      | `<div v-if={ok.value}>OK</div>`                    | `{ok.value ? <div>OK</div> : null}`                               |
+| `v-else-if` | `<div v-else-if={pending.value}>Pending</div>`     | 三元表达式的中间分支                                              |
+| `v-else`    | `<div v-else>Fallback</div>`                       | 三元表达式的兜底分支                                              |
+| `v-for`     | `<li v-for="item in items.value" key={item.id} />` | `items.value.map(item => <li key={item.id} />)`                   |
+| `v-slot`    | 使用 JSX children / render props                   | `<Panel><div slot="header" /></Panel>`                            |
+| `v-pre`     | `<div v-pre><span v-if={raw} /></div>`             | 不参与 Rue 指令改写                                               |
+| `v-once`    | `<span v-once>{msg.value}</span>`                  | 静态提升或缓存                                                    |
+| `v-memo`    | `<div v-memo={[dep.value]} />`                     | 根据依赖缓存子树                                                  |
+| `v-cloak`   | 通常不需要                                         | 自定义属性 + CSS                                                  |

@@ -1454,35 +1454,35 @@
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/vForAndRFor.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/vFor.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 6,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vForAndRFor.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/vFor.actual.spec.tsx",
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/vHtmlAndRHtml.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/vHtml.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vHtmlAndRHtml.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/vHtml.actual.spec.tsx",
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/vIfAndRIf.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/vIf.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vIfAndRIf.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/vIf.actual.spec.tsx",
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/vMemoAndRMemo.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/vMemo.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vMemoAndRMemo.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/vMemo.actual.spec.tsx",
       "failingTests": []
     },
     {
@@ -1494,35 +1494,35 @@
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/vOnceAndROnce.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/vOnce.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vOnceAndROnce.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/vOnce.actual.spec.tsx",
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/vPreAndRPre.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/vPre.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vPreAndRPre.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/vPre.actual.spec.tsx",
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/vShowAndRShow.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/vShow.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vShowAndRShow.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/vShow.actual.spec.tsx",
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/vTextAndRText.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/vText.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vTextAndRText.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/vText.actual.spec.tsx",
       "failingTests": []
     },
     {

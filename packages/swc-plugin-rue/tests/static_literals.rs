@@ -165,10 +165,10 @@ import { type FC } from '@rue-js/rue';
 
 const StaticShowStyles: FC = () => (
     <section>
-        <div r-show={true} style={{ color: 'tomato' }}>A</div>
-        <div r-show={false} style={{ color: 'tomato' }}>B</div>
-        <div r-show={true}>C</div>
-        <div r-show={false}>D</div>
+        <div v-show={true} style={{ color: 'tomato' }}>A</div>
+        <div v-show={false} style={{ color: 'tomato' }}>B</div>
+        <div v-show={true}>C</div>
+        <div v-show={false}>D</div>
     </section>
 );
 
