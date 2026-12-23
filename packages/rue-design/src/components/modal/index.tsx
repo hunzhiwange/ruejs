@@ -781,7 +781,9 @@ const Modal: FC<ModalProps> = (
             aria-hidden={mergedOpen.get() ? undefined : 'true'}
             className={mergeClassName(
               mergeClassName('modal-box relative', className),
-              mergeClassName(classNames?.box, mergedOpen.get() ? undefined : 'pointer-events-none'),
+              classNames?.box,
+              // daisyUI 5.8 的打开样式只匹配直接子元素，Rue 的弹框还包有滚动和布局容器。
+              mergedOpen.get() ? 'opacity-100 scale-100 translate-none' : 'pointer-events-none',
             )}
             style={mergeStyleValue(
               styles?.box,

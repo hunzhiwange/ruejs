@@ -29,6 +29,7 @@ describe('Modal', () => {
       expect(root).toBeTruthy()
       const box = c.querySelector('.modal-box') as HTMLElement
       expect(box).toBeTruthy()
+      expect(box.classList.contains('opacity-100')).toBe(true)
       expect(box.textContent).toContain('content')
     })
   })
@@ -189,6 +190,7 @@ describe('Modal', () => {
       expect(root).toBeTruthy()
       expect(root.classList.contains('modal-open')).toBe(false)
       expect(root.getAttribute('aria-hidden')).toBe('true')
+      expect(root.querySelector('.modal-box')?.classList.contains('opacity-100')).toBe(false)
       expect(c.querySelector('#draft')).toBeTruthy()
     })
   })

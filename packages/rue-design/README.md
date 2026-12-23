@@ -6,6 +6,7 @@ Rue 的 JSX/TSX 组件库，样式基于 [daisyUI](https://daisyui.com/)。
 
 ```sh
 pnpm add @rue-js/design
+pnpm add -D daisyui@^5.8.3
 ```
 
 ## 根入口
