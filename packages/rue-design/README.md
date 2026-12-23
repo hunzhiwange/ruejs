@@ -2,6 +2,8 @@
 
 Rue 的 JSX/TSX 组件库，样式基于 [daisyUI](https://daisyui.com/)。
 
+[LLM 组件指南](../../skills/ruejs-design/SKILL.md) 按 7 个分类提供 94 个组件的最小 TSX 示例。
+
 ## 安装
 
 ```sh

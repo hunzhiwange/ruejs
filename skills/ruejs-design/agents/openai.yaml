@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Rue TSX 与 Rue Design'
+  short_description: '编写 Rue TSX、迁移 Vue 3 或 React 代码，按需查询组件参数与事件'
+  default_prompt: '使用 $ruejs-design 编写 Rue TSX，按需选用 Rue Design 组件。'
