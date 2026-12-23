@@ -122,9 +122,14 @@ async function ensureSwcPluginRueBuilt(targets) {
     return
   }
 
-  const wasmPath = path.resolve('packages/swc-plugin-rue/swc-plugin-rue.wasm')
-  if (fs.existsSync(wasmPath)) {
-    return
+  const pluginDir = path.resolve('packages/swc-plugin-rue')
+  const wasm = fs.statSync(path.join(pluginDir, 'swc-plugin-rue.wasm'), { throwIfNoEntry: false })
+  if (wasm) {
+    // Include source directories so removing a module also invalidates the plugin.
+    const inputs = fs.globSync(['Cargo.toml', 'Cargo.lock', 'src/**'], { cwd: pluginDir })
+    if (inputs.every(input => fs.statSync(path.join(pluginDir, input)).mtimeMs <= wasm.mtimeMs)) {
+      return
+    }
   }
 
   console.log(pico.cyan('\nBuilding @rue-js/swc-plugin-rue wasm...'))
