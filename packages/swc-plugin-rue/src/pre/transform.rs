@@ -25,7 +25,6 @@ use super::helpers::{
     should_transform_function,
 };
 use super::if_directive;
-use super::model_directive;
 use super::show_directive;
 use super::template_directive;
 
@@ -211,8 +210,6 @@ impl VisitMut for PreTransform {
 
     fn visit_mut_jsx_opening_element(&mut self, opening: &mut JSXOpeningElement) {
         validate_dom_event_suffixes(opening);
-        // v-model/r-model → 受控 props / 事件写回
-        model_directive::transform_opening(opening);
         // v-show/r-show → 样式驱动显示控制
         show_directive::transform_opening(opening);
     }

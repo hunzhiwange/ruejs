@@ -2,8 +2,7 @@
 架构设计总览
 - 插件目标：在 Vite transform 阶段使用 SWC + Rue wasm 插件转换 TSX/JSX。
 - 转换管线：先预处理 Rue 指令语法，再调用 SWC wasm 插件，最后追加转换标记。
-- 指令预处理：把 JSX 解析器无法直接接受的 v-model / v-slot 等语法改写为安全属性。
-- v-model 降级：组件模型降级为 prop + onUpdateX；原生元素模型降级为 value/checked + 事件处理器。
+- 指令预处理：把 JSX 解析器无法直接接受的插槽简写改写为安全属性。
 - Vapor 配置：不再向 wasm 插件传递显式开关，由编译器内部固定执行 Vapor 深编译。
 - wasm 加载策略：优先使用项目默认路径，并通过环境变量 RUE_SWC_PLUGIN 共享给转换流程。
 - 超时策略：开发转换默认放入 worker 线程，超时后终止 worker，避免 Vite 会话被阻塞。
@@ -52,16 +51,8 @@ const CLIENT_DIRECTIVE_STRATEGIES = new Set([
 
 /** 判断字符是否可作为 JSX 标签名开头。 */
 const isAlpha = ch => /[A-Za-z]/.test(ch)
-/** model 指令属性名允许的字符集合。 */
-const isModelDirectiveAttrChar = ch => /[A-Za-z0-9:_.-]/.test(ch)
 /** slot 指令属性名允许的字符集合。 */
 const isSlotDirectiveAttrChar = ch => /[A-Za-z0-9_.-]/.test(ch)
-/** v-model 安全属性名前缀，避免 SWC JSX parser 误读 `v-model:*`。 */
-const MODEL_DIRECTIVE_SAFE_PREFIX = '__rue_model__'
-/** v-model 安全属性名中的 modifiers 分隔标记。 */
-const MODEL_DIRECTIVE_SAFE_MODIFIERS_MARKER = '__mods__'
-/** v-model 支持的原始修饰符。 */
-const rawModelModifierNames = new Set(['trim', 'number', 'lazy'])
 /** JSX scoped style 生成的 DOM 作用域属性名前缀。 */
 const RUE_SCOPED_STYLE_ATTR_PREFIX = 'data-rue-scope-'
 /** 判断当前位置的 `<` 是否是 JSX 标签起点，而不是小于号或泛型语法。 */
@@ -70,9 +61,6 @@ const startsJsxTag = (code, index) => {
   const afterNext = code[index + 2]
   return isAlpha(next || '') || (next === '/' && isAlpha(afterNext || ''))
 }
-
-/** 将指令名片段规范为可放入 JSX 属性名的安全 token。 */
-const normalizeDirectiveToken = raw => raw.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
 
 /** 判断 SWC 输出中是否出现 props 响应式解构的内部访问形态。 */
 const hasReactivePropsDestructureRewrite = code => code.includes('__rue_props.')
@@ -168,93 +156,6 @@ const preserveRscDirectivePrologue = (source, transformed) => {
   return `${JSON.stringify(directive)};\n${normalized}`
 }
 
-/**
- * 拆分 `v-model` 参数与修饰符。
- * 这里先把 `v-model:trim-title` 记录为修饰符 `trim` + 参数 `title`，
- * 后续 AST 阶段再降级为真实 JSX 属性。
- */
-const splitModelDirectiveArgumentAndModifiers = raw => {
-  const trimmed = raw.trim()
-
-  if (!trimmed) {
-    return { argumentName: '', modifierNames: [] }
-  }
-
-  if (!trimmed.startsWith(':') || trimmed.includes('.')) {
-    return null
-  }
-
-  const tokens = trimmed.slice(1).split('-').filter(Boolean)
-
-  if (tokens.length === 0) {
-    return null
-  }
-
-  const modifierNames = []
-  let splitIndex = 0
-  while (splitIndex < tokens.length) {
-    const nextToken = tokens[splitIndex].toLowerCase()
-    if (!rawModelModifierNames.has(nextToken)) {
-      break
-    }
-    modifierNames.push(tokens[splitIndex])
-    splitIndex += 1
-  }
-
-  const argumentName = tokens.slice(splitIndex).join('-')
-  if (!argumentName && modifierNames.length === 0) {
-    return null
-  }
-
-  return { argumentName, modifierNames }
-}
-
-/** 把 `v-model` / `r-model` 编码为 JSX parser 能接受的安全属性名。 */
-const buildSafeModelDirectiveName = raw => {
-  const parsed = splitModelDirectiveArgumentAndModifiers(raw)
-  if (!parsed) {
-    return null
-  }
-
-  const safeArgument = normalizeDirectiveToken(parsed.argumentName || '')
-  const safeModifiers = parsed.modifierNames
-    .map(modifier => normalizeDirectiveToken(modifier).toLowerCase())
-    .filter(Boolean)
-
-  if (!safeArgument && safeModifiers.length === 0) {
-    return MODEL_DIRECTIVE_SAFE_PREFIX
-  }
-
-  if (safeModifiers.length === 0) {
-    return `${MODEL_DIRECTIVE_SAFE_PREFIX}${safeArgument}`
-  }
-
-  return `${MODEL_DIRECTIVE_SAFE_PREFIX}${safeArgument}${MODEL_DIRECTIVE_SAFE_MODIFIERS_MARKER}${safeModifiers.join('__')}`
-}
-
-/** 从源码游标位置尝试解析 model 指令属性名。 */
-const parseModelDirectiveName = (code, index) => {
-  for (const prefix of ['v-model', 'r-model']) {
-    if (!code.startsWith(prefix, index)) {
-      continue
-    }
-
-    let end = index + prefix.length
-    while (end < code.length && isModelDirectiveAttrChar(code[end])) {
-      end += 1
-    }
-
-    const safeName = buildSafeModelDirectiveName(code.slice(index + prefix.length, end))
-    if (!safeName) {
-      return null
-    }
-
-    return { end, safeName }
-  }
-
-  return null
-}
-
 /** 生成 slot 简写的标准 JSX 属性源码，例如 `#header` -> `slot="header"`。 */
 const buildSlotDirectiveReplacement = raw => {
   const slotName = raw.trim()
@@ -301,144 +202,6 @@ const parseSlotDirectiveName = (code, index) => {
   }
 
   return null
-}
-
-/** 规范化 v-model 参数名，支持 kebab / snake / colon 写法到 camelCase。 */
-const normalizeModelArg = raw => {
-  const trimmed = raw.trim().replace(/^[-_:.]+|[-_:.]+$/g, '')
-  if (!trimmed) {
-    return null
-  }
-
-  if (!/[-_:]/.test(trimmed)) {
-    return trimmed[0].toLowerCase() + trimmed.slice(1)
-  }
-
-  const segments = trimmed.split(/[-_:]+/).filter(Boolean)
-  if (segments.length === 0) {
-    return null
-  }
-
-  const [first, ...rest] = segments
-  let normalized = first.toLowerCase()
-  for (const segment of rest) {
-    const lower = segment.toLowerCase()
-    normalized += lower[0].toUpperCase() + lower.slice(1)
-  }
-  return normalized
-}
-
-/** 将 prop 名转为更新回调后缀，例如 `modelValue` -> `ModelValue`。 */
-const pascalizePropName = raw => (raw ? raw[0].toUpperCase() + raw.slice(1) : '')
-
-/** 规范化 model 修饰符名称。 */
-const normalizeModelModifier = raw => {
-  const trimmed = raw.trim().replace(/^[-_:.]+|[-_:.]+$/g, '')
-  return trimmed ? trimmed.toLowerCase() : null
-}
-
-/** 判断 token 是否是 v-model 原始修饰符。 */
-const isRawModelModifierToken = raw => {
-  const normalized = normalizeModelModifier(raw)
-  return normalized ? rawModelModifierNames.has(normalized) : false
-}
-
-/** 解析未经安全编码的 `v-model` 后缀，例如 `:trim-title`。 */
-const parseRawModelSuffix = suffix => {
-  if (!suffix) {
-    return { rawArg: null, modifiers: [] }
-  }
-
-  if (suffix.startsWith(':')) {
-    if (suffix.includes('.')) {
-      return null
-    }
-
-    const tokens = suffix.slice(1).split('-').filter(Boolean)
-
-    if (tokens.length === 0) {
-      return null
-    }
-
-    const modifiers = []
-    let splitIndex = 0
-    while (splitIndex < tokens.length) {
-      const token = tokens[splitIndex]
-      if (!isRawModelModifierToken(token)) {
-        break
-      }
-      modifiers.push(normalizeModelModifier(token))
-      splitIndex += 1
-    }
-
-    const rawArgSource = tokens.slice(splitIndex).join('-')
-    if (!rawArgSource && modifiers.length === 0) {
-      return null
-    }
-
-    const rawArg = rawArgSource ? normalizeModelArg(rawArgSource) : null
-    if (rawArgSource && !rawArg) {
-      return null
-    }
-
-    return {
-      rawArg,
-      modifiers,
-    }
-  }
-
-  return null
-}
-
-/** 解析安全编码后的 model 指令名，恢复参数名与修饰符列表。 */
-const parseSafeModelDirectiveName = raw => {
-  if (!raw.startsWith(MODEL_DIRECTIVE_SAFE_PREFIX)) {
-    return null
-  }
-
-  const rest = raw.slice(MODEL_DIRECTIVE_SAFE_PREFIX.length)
-  const splitIndex = rest.indexOf(MODEL_DIRECTIVE_SAFE_MODIFIERS_MARKER)
-  const argRaw = splitIndex === -1 ? rest : rest.slice(0, splitIndex)
-  const modifierRaw =
-    splitIndex === -1 ? '' : rest.slice(splitIndex + MODEL_DIRECTIVE_SAFE_MODIFIERS_MARKER.length)
-  const rawArg = argRaw ? normalizeModelArg(argRaw) : null
-  if (argRaw && !rawArg) {
-    return null
-  }
-
-  return {
-    rawArg,
-    modifiers: modifierRaw
-      ? modifierRaw
-          .split('__')
-          .map(modifier => normalizeModelModifier(modifier))
-          .filter(Boolean)
-      : [],
-  }
-}
-
-/** 将任意 model 指令属性名解析为降级所需的 prop、update 回调和 modifiers 信息。 */
-const parseModelDirectiveSpecName = rawName => {
-  let parsed = null
-  if (rawName.startsWith(MODEL_DIRECTIVE_SAFE_PREFIX)) {
-    parsed = parseSafeModelDirectiveName(rawName)
-  } else if (rawName.startsWith('v-model')) {
-    parsed = parseRawModelSuffix(rawName.slice('v-model'.length))
-  } else if (rawName.startsWith('r-model')) {
-    parsed = parseRawModelSuffix(rawName.slice('r-model'.length))
-  }
-
-  if (!parsed) {
-    return null
-  }
-
-  const propName = parsed.rawArg || 'modelValue'
-  return {
-    propName,
-    updateName: `onUpdate${pascalizePropName(propName)}`,
-    modifiersPropName: propName === 'modelValue' ? 'modelModifiers' : `${propName}Modifiers`,
-    modifiers: parsed.modifiers,
-  }
 }
 
 /** 使用 SWC printer 将表达式节点还原成源码片段。 */
@@ -1257,352 +1020,19 @@ const findJsxAttr = (opening, names) =>
     attr => attr.type === 'JSXAttribute' && names.includes(getJsxAttrNameText(attr.name)),
   )
 
-/** 静态推断简单表达式的真假值，无法确定时返回 undefined。 */
-const getStaticTruthiness = expr => {
-  if (!expr) {
-    return undefined
-  }
-
-  switch (expr.type) {
-    case 'StringLiteral':
-      return expr.value !== ''
-    case 'NumericLiteral':
-      return expr.value !== 0 && !Number.isNaN(expr.value)
-    case 'BooleanLiteral':
-      return expr.value
-    case 'NullLiteral':
-      return false
-    case 'Identifier':
-      return expr.value === 'undefined' ? false : undefined
-    case 'UnaryExpression':
-      return expr.operator === 'void' ? false : undefined
-    default:
-      return undefined
-  }
-}
-
-/** 判断 JSX 属性在静态层面是否为真值。 */
-const hasTruthyJsxAttr = (opening, name) => {
-  const attr = findJsxAttr(opening, [name])
-  if (!attr) {
-    return false
-  }
-
-  if (!attr.value) {
-    return true
-  }
-
-  if (attr.value.type === 'StringLiteral') {
-    return attr.value.value !== ''
-  }
-
-  if (attr.value.type === 'JSXExpressionContainer') {
-    return getStaticTruthiness(attr.value.expression) ?? true
-  }
-
-  return true
-}
-
-/** 读取静态字符串 JSX 属性值。 */
-const getStaticStringJsxAttr = (opening, name) => {
-  const attr = findJsxAttr(opening, [name])
-  if (!attr?.value) {
-    return null
-  }
-
-  if (attr.value.type === 'StringLiteral') {
-    return attr.value.value
-  }
-
-  if (
-    attr.value.type === 'JSXExpressionContainer' &&
-    attr.value.expression?.type === 'StringLiteral'
-  ) {
-    return attr.value.expression.value
-  }
-
-  return null
-}
-
-/** 根据原生标签和属性推断 v-model 应该使用的 DOM 模型类型。 */
-const getNativeModelKind = opening => {
-  const tag = getJsxNameText(opening.name).toLowerCase()
-
-  switch (tag) {
-    case 'textarea':
-      return { kind: 'TextArea' }
-    case 'select':
-      return { kind: 'Select', multiple: hasTruthyJsxAttr(opening, 'multiple') }
-    case 'input': {
-      const inputType = (getStaticStringJsxAttr(opening, 'type') || 'text').toLowerCase()
-      switch (inputType) {
-        case 'checkbox':
-          return { kind: 'Checkbox' }
-        case 'radio':
-          return { kind: 'Radio' }
-        case 'number':
-        case 'range':
-          return {
-            kind: 'TextInput',
-            targetType: 'HTMLInputElement',
-            eventName: 'onInput',
-            autoNumber: true,
-          }
-        default:
-          return {
-            kind: 'TextInput',
-            targetType: 'HTMLInputElement',
-            eventName: 'onInput',
-            autoNumber: false,
-          }
-      }
-    }
-    default:
-      return {
-        kind: 'TextInput',
-        targetType: 'HTMLInputElement',
-        eventName: 'onInput',
-        autoNumber: false,
-      }
-  }
-}
-
-/** 构造传给组件的 model modifiers 对象源码。 */
-const buildModelModifiersObjectSource = modifiers =>
-  `{${modifiers.map(modifier => `${JSON.stringify(modifier)}: true`).join(', ')}}`
-
-/** 将组件上的 v-model 降级为 prop、onUpdateX 和可选 modifiers 属性。 */
-const buildComponentModelAttrSources = (spec, modelSource) => {
-  const attrs = [
-    `${spec.propName}={${modelSource}}`,
-    `${spec.updateName}={(value) => (${modelSource} = value)}`,
-  ]
-  if (spec.modifiers.length > 0) {
-    attrs.push(`${spec.modifiersPropName}={${buildModelModifiersObjectSource(spec.modifiers)}}`)
-  }
-  return attrs
-}
-
-/** 构造文本类输入的赋值处理器源码，包含 trim / number 修饰符处理。 */
-const buildTextModelHandlerSource = (modelSource, valueSource, trim, number) => {
-  let body = `let value = ${valueSource};`
-  if (trim) {
-    body += 'value = value.trim();'
-  }
-  if (number) {
-    body += 'const parsed = parseFloat(value);value = Number.isNaN(parsed) ? value : parsed;'
-  }
-  body += `${modelSource} = value;`
-  return `($event) => { ${body} }`
-}
-
-/** 构造 checkbox 的 checked 表达式，兼容数组、Set 与标量模型值。 */
-const buildCheckboxCheckedSource = (modelSource, valueSource, trueValueSource) => {
-  const scalar = trueValueSource
-    ? `(${modelSource}) === (${trueValueSource})`
-    : `!!(${modelSource})`
-  return `Array.isArray(${modelSource}) ? ${modelSource}.includes(${valueSource}) : ${modelSource} instanceof Set ? ${modelSource}.has(${valueSource}) : ${scalar}`
-}
-
-/** 构造 checkbox 的 change 处理器，按模型类型写回数组、Set 或标量。 */
-const buildCheckboxHandlerSource = (modelSource, valueSource, trueValueSource, falseValueSource) =>
-  `($event) => { const checked = ($event.target as HTMLInputElement).checked; const value = ${valueSource}; if (Array.isArray(${modelSource})) { ${modelSource} = checked ? (${modelSource}.includes(value) ? ${modelSource} : ${modelSource}.concat([value])) : ${modelSource}.filter(item => item !== value); return; } if (${modelSource} instanceof Set) { ${modelSource} = checked ? new Set([...${modelSource}, value]) : new Set(Array.from(${modelSource}).filter(item => item !== value)); return; } ${modelSource} = checked ? ${trueValueSource} : ${falseValueSource}; }`
-
-/** 构造 radio 的 checked 表达式。 */
-const buildRadioCheckedSource = (modelSource, valueSource) =>
-  `(${modelSource}) === (${valueSource})`
-
-/** 构造 radio 的 change 处理器，仅在选中时写回模型。 */
-const buildRadioHandlerSource = (modelSource, valueSource) =>
-  `($event) => { if (($event.target as HTMLInputElement).checked) { ${modelSource} = ${valueSource}; } }`
-
-/** 构造 multiple select 的 change 处理器，输出选中 option 值数组。 */
-const buildSelectMultipleHandlerSource = (modelSource, trim, number) => {
-  const mapper =
-    trim || number
-      ? `Array.from(($event.target as HTMLSelectElement).selectedOptions).map(option => { let value = option.value;${trim ? 'value = value.trim();' : ''}${number ? 'const parsed = parseFloat(value);value = Number.isNaN(parsed) ? value : parsed;' : ''}return value; })`
-      : 'Array.from(($event.target as HTMLSelectElement).selectedOptions).map(option => option.value)'
-
-  return `($event) => { ${modelSource} = ${mapper}; }`
-}
-
-/** 根据原生元素类型生成 v-model 降级后的 JSX 属性源码列表。 */
-const buildNativeModelAttrSources = (opening, spec, modelSource) => {
-  const trim = spec.modifiers.includes('trim')
-  const lazy = spec.modifiers.includes('lazy')
-  const explicitNumber = spec.modifiers.includes('number')
-  const valueSource = getJsxAttrValueSource(findJsxAttr(opening, ['value']))
-  const checkedValueSource = valueSource ?? '"on"'
-  const trueValueSource =
-    getJsxAttrValueSource(findJsxAttr(opening, ['true-value', 'trueValue'])) ?? 'true'
-  const falseValueSource =
-    getJsxAttrValueSource(findJsxAttr(opening, ['false-value', 'falseValue'])) ?? 'false'
-  const kind = getNativeModelKind(opening)
-
-  switch (kind.kind) {
-    case 'TextInput': {
-      const eventName = lazy ? 'onChange' : kind.eventName
-      const number = explicitNumber || kind.autoNumber
-      const domValueSource = `($event.target as ${kind.targetType}).value`
-      return [
-        `value={${modelSource}}`,
-        `${eventName}={${buildTextModelHandlerSource(modelSource, domValueSource, trim, number)}}`,
-      ]
-    }
-    case 'TextArea': {
-      const eventName = lazy ? 'onChange' : 'onInput'
-      return [
-        `value={${modelSource}}`,
-        `${eventName}={${buildTextModelHandlerSource(modelSource, '($event.target as HTMLTextAreaElement).value', trim, explicitNumber)}}`,
-      ]
-    }
-    case 'Select': {
-      if (kind.multiple) {
-        return [
-          `value={${modelSource}}`,
-          `onChange={${buildSelectMultipleHandlerSource(modelSource, trim, explicitNumber)}}`,
-        ]
-      }
-
-      return [
-        `value={${modelSource}}`,
-        `onChange={${buildTextModelHandlerSource(modelSource, '($event.target as HTMLSelectElement).value', trim, explicitNumber)}}`,
-      ]
-    }
-    case 'Checkbox': {
-      const trueValueAttr = getJsxAttrValueSource(findJsxAttr(opening, ['true-value', 'trueValue']))
-      return [
-        `checked={${buildCheckboxCheckedSource(modelSource, checkedValueSource, trueValueAttr)}}`,
-        `onChange={${buildCheckboxHandlerSource(modelSource, valueSource ?? '($event.target as HTMLInputElement).value', trueValueSource, falseValueSource)}}`,
-      ]
-    }
-    case 'Radio':
-      return [
-        `checked={${buildRadioCheckedSource(modelSource, checkedValueSource)}}`,
-        `onChange={${buildRadioHandlerSource(modelSource, valueSource ?? '($event.target as HTMLInputElement).value')}}`,
-      ]
-    default:
-      return []
-  }
-}
-
 /** 将生成的属性源码重新解析为 SWC JSXAttribute 节点。 */
 const parseOpeningAttributeNodes = (tagSource, attrSources) => {
   if (attrSources.length === 0) {
     return []
   }
 
-  const helperSource = `const __rue_model_lowered = <${tagSource} ${attrSources.join(' ')} />`
+  const helperSource = `const __rue_attrs = <${tagSource} ${attrSources.join(' ')} />`
   const helperAst = swc.parseSync(helperSource, {
     syntax: 'typescript',
     tsx: true,
     target: 'es2020',
   })
   return helperAst.body[0].declarations[0].init.opening.attributes
-}
-
-/** 从属性源码中提取属性名，用于替换已有同名属性。 */
-const getAttrNameFromSource = attrSource => attrSource.match(/^[^\s=]+/)?.[0] || ''
-
-/** 判断 JSX opening element 是否是组件，而不是小写原生元素。 */
-const isComponentOpening = opening => {
-  if (opening.name.type !== 'Identifier') {
-    return true
-  }
-  const name = getJsxNameText(opening.name)
-  return !!name && /^[A-Z]/.test(name)
-}
-
-/** 降级单个 JSX opening element 上的 model 指令属性。 */
-const lowerModelDirectiveAttributesInOpening = opening => {
-  const directives = opening.attributes
-    .filter(attr => attr.type === 'JSXAttribute')
-    .map(attr => ({
-      attr,
-      name: getJsxAttrNameText(attr.name),
-      spec: parseModelDirectiveSpecName(getJsxAttrNameText(attr.name)),
-      modelSource: getJsxAttrValueSource(attr) ?? 'undefined',
-    }))
-    .filter(entry => entry.spec)
-
-  if (directives.length === 0) {
-    return false
-  }
-
-  const tagSource = getJsxNameText(opening.name)
-  const generatedAttrSources = isComponentOpening(opening)
-    ? directives.flatMap(({ spec, modelSource }) =>
-        buildComponentModelAttrSources(spec, modelSource),
-      )
-    : buildNativeModelAttrSources(opening, directives[0].spec, directives[0].modelSource)
-
-  const namesToReplace = new Set(generatedAttrSources.map(getAttrNameFromSource).filter(Boolean))
-  const generatedAttrs = parseOpeningAttributeNodes(tagSource, generatedAttrSources)
-
-  opening.attributes = opening.attributes
-    .filter(attr => {
-      if (attr.type !== 'JSXAttribute') {
-        return true
-      }
-
-      const attrName = getJsxAttrNameText(attr.name)
-      return !parseModelDirectiveSpecName(attrName) && !namesToReplace.has(attrName)
-    })
-    .concat(generatedAttrs)
-
-  return true
-}
-
-/** 遍历 SWC AST，将所有 v-model / r-model 指令降级为普通 JSX 属性。 */
-const lowerModelDirectiveAttributes = code => {
-  if (
-    !code.includes('v-model') &&
-    !code.includes('r-model') &&
-    !code.includes(MODEL_DIRECTIVE_SAFE_PREFIX)
-  ) {
-    return code
-  }
-
-  let ast
-  try {
-    ast = swc.parseSync(code, { syntax: 'typescript', tsx: true, target: 'es2020' })
-  } catch {
-    return code
-  }
-
-  let changed = false
-
-  const visit = node => {
-    if (!node || typeof node !== 'object') {
-      return
-    }
-
-    if (Array.isArray(node)) {
-      for (const item of node) {
-        visit(item)
-      }
-      return
-    }
-
-    if (node.type === 'JSXOpeningElement') {
-      changed = lowerModelDirectiveAttributesInOpening(node) || changed
-    }
-
-    for (const value of Object.values(node)) {
-      if (!value || typeof value !== 'object') {
-        continue
-      }
-      visit(value)
-    }
-  }
-
-  visit(ast)
-
-  if (!changed) {
-    return code
-  }
-
-  return swc.printSync(ast, {}).code
 }
 
 /** 为 scoped style 生成稳定、短小的作用域 id。 */
@@ -2532,7 +1962,7 @@ const isJsxAttrBoundary = ch => ch == null || /[\s<]/.test(ch)
  * 在源码字符串层面重写 JSX 指令属性。
  * 该扫描器会跳过普通字符串、注释和表达式内部内容，只在 JSX tag 属性区改写语法。
  */
-const rewriteDirectiveAttributes = code => {
+const rewriteSlotAttributes = code => {
   let output = ''
   let index = 0
   let quote = null
@@ -2691,19 +2121,6 @@ const rewriteDirectiveAttributes = code => {
         if (code[spaceEnd] !== '=') {
           output += slotDirective.replacement
           index = slotDirective.end
-          continue
-        }
-      }
-
-      const modelDirective = parseModelDirectiveName(code, index)
-      if (modelDirective) {
-        let spaceEnd = modelDirective.end
-        while (spaceEnd < code.length && /\s/.test(code[spaceEnd])) {
-          spaceEnd += 1
-        }
-        if (code[spaceEnd] === '=') {
-          output += modelDirective.safeName
-          index = modelDirective.end
           continue
         }
       }
@@ -3083,11 +2500,10 @@ const enforceStrictClientDiagnostics = (code, source, id, target, onCompilerDiag
   )
 }
 
-/** 执行 Rue 指令预处理和 v-model 降级，供 Vite 与静态编译 API 共用。 */
+/** 执行 Rue 指令预处理，供 Vite 与静态编译 API 共用。 */
 const preprocessRueSource = (code, id = '') => {
-  const preprocessed = rewriteDirectiveAttributes(code)
-  const loweredModel = lowerModelDirectiveAttributes(preprocessed)
-  return transformScopedStyle(loweredModel, id)
+  const preprocessed = rewriteSlotAttributes(code)
+  return transformScopedStyle(preprocessed, id)
 }
 
 /**
@@ -3120,7 +2536,7 @@ export async function compileRueStatic(code, options = {}) {
     throw new TypeError(`Unknown Rue JSX compiler target: ${String(target)}`)
   }
 
-  let loweredModel
+  let preprocessedSource
   try {
     const serverDirectiveResult = transformServerDirectiveAttributes(code, id, target === 'server')
     const clientDirectiveResult = transformClientDirectiveAttributes(
@@ -3128,7 +2544,7 @@ export async function compileRueStatic(code, options = {}) {
       id,
       target === 'server',
     )
-    loweredModel = preprocessRueSource(clientDirectiveResult.code, id)
+    preprocessedSource = preprocessRueSource(clientDirectiveResult.code, id)
   } catch (error) {
     throw createStageError({
       id,
@@ -3140,7 +2556,7 @@ export async function compileRueStatic(code, options = {}) {
 
   try {
     const out = await transformExecutor({
-      code: loweredModel,
+      code: preprocessedSource,
       id,
       pluginPath,
       isProduction: production,
@@ -3148,7 +2564,7 @@ export async function compileRueStatic(code, options = {}) {
     })
     const strictOut = enforceStrictClientDiagnostics(
       preserveRscDirectivePrologue(code, String(out ?? '')),
-      loweredModel,
+      preprocessedSource,
       id,
       target,
       onCompilerDiagnostics,
@@ -3570,12 +2986,10 @@ export const startRueIslands = (options = {}) => startRueIslandLoader({
     serverGraph,
     hydrateClientBoundary,
   ) => {
-    let loweredModel
+    let preprocessedSource
     let islands = []
     let serverIslands = []
     try {
-      // 第一阶段先把 JSX parser 无法识别的指令属性改写成安全属性名，
-      // 第二阶段借助 SWC AST 将 v-model 安全属性降级成普通 JSX 属性。
       const serverDirectiveResult = transformServerDirectiveAttributes(code, id, serverGraph)
       serverIslands = serverDirectiveResult.serverIslands
       const clientDirectiveResult = transformClientDirectiveAttributes(
@@ -3584,7 +2998,7 @@ export const startRueIslands = (options = {}) => startRueIslandLoader({
         serverGraph || configuredTarget === 'server',
       )
       islands = clientDirectiveResult.islands
-      loweredModel = preprocessRueSource(clientDirectiveResult.code, id)
+      preprocessedSource = preprocessRueSource(clientDirectiveResult.code, id)
     } catch (error) {
       throw createStageError({
         id,
@@ -3605,7 +3019,7 @@ export const startRueIslands = (options = {}) => startRueIslandLoader({
       const out = await scheduleTransform(() =>
         withTransformTimeout(
           activeTransformExecutor({
-            code: loweredModel,
+            code: preprocessedSource,
             id,
             pluginPath,
             timeoutMs: transformTimeoutMs,
@@ -3617,7 +3031,7 @@ export const startRueIslands = (options = {}) => startRueIslandLoader({
       )
       const strictOut = enforceStrictClientDiagnostics(
         preserveRscDirectivePrologue(code, out),
-        loweredModel,
+        preprocessedSource,
         id,
         target,
         onCompilerDiagnostics,

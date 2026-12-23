@@ -190,11 +190,11 @@
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/componentVModel.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/controlledComponent.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/componentVModel.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/controlledComponent.actual.spec.tsx",
       "failingTests": []
     },
     {
@@ -726,11 +726,11 @@
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/namedVModel.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/controlledToggle.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/namedVModel.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/controlledToggle.actual.spec.tsx",
       "failingTests": []
     },
     {
@@ -1486,11 +1486,11 @@
       "failingTests": []
     },
     {
-      "originalPath": "packages/runtime/__tests__/vModelAndRModel.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/jsxFormBindings.actual.spec.tsx",
       "classification": "migrate",
       "targetTask": 5,
       "status": "migrated-passing",
-      "evidencePath": "packages/runtime/__tests__/vModelAndRModel.actual.spec.tsx",
+      "evidencePath": "packages/runtime/__tests__/jsxFormBindings.actual.spec.tsx",
       "failingTests": []
     },
     {

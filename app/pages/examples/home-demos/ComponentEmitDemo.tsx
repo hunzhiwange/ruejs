@@ -15,8 +15,8 @@ const EmitChild: FC<{ onSave?: (message: string) => void }> = props => {
 
 const EmitInputChild: FC<{
   label?: string
-  modelValue?: string
-  onUpdateModelValue?: (value: string) => void
+  value?: string
+  onChange?: (value: string) => void
 }> = props => {
   const emit = useEmit(props)
 
@@ -28,10 +28,8 @@ const EmitInputChild: FC<{
       <input
         className="block w-full rounded-md border-2 border-blue-300 bg-white px-3 py-2 text-gray-900 shadow-sm outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
         placeholder="请输入名称"
-        value={props.modelValue ?? ''}
-        onInput={(event: Event) =>
-          emit('updateModelValue', (event.target as HTMLInputElement).value)
-        }
+        value={props.value ?? ''}
+        onInput={(event: Event) => emit('change', (event.target as HTMLInputElement).value)}
       />
     </label>
   )
@@ -39,12 +37,12 @@ const EmitInputChild: FC<{
 
 const savedMsg = ref('')
 const emitName = ref('')
-const emitModelName = ref('')
+const directName = ref('')
 
 const ComponentEmitDemo: FC = () => {
   const emitInputBindings = {
-    modelValue: emitName.value,
-    onUpdateModelValue: (value: string) => {
+    value: emitName.value,
+    onChange: (value: string) => {
       emitName.value = value
     },
   }
@@ -60,11 +58,17 @@ const ComponentEmitDemo: FC = () => {
         />
         <p className="text-gray-700">保存消息：{savedMsg.value || '（暂无）'}</p>
 
-        <EmitInputChild label="手写 modelValue / onUpdateModelValue" {...emitInputBindings} />
+        <EmitInputChild label="展开属性对象" {...emitInputBindings} />
         <p className="text-gray-700">输入的名称：{emitName.value}</p>
 
-        <EmitInputChild label="v-model" v-model={emitModelName.value} />
-        <p className="text-gray-700">v-model 名称：{emitModelName.value}</p>
+        <EmitInputChild
+          label="直接传入属性"
+          value={directName.value}
+          onChange={value => {
+            directName.value = value
+          }}
+        />
+        <p className="text-gray-700">直接传入的名称：{directName.value}</p>
       </div>
     </div>
   )

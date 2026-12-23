@@ -35,7 +35,7 @@ it('runs the actual ComponentEmit demo through closed capability imports', () =>
       expect(document.querySelectorAll('input')[1]).toBe(inputs[1])
       expect(document.activeElement).toBe(inputs[1])
       expect(inputs[1].selectionStart).toBe(value.length)
-      expect(document.body.textContent).toContain(`v-model 名称：${value}`)
+      expect(document.body.textContent).toContain(`直接传入的名称：${value}`)
     }
   } finally {
     root.dispose()
@@ -48,8 +48,8 @@ it('emit reads a replaced callback from current props', () => {
     import {signal,useEmit as createEmitter} from '@rue-js/rue';
     export const messages=[];
     export const handler=signal(value=>messages.push('one:'+value));
-    const Child=props=>{const emit=createEmitter(props);return <button onClick={()=>emit('update:model-value', 'ok')}>emit</button>};
-    export const View=()=> <Child onUpdateModelValue={handler.get()}/>;
+    const Child=props=>{const emit=createEmitter(props);return <button onClick={()=>emit('update:user-name', 'ok')}>emit</button>};
+    export const View=()=> <Child onUpdateUserName={handler.get()}/>;
   `)
   const root = _$createComponent(app.View, {})
   try {

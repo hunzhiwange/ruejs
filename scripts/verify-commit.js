@@ -19,7 +19,7 @@ if (!commitRE.test(msg)) {
         `  Proper commit message format is required for automated changelog generation. Examples:\n\n`,
       ) +
       `    ${pico.green(`feat(compiler): add 'comments' option`)}\n` +
-      `    ${pico.green(`fix(v-model): handle events on blur (close #28)`)}\n\n` +
+      `    ${pico.green(`fix(forms): handle events on blur (close #28)`)}\n\n` +
       pico.red(`  See .github/commit-convention.md for more details.\n`),
   )
   process.exit(1)

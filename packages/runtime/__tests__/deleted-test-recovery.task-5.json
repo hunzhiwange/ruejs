@@ -2,9 +2,9 @@
   "task": 5,
   "status": "completed",
   "baseline": {
-    "command": "pnpm exec vitest run --project unit-jsdom packages/runtime/__tests__/vIfAndRIf.actual.spec.tsx packages/runtime/__tests__/vModelAndRModel.actual.spec.tsx packages/runtime/__tests__/vShowAndRShow.actual.spec.tsx packages/runtime/__tests__/jsxEvents.spec.ts",
+    "command": "pnpm exec vitest run --project unit-jsdom packages/runtime/__tests__/vIfAndRIf.actual.spec.tsx packages/runtime/__tests__/jsxFormBindings.actual.spec.tsx packages/runtime/__tests__/vShowAndRShow.actual.spec.tsx packages/runtime/__tests__/jsxEvents.spec.ts",
     "exitCode": 1,
-    "result": "5 failed files; legacy-test-render import missing, render export missing, and v-model compile panic reproduced"
+    "result": "5 failed files; legacy-test-render import missing, render export missing, and form binding compile panic reproduced"
   },
   "verification": {
     "command": "pnpm exec vitest run --project unit-jsdom $(jq -r '.entries[] | select(.targetTask == 5) | .originalPath' packages/runtime/__tests__/deleted-test-recovery.manifest.json)",
@@ -28,7 +28,7 @@
       "evidencePath": "packages/runtime/__tests__/deleted-test-recovery.task-5.json"
     },
     {
-      "originalPath": "packages/runtime/__tests__/componentVModel.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/controlledComponent.actual.spec.tsx",
       "classification": "migrate",
       "status": "recovered",
       "evidencePath": "packages/runtime/__tests__/deleted-test-recovery.task-5.json"
@@ -82,7 +82,7 @@
       "evidencePath": "packages/runtime/__tests__/deleted-test-recovery.task-5.json"
     },
     {
-      "originalPath": "packages/runtime/__tests__/namedVModel.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/controlledToggle.actual.spec.tsx",
       "classification": "migrate",
       "status": "recovered",
       "evidencePath": "packages/runtime/__tests__/deleted-test-recovery.task-5.json"
@@ -112,7 +112,7 @@
       "evidencePath": "packages/runtime/__tests__/deleted-test-recovery.task-5.json"
     },
     {
-      "originalPath": "packages/runtime/__tests__/vModelAndRModel.actual.spec.tsx",
+      "originalPath": "packages/runtime/__tests__/jsxFormBindings.actual.spec.tsx",
       "classification": "migrate",
       "status": "recovered",
       "evidencePath": "packages/runtime/__tests__/deleted-test-recovery.task-5.json"
@@ -189,9 +189,9 @@
       "name": "preserves literal directive markup inside pre blocks while the comparison panel still rues"
     },
     {
-      "path": "packages/runtime/__tests__/vModelAndRModel.actual.spec.tsx",
+      "path": "packages/runtime/__tests__/jsxFormBindings.actual.spec.tsx",
       "line": 9,
-      "name": "synchronizes text and checkbox models but currently ignores model DOM events"
+      "name": "synchronizes text and checkbox state on input and change"
     },
     {
       "path": "packages/runtime/__tests__/vMemoAndRMemo.actual.spec.tsx",

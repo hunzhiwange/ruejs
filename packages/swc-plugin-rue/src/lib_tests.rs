@@ -435,14 +435,14 @@ const View = () => {
 }
 
 #[test]
-fn apply_pre_combines_list_show_event_and_model_directives() {
+fn apply_pre_combines_list_show_event_and_field_directives() {
     let src = r#"
 import { ref } from '@rue-js/rue';
 
 function View(props) {
   const text = ref('');
   return <section>
-    <input v-model:trim={text.value} />
+    <input value={text.value} onInput={event => { text.value = event.target.value.trim(); }} />
     <button onClick={e => { e.stopPropagation(); props.save(text.value); }} v-show={props.canSave}>Save</button>
     <ul><li v-for="(item, index) in props.items" v-show={item.visible}>{index}:{item.label}</li></ul>
   </section>;
@@ -490,13 +490,13 @@ const View = (props) => {
 }
 
 #[test]
-fn apply_pre_preserves_broken_else_and_rewrites_component_model_combo() {
+fn apply_pre_preserves_broken_else_and_rewrites_component_field_combo() {
     let src = r#"
 function View(props) {
   return <section>
     <Header />
     <Fallback v-else />
-    <Field v-model:lazy-user-name={props.user.name} />
+    <Field userName={props.user.name} onUserNameChange={value => { props.user.name = value; }} />
   </section>;
 }
 "#;
@@ -505,11 +505,8 @@ function View(props) {
 
     assert!(out.contains("v-else"), "{out}");
     assert!(out.contains(&normalize("userName={props.user.name}")));
-    assert!(out.contains("onUpdateUserName"));
+    assert!(out.contains("onUserNameChange"));
     assert!(out.contains("props.user.name = value"));
-    assert!(out.contains("userNameModifiers"));
-    assert!(out.contains(&normalize("\"lazy\": true")));
-    assert!(!out.contains("v-model"));
 }
 
 #[test]
@@ -588,7 +585,7 @@ function View({ rows, activeId, to, visible }) {
   return <>
     <Shell>
       <Template slot="toolbar">
-        <input v-model:trim={draft.value} />
+        <input value={draft.value} onInput={event => { draft.value = event.target.value.trim(); }} />
         <RouterLink to={to} v-show={visible}>Go</RouterLink>
       </Template>
       {(ctx) => <Footer>{ctx.label}</Footer>}
@@ -631,7 +628,7 @@ function View(props) {
     <div v-if={props.ok}>Ready</div>
     <div v-else-if={props.waiting}>Waiting</div>
     <div v-else>Done</div>
-    <Field v-model:lazy-user-name={props.user.name} />
+    <Field userName={props.user.name} onUserNameChange={value => { props.user.name = value; }} />
   </section>;
 }
 "#;
@@ -645,13 +642,11 @@ function View(props) {
     assert!(out.contains("props.ok ?"));
     assert!(out.contains("props.waiting ?"));
     assert!(out.contains(&normalize("userName={props.user.name}")));
-    assert!(out.contains("onUpdateUserName"));
-    assert!(out.contains("userNameModifiers"));
-    assert!(!out.contains("v-model"));
+    assert!(out.contains("onUserNameChange"));
 }
 
 #[test]
-fn apply_pre_rewrites_text_html_memo_model_and_jsx_events_together() {
+fn apply_pre_rewrites_text_html_memo_field_and_jsx_events_together() {
     let src = r#"
 import { ref } from '@rue-js/rue';
 
@@ -660,7 +655,7 @@ function View(props) {
   return <form onSubmit={e => { e.preventDefault(); props.save(draft.value); }}>
     <h1 v-text={props.title}>old</h1>
     <article v-html="props.markup"><span /></article>
-    <input v-model:trim={draft.value} />
+    <input value={draft.value} onInput={event => { draft.value = event.target.value.trim(); }} />
     <Badge v-memo={[props.title]}>{draft.value}</Badge>
   </form>;
 }
@@ -679,7 +674,6 @@ function View(props) {
     assert!(out.contains("value={draft.value}"));
     assert!(!out.contains("v-text"));
     assert!(!out.contains("v-html"));
-    assert!(!out.contains("v-model"));
     assert!(!out.contains("v-memo"));
 }
 
@@ -775,14 +769,14 @@ function View({ rows, selectedId, to, slotName, visible }) {
 }
 
 #[test]
-fn apply_pre_rewrites_template_for_condition_text_html_and_native_models_together() {
+fn apply_pre_rewrites_template_for_condition_text_html_and_native_fields_together() {
     let src = r#"
 function View(props) {
   return <section>
     <template v-for="(row, index) in props.rows">
       <article v-if={row.visible} v-text={row.title} />
       <article v-else v-html="row.html" />
-      <input v-model:trim-number={props.form[index].value} />
+      <input value={props.form[index].value} onInput={event => { props.form[index].value = parseFloat(event.target.value); }} />
     </template>
   </section>;
 }
@@ -802,11 +796,10 @@ function View(props) {
     assert!(!out.contains("v-for"));
     assert!(!out.contains("v-text"));
     assert!(!out.contains("v-html"));
-    assert!(!out.contains("v-model"));
 }
 
 #[test]
-fn transform_entry_hardens_nested_slot_setup_model_and_transition_pipeline() {
+fn transform_entry_hardens_nested_slot_setup_field_and_transition_pipeline() {
     let src = r#"
 import { Template, TransitionGroup } from '@rue-js/rue';
 import { Card, Shell } from './compiled-components';
@@ -817,7 +810,7 @@ function View({ rows, form, activeId, slotName, ...rest }) {
   const activeLabel = computed(() => activeId + ':' + rows.length);
   return <Shell data-kind={rest.kind}>
     <Template slot={slotName}>
-      <input v-model:trim={form.title} onKeyUp={e => { if (e.key === "Enter") { e.preventDefault(); rest.submit(form.title); } }} />
+      <input value={form.title} onInput={event => { form.title = event.target.value.trim(); }} onKeyUp={e => { if (e.key === "Enter") { e.preventDefault(); rest.submit(form.title); } }} />
       {rows.map(({ id, title }, index) => (
         <Card key={id} active={id === activeId} index={index}>{title ?? draft.value}</Card>
       ))}
@@ -857,12 +850,12 @@ function View({ rows, form, activeId, slotName, ...rest }) {
 }
 
 #[test]
-fn apply_pre_hardens_template_directives_safe_model_and_event_combo() {
+fn apply_pre_hardens_template_directives_field_and_event_combo() {
     let src = r#"
 function View(props) {
   return <section>
     <template v-for="{ item, index } in props.entries">
-      <Field __rue_model__user_name__mods__lazy__trim={item.user.name} onTouch={() => props.touch(index)} />
+      <Field userName={item.user.name} onUserNameChange={value => { item.user.name = value; }} onTouch={() => props.touch(index)} />
       <span v-if={item.visible} v-text={item.title} />
       <span v-else-if={item.html} v-html="item.html" />
       <span v-else>Empty</span>
@@ -876,8 +869,7 @@ function View(props) {
     assert!(out.contains("(props.entries).map"), "{out}");
     assert!(out.contains("([{ item, index }])"), "{out}");
     assert!(out.contains("userName={item.user.name}"), "{out}");
-    assert!(out.contains("onUpdateUserName"));
-    assert!(out.contains("userNameModifiers"));
+    assert!(out.contains("onUserNameChange"));
     assert!(out.contains("onTouch"));
     assert!(out.contains("item.visible ?"));
     assert!(out.contains("dangerouslySetInnerHTML"));
@@ -952,11 +944,11 @@ function Dashboard({ rows, slotName, visible = true, ...rest }) {
 }
 
 #[test]
-fn apply_pre_hardens_r_prefixed_template_show_model_and_jsx_events() {
+fn apply_pre_hardens_r_prefixed_template_show_field_and_jsx_events() {
     let src = r#"
 function View(props) {
   return <>
-    <input r-model:trim={props.form.name} onKeyUp={e => { if (e.key === "Enter") { e.preventDefault(); props.submit(props.form.name); } }} />
+    <input value={props.form.name} onInput={event => { props.form.name = event.target.value.trim(); }} onKeyUp={e => { if (e.key === "Enter") { e.preventDefault(); props.submit(props.form.name); } }} />
     <section>
       <span r-for="(item, index) of props.items" r-show={props.ready} r-text={item.visible ? index : item.name} />
     </section>
@@ -975,16 +967,15 @@ function View(props) {
     assert!(out.contains("_$compiledShowStyle"));
     assert!(!out.contains("r-for"));
     assert!(!out.contains("r-text"));
-    assert!(!out.contains("r-model"));
 }
 
 #[test]
-fn apply_pre_hardens_nested_template_model_event_show_and_else_boundaries() {
+fn apply_pre_hardens_nested_template_field_event_show_and_else_boundaries() {
     let src = r#"
 function View(props) {
   return <Panel>
     <template v-for="(row, index) in props.rows">
-      <Field v-model:title-trim={row.title} onTouch={() => props.touch(row.id)} />
+      <Field title={row.title} onTitleChange={value => { row.title = value; }} onTouch={() => props.touch(row.id)} />
       <span v-if={row.visible} v-show={props.ready} v-text={row.label ?? index} />
       <span v-else-if={row.html} v-html="row.html" />
       <span v-else>{props.empty}</span>
@@ -1000,8 +991,8 @@ function View(props) {
 
     assert!(out.contains("(props.rows).map"), "{out}");
     assert!(out.contains("([row, index])"), "{out}");
-    assert!(out.contains("titleTrim={row.title}"), "{out}");
-    assert!(out.contains("onUpdateTitleTrim"));
+    assert!(out.contains("title={row.title}"), "{out}");
+    assert!(out.contains("onTitleChange"));
     assert!(out.contains("onTouch"));
     assert!(out.contains("row.visible ?"));
     assert!(out.contains("_$compiledShowStyle"));
@@ -1043,15 +1034,15 @@ const View = ({ groups, route, active, slotName, ...rest }) => {
 }
 
 #[test]
-fn apply_hardens_component_models_events_and_transition_slots_together() {
+fn apply_hardens_component_fields_events_and_transition_slots_together() {
     let src = r#"
 import { Template, TransitionGroup } from '@rue-js/rue';
 import { Editor, Layout } from './compiled-components';
 function View(props) {
   return <Layout>
     <Template slot="editor">
-      <div onSave={e => { e.preventDefault(); props.save(e); }}><Editor v-model:content-lazy-trim={props.doc.content} /></div>
-      <input v-model:number={props.doc.count} onKeyDown={e => { if (e.key === "Enter") props.commit(props.doc.count); }} />
+      <div onSave={e => { e.preventDefault(); props.save(e); }}><Editor content={props.doc.content} onContentChange={value => { props.doc.content = value; }} /></div>
+      <input value={props.doc.count} onInput={event => { props.doc.count = parseFloat(event.target.value); }} onKeyDown={e => { if (e.key === "Enter") props.commit(props.doc.count); }} />
     </Template>
     <TransitionGroup>
       {props.rows.map(row => {
@@ -1072,16 +1063,15 @@ function View(props) {
         "{out}"
     );
     assert!(out.contains("__rue_slots"));
-    assert!(out.contains("contentLazyTrim: _$compiledPropsGet(props, \"doc\").content"), "{out}");
-    assert!(out.contains("onUpdateContentLazyTrim"));
+    assert!(out.contains("content: _$compiledPropsGet(props, \"doc\").content"), "{out}");
+    assert!(out.contains("onContentChange"));
     assert!(out.contains(".addEventListener(\"save\""), "{out}");
     assert!(out.contains("preventDefault"));
-    assert!(out.contains("$event.target"));
+    assert!(out.contains("event.target"));
     assert!(!out.contains(" as HTMLInputElement"));
-    assert!(out.contains("parseFloat(value)"));
+    assert!(out.contains("parseFloat(event.target.value)"));
     assert!(out.contains("_$transitionGroup("));
     assert!(out.contains("_$reconcileKeyed"), "{out}");
-    assert!(!out.contains("v-model"));
 }
 
 #[test]
@@ -1118,12 +1108,12 @@ function View({ count, rows }) {
 }
 
 #[test]
-fn apply_pre_hardens_object_for_source_component_model_and_event_combo() {
+fn apply_pre_hardens_object_for_source_component_field_and_event_combo() {
     let src = r#"
 function View(props) {
   return <Form>
     <template v-for="(entry, name) in props.fields">
-      <Field v-model:value-trim={entry.value} onBlur={() => props.touch(name)} />
+      <Field value={entry.value} onValueChange={value => { entry.value = value; }} onBlur={() => props.touch(name)} />
       <button v-if={entry.dirty} onClick={e => { e.stopPropagation(); e.preventDefault(); props.save(name); }}>Save</button>
       <button v-else disabled>Clean</button>
     </template>
@@ -1135,13 +1125,12 @@ function View(props) {
 
     assert!(out.contains("Object.entries(__rue_v_for_source"), "{out}");
     assert!(out.contains("([entry, name])"), "{out}");
-    assert!(out.contains("valueTrim={entry.value}"), "{out}");
-    assert!(out.contains("onUpdateValueTrim"));
+    assert!(out.contains("value={entry.value}"), "{out}");
+    assert!(out.contains("onValueChange"));
     assert!(out.contains("onBlur"));
     assert!(out.contains("entry.dirty ?"));
     assert!(out.contains("preventDefault"));
     assert!(!out.contains("v-for"));
-    assert!(!out.contains("v-model"));
 }
 
 #[test]
@@ -1199,13 +1188,13 @@ function View(props) {
 }
 
 #[test]
-fn transform_entry_hardens_component_slot_models_lists_and_show_together() {
+fn transform_entry_hardens_component_slot_fields_lists_and_show_together() {
     let src = r#"
 import { Dialog, Editor, Footer, Row } from './compiled-components';
 function View({ rows, form, ready, slotName }) {
   return <Dialog v-show={ready}>
     <Template slot={slotName}>
-      <Editor v-model:body-lazy={form.body} />
+      <Editor body={form.body} onBodyChange={value => { form.body = value; }} />
       {rows.map(({ id, label }, index) => <Row key={id} index={index}>{label ?? form.body}</Row>)}
     </Template>
     {ready && <Footer>{form.body}</Footer>}
@@ -1221,8 +1210,8 @@ function View({ rows, form, ready, slotName }) {
     assert!(out.contains("_$compiledShowStyle"));
     assert!(out.contains("__rue_slots"));
     assert!(out.contains("slotName"), "{out}");
-    assert!(out.contains("bodyLazy: _$rueCompiledProp0.get().body"), "{out}");
-    assert!(out.contains("onUpdateBodyLazy"));
+    assert!(out.contains("body: _$rueCompiledProp0.get().body"), "{out}");
+    assert!(out.contains("onBodyChange"));
     assert!(!out.contains("_$compiledKeyedList"));
     assert!(out.contains("_$createComponent(Footer"), "{out}");
 }
@@ -1297,11 +1286,11 @@ function View({ count, records, totals }) {
 }
 
 #[test]
-fn apply_pre_hardens_duplicate_show_for_model_if_and_pre_boundaries() {
+fn apply_pre_hardens_duplicate_show_for_field_if_and_pre_boundaries() {
     let src = r#"
 function View(props) {
   return <section>
-    <input v-model:number={props.count} v-show={props.visible} r-show={props.enabled} />
+    <input value={props.count} onInput={event => { props.count = parseFloat(event.target.value); }} v-show={props.visible} r-show={props.enabled} />
     <template v-for="item in props.items">
       <span v-if={item.ready}>{item.label}</span>
       <span v-pre v-else>{item.raw}</span>
@@ -1434,7 +1423,7 @@ function View(props) {
 }
 
 #[test]
-fn transform_entry_hardens_slot_routerlink_modelled_lists_and_show_combo() {
+fn transform_entry_hardens_slot_routerlink_field_lists_and_show_combo() {
     let src = r#"
 import { Field, Panel, RouterLink } from './compiled-components';
 function View(props) {
@@ -1442,7 +1431,7 @@ function View(props) {
     {(ctx) => <span>{ctx.label}</span>}
     {props.ready && <Template slot={props.slotName}><RouterLink to={props.href} replace>Go</RouterLink></Template>}
     {props.rows.map((row = props.fallback, idx) => (
-      <Field key={row.id} v-model:value-trim={row.value} v-show={row.visible}>{idx}</Field>
+      <Field key={row.id} value={row.value} onValueChange={value => { row.value = value; }} v-show={row.visible}>{idx}</Field>
     ))}
   </Panel>;
 }
@@ -1454,10 +1443,9 @@ function View(props) {
     assert!(out.contains("_$compiledPropsGet(props, \"slotName\")"), "{out}");
     assert!(!out.contains("_$compiledKeyedList"), "{out}");
     assert!(out.contains("_$compiledPropsGet(props, \"rows\").map((row = _$compiledPropsGet(props, \"fallback\"), idx)"), "{out}");
-    assert!(out.contains("onUpdateValueTrim"), "{out}");
+    assert!(out.contains("onValueChange"), "{out}");
     assert!(out.contains("_$compiledShowStyle"), "{out}");
     assert!(out.contains("RouterLink"), "{out}");
-    assert!(!out.contains("v-model"), "{out}");
     assert!(!out.contains("v-show"), "{out}");
 }
 

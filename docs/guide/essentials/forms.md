@@ -1,22 +1,12 @@
 # 表单输入绑定 {#form-input-bindings}
 
-在前端处理表单时，我们经常需要将表单输入元素的状态与 JavaScript 中的相应状态同步。手动连接值绑定和变更事件监听器可能会很麻烦：
+在 JSX 中用属性显示当前状态，用事件处理器把用户输入写回状态。根据控件选择属性和事件。
 
-```tsx
-<input value={text.value} onInput={e => (text.value = (e.target as HTMLInputElement).value)} />
-```
+- 文本框和 `<textarea>` 使用 `value` 和 `onInput`。
+- 复选框和单选框使用 `checked` 和 `onChange`。
+- 单选 `<select>` 使用 `value` 和 `onChange`。多选时在处理器中读取 `selectedOptions`。
 
-在 Rue 中，我们可以使用 `value` 绑定和事件处理器来简化上述过程，或者创建可复用的输入组件。
-
-Rue 的响应式系统可以与不同输入类型的输入框、`<textarea>` 和 `<select>` 元素一起使用。它根据使用元素自动展开到不同的 DOM 属性和事件对：
-
-- `<input>` 文本类型和 `<textarea>` 元素使用 `value` 属性和 `input` 事件；
-- `<input type="checkbox">` 和 `<input type="radio">` 使用 `checked` 属性和 `change` 事件；
-- `<select>` 使用 `value` 作为属性和 `change` 作为事件。
-
-::: tip 注意
-表单元素上的初始 `value`、`checked` 或 `selected` 属性会被忽略。Rue 将始终将当前绑定的 JavaScript 状态视为唯一数据源。你应该在 JavaScript 侧声明初始值，使用 [响应式 API](/api/api/reactivity-core#reactivity-api-core)。
-:::
+在响应式状态中设置初始值。可以在[表单输入与转换](/examples/form-inputs)中试试这些写法。
 
 ## 基本用法 {#basic-usage}
 
@@ -42,9 +32,7 @@ const TextInput: FC = () => {
 }
 ```
 
-::: tip 注意
-对于需要使用 [输入法](https://en.wikipedia.org/wiki/Input_method)（中文、日文、韩文等）的语言，你会注意到 `input` 事件在输入法组合期间不会更新。如果你想响应这些更新，请使用你自己的 `input` 事件监听器和 `value` 绑定。
-:::
+使用输入法时，`input` 事件可能在文字组合期间触发。如果只想在确认输入后执行搜索等操作，可在处理器中检查 `InputEvent.isComposing`。
 
 ### 多行文本 {#multiline-text}
 
@@ -382,45 +370,53 @@ const DynamicSelect: FC = () => {
 
 ### 选择器选项 {#select-options}
 
+浏览器提供的选项值是字符串。需要保存对象时，可以用选项的 ID 查找对应的数据。
+
 ```tsx
-<select value={selected.value} onChange={handleChange}>
-  {/* 内联对象字面量 */}
-  <option value={JSON.stringify({ number: 123 })}>123</option>
+<select
+  value={selected.value.id}
+  onChange={event => {
+    const id = (event.target as HTMLSelectElement).value
+    const item = items.find(item => item.id === id)
+    if (item) selected.value = item
+  }}
+>
+  {items.map(item => (
+    <option key={item.id} value={item.id}>
+      {item.label}
+    </option>
+  ))}
 </select>
 ```
 
-输入绑定也支持非字符串值！在上面的例子中，当选项被选中时，`selected` 将被设置为对象字面量 `{ number: 123 }` 的值。
+## 提交时机与输入转换 {#input-conversion}
 
-## 修饰符 {#modifiers}
+### 失焦后更新 {#lazy}
 
-### `.lazy` {#lazy}
-
-默认情况下，`input` 事件在每次 `input` 事件后将输入与数据同步（IME 组合除外）。你可以使用 `change` 事件代替 `input` 事件来在值改变后才同步：
+文本框使用 `onInput` 时每次输入都可以更新状态。改用 `onChange`，用户修改内容并移开焦点时才会提交。
 
 ```tsx
-{
-  /* 在 "change" 之后同步而不是 "input" */
-}
-;<input value={msg.value} onChange={e => (msg.value = (e.target as HTMLInputElement).value)} />
+<input value={msg.value} onChange={e => (msg.value = (e.target as HTMLInputElement).value)} />
 ```
 
-### `.number` {#number}
+### 转换为数字 {#number}
 
-如果你想让用户输入自动类型转换为数字，你可以使用 `Number()` 或 `parseFloat()`：
+用 `valueAsNumber` 读取数字，单独处理清空输入的情况。
 
 ```tsx
+const age = ref<number | ''>(18)
+
 <input
+  type="number"
   value={age.value}
-  onInput={e => {
-    const value = (e.target as HTMLInputElement).value
-    age.value = value === '' ? '' : Number(value)
+  onInput={event => {
+    const input = event.target as HTMLInputElement
+    age.value = input.value === '' ? '' : input.valueAsNumber
   }}
 />
 ```
 
-如果值不能用 `parseFloat()` 解析，则使用原始（字符串）值。特别是，如果输入为空（例如用户清除输入字段后），返回空字符串。
-
-### `.trim` {#trim}
+### 去掉首尾空格 {#trim}
 
 如果你想自动修剪用户输入的空白字符，你可以在事件处理器中使用 `trim()`：
 
@@ -428,8 +424,6 @@ const DynamicSelect: FC = () => {
 <input value={msg.value} onInput={e => (msg.value = (e.target as HTMLInputElement).value.trim())} />
 ```
 
-## 与组件一起使用 {#v-model-with-components}
+## 与组件一起使用 {#controlled-components}
 
-> 如果你还不熟悉 Rue 的组件，可以暂时跳过这个部分。
-
-HTML 的内置输入类型并不总能满足你的需求。幸运的是，Rue 组件允许你构建具有完全自定义行为的可复用输入。这些输入甚至可以与 `value` 绑定一起工作！要了解更多，请阅读组件指南中的 [使用 `value` 绑定](/guide/guide/components/v-model)。
+将值和回调传给子组件，可以复用相同的表单逻辑。详见[受控组件](/guide/guide/components/controlled-component)。

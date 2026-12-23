@@ -21227,7 +21227,7 @@
       "请输入名称",
       "update",
       [
-        ["p.text", 2, "v-model 名称：", "v-model 名称：rue-test-842"],
+        ["p.text", 2, "直接传入的名称：", "直接传入的名称：rue-test-842"],
         ["input.value", 1, "", "rue-test-842"]
       ]
     ]
@@ -21243,7 +21243,7 @@
       ]
     ]
   },
-  "/examples/component-v-model": {
+  "/examples/controlled-component": {
     "6": [
       "text",
       "",
@@ -21950,14 +21950,14 @@
       ]
     ]
   },
-  "/examples/named-v-model": {
+  "/examples/multiple-fields": {
     "6": [
       "text",
       "",
       "update",
       [
         ["input.value", 0, "默认输入", "rue-test-842"],
-        ["p.text", 0, "默认 v-model：默认输入", "默认 v-model：rue-test-842"]
+        ["p.text", 0, "默认值：默认输入", "默认值：rue-test-842"]
       ]
     ],
     "7": [
@@ -25249,14 +25249,14 @@
       ]
     ]
   },
-  "/jsx/v-model-r-model": {
+  "/examples/form-inputs": {
     "6": [
       "text",
       "",
       "update",
       [
-        ["p.text", 1, "message: Rue model", "message: rue-test-842"],
-        ["input.value", 0, "  Rue model  ", "rue-test-842"]
+        ["p.text", 0, "消息：Rue", "消息：rue-test-842"],
+        ["input.value", 0, "Rue", "rue-test-842"]
       ]
     ],
     "7": [
@@ -25264,8 +25264,8 @@
       "",
       "update",
       [
-        ["p.text", 2, "trimmed: keep edges tidy", "trimmed: rue-test-842"],
-        ["input.value", 1, "  keep edges tidy  ", "rue-test-842"]
+        ["p.text", 1, "处理结果：keep edges tidy", "处理结果：rue-test-842"],
+        ["input.value", 1, "keep edges tidy", "rue-test-842"]
       ]
     ],
     "8": [
@@ -25273,7 +25273,7 @@
       "",
       "update",
       [
-        ["p.text", 3, "age: 18", "age: 7"],
+        ["p.text", 2, "年龄：18", "年龄：7"],
         ["input.value", 2, "18", "7"]
       ]
     ],
@@ -25282,7 +25282,7 @@
       "",
       "update",
       [
-        ["p.text", 4, "lazy: blur to sync", "lazy: rue-test-842"],
+        ["p.text", 3, "备注：blur to sync", "备注：rue-test-842"],
         ["input.value", 3, "blur to sync", "rue-test-842"]
       ]
     ],
@@ -25291,83 +25291,10 @@
       "",
       "update",
       [
-        ["p.text", 5, "accepted: false", "accepted: true"],
+        ["p.text", 4, "已同意：false", "已同意：true"],
         ["input.checked", 0, false, true]
       ]
-    ],
-    "11": [
-      "text",
-      "",
-      "update",
-      [
-        ["p.text", 6, "message: Rue model", "message: rue-test-842"],
-        ["input.value", 5, "  Rue model  ", "rue-test-842"]
-      ]
-    ],
-    "12": [
-      "text",
-      "",
-      "update",
-      [
-        ["p.text", 7, "trimmed: keep edges tidy", "trimmed: rue-test-842"],
-        ["input.value", 6, "  keep edges tidy  ", "rue-test-842"]
-      ]
-    ],
-    "13": [
-      "number",
-      "",
-      "update",
-      [
-        ["p.text", 8, "age: 18", "age: 7"],
-        ["input.value", 7, "18", "7"]
-      ]
-    ],
-    "14": [
-      "text",
-      "",
-      "update",
-      [
-        ["p.text", 9, "lazy: blur to sync", "lazy: rue-test-842"],
-        ["input.value", 8, "blur to sync", "rue-test-842"]
-      ]
-    ],
-    "15": [
-      "checkbox",
-      "",
-      "update",
-      [
-        ["p.text", 10, "accepted: false", "accepted: true"],
-        ["input.checked", 1, false, true]
-      ]
-    ],
-    "16": [
-      "text",
-      "",
-      "update",
-      [
-        ["p.text", 11, "title: Guide draft", "title: rue-test-842"],
-        ["input.value", 10, "Guide draft", "rue-test-842"]
-      ]
-    ],
-    "17": [
-      "text",
-      "",
-      "update",
-      [
-        ["p.text", 12, "articleTitle: Inside Rue", "articleTitle: rue-test-842"],
-        ["input.value", 11, "Inside Rue", "rue-test-842"]
-      ]
-    ],
-    "18": [
-      "text",
-      "",
-      "update",
-      [
-        ["p.text", 13, "firstName / lastName: Rue JSX", "firstName / lastName: rue-test-842 JSX"],
-        ["input.value", 12, "Rue", "rue-test-842"]
-      ]
-    ],
-    "19": ["text", "", "update", [["input.value", 13, "JSX", "rue-test-842"]]]
+    ]
   },
   "/jsx/v-pre-r-pre": {
     "6": ["submit", "草稿", "stable", { "disabled": false, "classes": "", "text": "草稿" }],

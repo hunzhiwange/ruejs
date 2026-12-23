@@ -161,9 +161,9 @@ export const SECTIONS_BY_TYPE: Record<'guide', SidebarSection[]> = {
         },
         { id: 'guide/components/slots', title: '插槽', href: '/guide/guide/components/slots' },
         {
-          id: 'guide/components/v-model',
-          title: 'v-model',
-          href: '/guide/guide/components/v-model',
+          id: 'guide/components/controlled-component',
+          title: '受控组件',
+          href: '/guide/guide/components/controlled-component',
         },
       ],
     },

@@ -45,7 +45,7 @@ const Index: FC = () => (
             <RouterLink to="/jsx/v-html-r-html">v-html / r-html 指令</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-model-r-model">v-model / r-model 指令</RouterLink>
+            <RouterLink to="/examples/form-inputs">表单输入与转换</RouterLink>
           </li>
           <li>
             <RouterLink to="/jsx/lists-and-keys">列表渲染与 key</RouterLink>

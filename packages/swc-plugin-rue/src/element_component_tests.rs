@@ -525,12 +525,11 @@ fn builds_mount_expr_with_slot_source_event_props_and_string_props() {
     assert!(out.contains("source:getCurrentInstance()&&getCurrentInstance().propsRO"));
     assert!(out.contains("handleClick:onClick"));
 
-    let namespaced =
-        parse_jsx_element("<Box foo:bar=\"dropped\" onUpdateModelValue={update} normal />");
+    let namespaced = parse_jsx_element("<Box foo:bar=\"dropped\" onChange={update} normal />");
     let namespaced_out = compact(&emit_expr(build_component_mount_expr(&namespaced)));
 
     assert!(!namespaced_out.contains("foo:bar"));
-    assert!(namespaced_out.contains("onUpdateModelValue:update"));
+    assert!(namespaced_out.contains("onChange:update"));
     assert!(namespaced_out.contains("normal:true"));
 }
 

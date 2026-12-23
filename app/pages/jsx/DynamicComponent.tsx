@@ -352,11 +352,10 @@ const DynamicComponent: FC = () => {
               </div>
             </section>
 
-            <div role="alert" className="alert alert-warning alert-soft">
+            <div role="alert" className="alert alert-info alert-soft">
               <span>
-                注意：如果 is 最终解析成原生 input、select、textarea 之类的节点，写在{' '}
-                {'<Component>'} 上的 v-model / r-model
-                不能像静态原生标签那样在编译期展开，应该在最终原生节点处处理。
+                动态渲染表单元素时，请按最终元素类型传入属性和事件。例如文本框使用 value 和
+                onInput，复选框使用 checked 和 onChange。
               </span>
             </div>
           </div>

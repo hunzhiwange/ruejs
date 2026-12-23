@@ -3285,94 +3285,6 @@
       "id": "api/built-in-directives:40",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-model",
-      "title": "内置指令",
-      "sectionTitle": "v-model / r-model",
-      "type": "heading",
-      "text": "v-model / r-model",
-      "searchText": "内置指令 v-model / r-model v-model / r-model api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:41",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-model",
-      "title": "内置指令",
-      "sectionTitle": "v-model / r-model",
-      "type": "paragraph",
-      "text": "在原生表单元素或组件上创建双向绑定。原生输入会被编译为对应的 value / checked 与输入事件；组件会被编译为 modelValue / onUpdateModelValue 或带参数的 prop 组合。",
-      "searchText": "内置指令 v-model / r-model 在原生表单元素或组件上创建双向绑定。原生输入会被编译为对应的 value / checked 与输入事件；组件会被编译为 modelvalue / onupdatemodelvalue 或带参数的 prop 组合。 api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:42",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-model",
-      "title": "内置指令",
-      "sectionTitle": "v-model / r-model",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const message = ref('Rue model') const trimmed = ref(' keep edges tidy ') const age = ref<string | number>('18') const accepted = ref(false) const title = ref('Guide draft') export default function Demo() { return ( <section> <input v-model={message.value} /> <input v-model:trim={trimmed.value} /> <input type=\"number\" r-model:number={age.value} /> <input type=\"checkbox\" v-model={accepted.value} /> <ModelField v-model={title.value} /> </section> ) }",
-      "searchText": "内置指令 v-model / r-model import { ref } from '@rue-js/rue' const message = ref('rue model') const trimmed = ref(' keep edges tidy ') const age = ref<string | number>('18') const accepted = ref(false) const title = ref('guide draft') export default function demo() { return ( <section> <input v-model={message.value} /> <input v-model:trim={trimmed.value} /> <input type=\"number\" r-model:number={age.value} /> <input type=\"checkbox\" v-model={accepted.value} /> <modelfield v-model={title.value} /> </section> ) } api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:43",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-model",
-      "title": "内置指令",
-      "sectionTitle": "v-model / r-model",
-      "type": "paragraph",
-      "text": "带参数和多个 model：",
-      "searchText": "内置指令 v-model / r-model 带参数和多个 model： api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:44",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-model",
-      "title": "内置指令",
-      "sectionTitle": "v-model / r-model",
-      "type": "code",
-      "text": "<TitleField v-model:trim-title={articleTitle.value} /> <UserNameEditor v-model:trim-first-name={firstName.value} v-model:lazy-last-name={lastName.value} />",
-      "searchText": "内置指令 v-model / r-model <titlefield v-model:trim-title={articletitle.value} /> <usernameeditor v-model:trim-first-name={firstname.value} v-model:lazy-last-name={lastname.value} /> api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:45",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-model",
-      "title": "内置指令",
-      "sectionTitle": "v-model / r-model",
-      "type": "paragraph",
-      "text": "JSX 等价写法：",
-      "searchText": "内置指令 v-model / r-model jsx 等价写法： api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:46",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-model",
-      "title": "内置指令",
-      "sectionTitle": "v-model / r-model",
-      "type": "code",
-      "text": "<input value={message.value} onInput={event => { message.value = (event.target as HTMLInputElement).value }} /> <ModelField modelValue={title.value} onUpdateModelValue={value => { title.value = value }} />",
-      "searchText": "内置指令 v-model / r-model <input value={message.value} oninput={event => { message.value = (event.target as htmlinputelement).value }} /> <modelfield modelvalue={title.value} onupdatemodelvalue={value => { title.value = value }} /> api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:47",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-model",
-      "title": "内置指令",
-      "sectionTitle": "v-model / r-model",
-      "type": "paragraph",
-      "text": "完整交互示例见 v-model / r-model 指令页面。",
-      "searchText": "内置指令 v-model / r-model 完整交互示例见 v-model / r-model 指令页面。 api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:48",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
       "title": "内置指令",
       "sectionTitle": "v-slot",
@@ -3381,7 +3293,7 @@
       "searchText": "内置指令 v-slot v-slot api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:49",
+      "id": "api/built-in-directives:41",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3392,7 +3304,7 @@
       "searchText": "内置指令 v-slot rue 组件通常通过 jsx 子元素、render props 或显式的 slot 属性表达插槽内容。对于 tsx，优先使用组件约定，而不是 v-slot。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:50",
+      "id": "api/built-in-directives:42",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3403,7 +3315,7 @@
       "searchText": "内置指令 v-slot <panel> <h2 slot=\"header\">标题</h2> <p>默认内容</p> <button slot=\"footer\">确认</button> </panel> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:51",
+      "id": "api/built-in-directives:43",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3414,7 +3326,7 @@
       "searchText": "内置指令 v-slot 使用 render props 时： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:52",
+      "id": "api/built-in-directives:44",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3425,7 +3337,7 @@
       "searchText": "内置指令 v-slot <dataprovider>{({ data }) => <pre>{json.stringify(data, null, 2)}</pre>}</dataprovider> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:53",
+      "id": "api/built-in-directives:45",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3436,7 +3348,7 @@
       "searchText": "内置指令 v-pre / r-pre v-pre / r-pre api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:54",
+      "id": "api/built-in-directives:46",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3447,7 +3359,7 @@
       "searchText": "内置指令 v-pre / r-pre 跳过当前元素及其子树中的 rue 指令改写，并将 jsx 插值表达式按原始文本显示。例如 {phase.value} 显示为字面文本，不会读取变量或响应更新；html 元素仍正常渲染。表达式属性保留为文本，展开属性不会执行。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:55",
+      "id": "api/built-in-directives:47",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3458,7 +3370,7 @@
       "searchText": "内置指令 v-pre / r-pre import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'published'>('draft') const plan = ref<'pro' | 'basic'>('pro') export default function demo() { return ( <section> <div v-pre> <span v-if={phase.value === 'draft'}>{phase.value}</span> </div> <div r-pre> <span r-if={plan.value === 'pro'}>{plan.value}</span> </div> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:56",
+      "id": "api/built-in-directives:48",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3469,7 +3381,7 @@
       "searchText": "内置指令 v-pre / r-pre 完整交互示例见 v-pre / r-pre 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:57",
+      "id": "api/built-in-directives:49",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3480,7 +3392,7 @@
       "searchText": "内置指令 v-once / r-once v-once / r-once api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:58",
+      "id": "api/built-in-directives:50",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3491,7 +3403,7 @@
       "searchText": "内置指令 v-once / r-once 只渲染一次当前元素内容，后续响应式更新不会重新计算这段子树。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:59",
+      "id": "api/built-in-directives:51",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3502,7 +3414,7 @@
       "searchText": "内置指令 v-once / r-once import { ref } from '@rue-js/rue' const message = ref('首次渲染') const count = ref(0) export default function demo() { return ( <section> <span v-once>{message.value}</span> <strong r-once>count: {count.value}</strong> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:60",
+      "id": "api/built-in-directives:52",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3513,7 +3425,7 @@
       "searchText": "内置指令 v-once / r-once jsx 等价写法通常是把静态内容提升到组件外部，或根据场景使用缓存： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:61",
+      "id": "api/built-in-directives:53",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3524,7 +3436,7 @@
       "searchText": "内置指令 v-once / r-once const staticmessage = <span>this will never change</span> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:62",
+      "id": "api/built-in-directives:54",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3535,7 +3447,7 @@
       "searchText": "内置指令 v-once / r-once 完整交互示例见 v-once / r-once 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:63",
+      "id": "api/built-in-directives:55",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3546,7 +3458,7 @@
       "searchText": "内置指令 v-memo / r-memo v-memo / r-memo api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:64",
+      "id": "api/built-in-directives:56",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3557,7 +3469,7 @@
       "searchText": "内置指令 v-memo / r-memo 根据依赖数组缓存一段子树。只有依赖变化时，这段子树才会重新计算。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:65",
+      "id": "api/built-in-directives:57",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3568,7 +3480,7 @@
       "searchText": "内置指令 v-memo / r-memo import { ref } from '@rue-js/rue' const selectedid = ref(1) const refreshcount = ref(0) const rows = [ { id: 1, name: 'alpha' }, { id: 2, name: 'beta' }, ] export default function demo() { return ( <section> {rows.map(row => ( <div key={row.id} v-memo={[row.id === selectedid.value]}> <span>{row.name}</span> <span>selected: {row.id === selectedid.value ? 'yes' : 'no'}</span> <span>refresh: {refreshcount.value}</span> </div> ))} <p r-memo={[selectedid.value]}>selected id: {selectedid.value}</p> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:66",
+      "id": "api/built-in-directives:58",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3579,7 +3491,7 @@
       "searchText": "内置指令 v-memo / r-memo 在 keyed 列表中，将 key 与 memo 放在同一个行根元素上。缓存按 key 随行保留：换位只移动原 dom，依赖数组中的值通过 object.is 逐项比较，未变化时跳过行内更新。key 不需要重复放入 memo 依赖数组；更换 key 会创建新行。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:67",
+      "id": "api/built-in-directives:59",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3590,7 +3502,7 @@
       "searchText": "内置指令 v-memo / r-memo 两种指令均支持 map 列表及 v-for / r-for 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedid.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:68",
+      "id": "api/built-in-directives:60",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3601,7 +3513,7 @@
       "searchText": "内置指令 v-memo / r-memo 完整交互示例见 v-memo / r-memo 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:69",
+      "id": "api/built-in-directives:61",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3612,7 +3524,7 @@
       "searchText": "内置指令 v-cloak v-cloak api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:70",
+      "id": "api/built-in-directives:62",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3623,7 +3535,7 @@
       "searchText": "内置指令 v-cloak rue 使用编译后的 jsx/tsx 运行，通常不需要 v-cloak。如果应用有自定义的首屏隐藏需求，可以用普通属性和 css 自行控制： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:71",
+      "id": "api/built-in-directives:63",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3634,7 +3546,7 @@
       "searchText": "内置指令 v-cloak <div data-cloak={hydrated.value ? undefined : ''}>{content.value}</div> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:72",
+      "id": "api/built-in-directives:64",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#directive-reference",
@@ -3645,15 +3557,15 @@
       "searchText": "内置指令 指令速查 指令速查 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:73",
+      "id": "api/built-in-directives:65",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#directive-reference",
       "title": "内置指令",
       "sectionTitle": "指令速查",
       "type": "table",
-      "text": "| 指令 | Rue TSX 写法 | JSX 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | OK | {ok.value ? OK : null} | | v-else-if / r-else-if | Pending | 三元表达式的中间分支 | | v-else / r-else | Fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-model / r-model | | value + onInput | | v-slot | 使用 JSX children / render props | | | v-pre / r-pre | | 不参与 Rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + CSS |",
-      "searchText": "内置指令 指令速查 | 指令 | rue tsx 写法 | jsx 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | ok | {ok.value ? ok : null} | | v-else-if / r-else-if | pending | 三元表达式的中间分支 | | v-else / r-else | fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-model / r-model | | value + oninput | | v-slot | 使用 jsx children / render props | | | v-pre / r-pre | | 不参与 rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + css | api/built-in-directives"
+      "text": "| 指令 | Rue TSX 写法 | JSX 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | OK | {ok.value ? OK : null} | | v-else-if / r-else-if | Pending | 三元表达式的中间分支 | | v-else / r-else | Fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-slot | 使用 JSX children / render props | | | v-pre / r-pre | | 不参与 Rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + CSS |",
+      "searchText": "内置指令 指令速查 | 指令 | rue tsx 写法 | jsx 等价写法 | | ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text / r-text | | {msg.value} | | v-html / r-html | | | | v-show / r-show | | | | v-if / r-if | ok | {ok.value ? ok : null} | | v-else-if / r-else-if | pending | 三元表达式的中间分支 | | v-else / r-else | fallback | 三元表达式的兜底分支 | | v-for / r-for | | items.value.map(item => ) | | v-slot | 使用 jsx children / render props | | | v-pre / r-pre | | 不参与 rue 指令改写 | | v-once / r-once | {msg.value} | 静态提升或缓存 | | v-memo / r-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + css | api/built-in-directives"
     },
     {
       "id": "api/built-in-special-attributes:0",
@@ -7678,8 +7590,8 @@
       "title": "API 参考",
       "sectionTitle": "内置指令",
       "type": "list",
-      "text": "v-text v-html v-show v-if v-else v-else-if v-for v-model v-slot v-pre v-once v-memo",
-      "searchText": "api 参考 内置指令 v-text v-html v-show v-if v-else v-else-if v-for v-model v-slot v-pre v-once v-memo api/index"
+      "text": "v-text v-html v-show v-if v-else v-else-if v-for v-slot v-pre v-once v-memo",
+      "searchText": "api 参考 内置指令 v-text v-html v-show v-if v-else v-else-if v-for v-slot v-pre v-once v-memo api/index"
     },
     {
       "id": "api/index:22",
@@ -19133,6 +19045,116 @@
       "searchText": "组件基础 组件命名 这使得组件在 tsx 中与 html 元素区分开来。 guide/components/component-basics"
     },
     {
+      "id": "guide/components/controlled-component:0",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#controlled-component",
+      "title": "受控组件",
+      "sectionTitle": "受控组件",
+      "type": "heading",
+      "text": "受控组件",
+      "searchText": "受控组件 受控组件 受控组件 guide/components/controlled-component"
+    },
+    {
+      "id": "guide/components/controlled-component:1",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#controlled-component",
+      "title": "受控组件",
+      "sectionTitle": "受控组件",
+      "type": "paragraph",
+      "text": "父组件保存状态，通过 JSX 属性把值传给子组件。子组件收到用户输入后调用回调，由父组件决定如何更新状态。",
+      "searchText": "受控组件 受控组件 父组件保存状态，通过 jsx 属性把值传给子组件。子组件收到用户输入后调用回调，由父组件决定如何更新状态。 guide/components/controlled-component"
+    },
+    {
+      "id": "guide/components/controlled-component:2",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#text-input",
+      "title": "受控组件",
+      "sectionTitle": "文本输入",
+      "type": "heading",
+      "text": "文本输入",
+      "searchText": "受控组件 文本输入 文本输入 guide/components/controlled-component"
+    },
+    {
+      "id": "guide/components/controlled-component:3",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#text-input",
+      "title": "受控组件",
+      "sectionTitle": "文本输入",
+      "type": "paragraph",
+      "text": "原生输入框的 onInput 收到 DOM 事件。下面的 NameField 从事件中读取文本，让父组件的 onChange 直接收到字符串。",
+      "searchText": "受控组件 文本输入 原生输入框的 oninput 收到 dom 事件。下面的 namefield 从事件中读取文本，让父组件的 onchange 直接收到字符串。 guide/components/controlled-component"
+    },
+    {
+      "id": "guide/components/controlled-component:4",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#text-input",
+      "title": "受控组件",
+      "sectionTitle": "文本输入",
+      "type": "code",
+      "text": "import { type FC, ref } from '@rue-js/rue' type NameFieldProps = { value: string onChange: (value: string) => void } const NameField: FC<NameFieldProps> = props => ( <input value={props.value} onInput={(event: Event) => props.onChange((event.target as HTMLInputElement).value)} /> ) const Profile: FC = () => { const name = ref('小明') return ( <section> <NameField value={name.value} onChange={value => { name.value = value }} /> <p>姓名：{name.value}</p> <button onClick={() => { name.value = '' }} > 清空 </button> </section> ) }",
+      "searchText": "受控组件 文本输入 import { type fc, ref } from '@rue-js/rue' type namefieldprops = { value: string onchange: (value: string) => void } const namefield: fc<namefieldprops> = props => ( <input value={props.value} oninput={(event: event) => props.onchange((event.target as htmlinputelement).value)} /> ) const profile: fc = () => { const name = ref('小明') return ( <section> <namefield value={name.value} onchange={value => { name.value = value }} /> <p>姓名：{name.value}</p> <button onclick={() => { name.value = '' }} > 清空 </button> </section> ) } guide/components/controlled-component"
+    },
+    {
+      "id": "guide/components/controlled-component:5",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#text-input",
+      "title": "受控组件",
+      "sectionTitle": "文本输入",
+      "type": "paragraph",
+      "text": "点击清空按钮时，父组件修改状态，输入框和预览会一起更新。复选框可以接收 checked 和一个传递布尔值的回调，见受控组件示例。",
+      "searchText": "受控组件 文本输入 点击清空按钮时，父组件修改状态，输入框和预览会一起更新。复选框可以接收 checked 和一个传递布尔值的回调，见受控组件示例。 guide/components/controlled-component"
+    },
+    {
+      "id": "guide/components/controlled-component:6",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#multiple-fields",
+      "title": "受控组件",
+      "sectionTitle": "多个字段",
+      "type": "heading",
+      "text": "多个字段",
+      "searchText": "受控组件 多个字段 多个字段 guide/components/controlled-component"
+    },
+    {
+      "id": "guide/components/controlled-component:7",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#multiple-fields",
+      "title": "受控组件",
+      "sectionTitle": "多个字段",
+      "type": "paragraph",
+      "text": "属性名和回调名由组件的 Props 类型定义。下面的编辑器只对标题去掉首尾空格，正文保留原始输入。",
+      "searchText": "受控组件 多个字段 属性名和回调名由组件的 props 类型定义。下面的编辑器只对标题去掉首尾空格，正文保留原始输入。 guide/components/controlled-component"
+    },
+    {
+      "id": "guide/components/controlled-component:8",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#multiple-fields",
+      "title": "受控组件",
+      "sectionTitle": "多个字段",
+      "type": "code",
+      "text": "<ArticleFields title={title.value} onTitleChange={value => { title.value = value.trim() }} content={content.value} onContentChange={value => { content.value = value }} />",
+      "searchText": "受控组件 多个字段 <articlefields title={title.value} ontitlechange={value => { title.value = value.trim() }} content={content.value} oncontentchange={value => { content.value = value }} /> guide/components/controlled-component"
+    },
+    {
+      "id": "guide/components/controlled-component:9",
+      "docId": "guide/components/controlled-component",
+      "route": "/guide/guide/components/controlled-component",
+      "href": "/guide/guide/components/controlled-component#multiple-fields",
+      "title": "受控组件",
+      "sectionTitle": "多个字段",
+      "type": "paragraph",
+      "text": "查看多字段表单示例或了解原生表单事件。",
+      "searchText": "受控组件 多个字段 查看多字段表单示例或了解原生表单事件。 guide/components/controlled-component"
+    },
+    {
       "id": "guide/components/create-context:0",
       "docId": "guide/components/create-context",
       "route": "/guide/guide/components/create-context",
@@ -21947,424 +21969,6 @@
       "type": "paragraph",
       "text": "也就是说，在需要同时封装逻辑和组合视觉输出的情况下，作用域插槽仍然很有用，就像 示例一样。",
       "searchText": "插槽 无渲染组件 也就是说，在需要同时封装逻辑和组合视觉输出的情况下，作用域插槽仍然很有用，就像 示例一样。 guide/components/slots"
-    },
-    {
-      "id": "guide/components/v-model:0",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#component-v-model",
-      "title": "组件 v-model",
-      "sectionTitle": "组件 v-model",
-      "type": "heading",
-      "text": "组件 v-model",
-      "searchText": "组件 v-model 组件 v-model 组件 v-model guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:1",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#basic-usage",
-      "title": "组件 v-model",
-      "sectionTitle": "基本用法",
-      "type": "heading",
-      "text": "基本用法",
-      "searchText": "组件 v-model 基本用法 基本用法 guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:2",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#basic-usage",
-      "title": "组件 v-model",
-      "sectionTitle": "基本用法",
-      "type": "paragraph",
-      "text": "在 Rue 中，v-model 的概念通过受控组件模式实现。这使用 props 和回调函数来创建双向绑定。",
-      "searchText": "组件 v-model 基本用法 在 rue 中，v-model 的概念通过受控组件模式实现。这使用 props 和回调函数来创建双向绑定。 guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:3",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#-实现自定义输入组件",
-      "title": "组件 v-model",
-      "sectionTitle": "实现自定义输入组件",
-      "type": "heading",
-      "text": "实现自定义输入组件",
-      "searchText": "组件 v-model 实现自定义输入组件 实现自定义输入组件 guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:4",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#-实现自定义输入组件",
-      "title": "组件 v-model",
-      "sectionTitle": "实现自定义输入组件",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' interface ChildProps { modelValue?: number onUpdateModelValue?: (value: number) => void } function Child(props: ChildProps) { const modelValue = props.modelValue ?? 0 function update() { props.onUpdateModelValue?.(modelValue + 1) } return ( <div> <div>Parent bound value is: {modelValue}</div> <button onClick={update}>Increment</button> </div> ) }",
-      "searchText": "组件 v-model 实现自定义输入组件 import { ref } from '@rue-js/rue' interface childprops { modelvalue?: number onupdatemodelvalue?: (value: number) => void } function child(props: childprops) { const modelvalue = props.modelvalue ?? 0 function update() { props.onupdatemodelvalue?.(modelvalue + 1) } return ( <div> <div>parent bound value is: {modelvalue}</div> <button onclick={update}>increment</button> </div> ) } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:5",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#-实现自定义输入组件",
-      "title": "组件 v-model",
-      "sectionTitle": "实现自定义输入组件",
-      "type": "paragraph",
-      "text": "父组件可以通过 v-model 绑定一个值：",
-      "searchText": "组件 v-model 实现自定义输入组件 父组件可以通过 v-model 绑定一个值： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:6",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#-实现自定义输入组件",
-      "title": "组件 v-model",
-      "sectionTitle": "实现自定义输入组件",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' function Parent() { const countModel = ref(0) return <Child v-model={countModel.value} /> }",
-      "searchText": "组件 v-model 实现自定义输入组件 import { ref } from '@rue-js/rue' function parent() { const countmodel = ref(0) return <child v-model={countmodel.value} /> } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:7",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#-实现自定义输入组件",
-      "title": "组件 v-model",
-      "sectionTitle": "实现自定义输入组件",
-      "type": "paragraph",
-      "text": "这意味着你也可以将这个模式绑定到原生输入元素，使其可以直接包装原生输入元素：",
-      "searchText": "组件 v-model 实现自定义输入组件 这意味着你也可以将这个模式绑定到原生输入元素，使其可以直接包装原生输入元素： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:8",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#-实现自定义输入组件",
-      "title": "组件 v-model",
-      "sectionTitle": "实现自定义输入组件",
-      "type": "code",
-      "text": "interface CustomInputProps { modelValue?: string onUpdateModelValue?: (value: string) => void } function CustomInput(props: CustomInputProps) { return ( <input value={props.modelValue ?? ''} onInput={e => props.onUpdateModelValue?.(e.currentTarget.value)} /> ) }",
-      "searchText": "组件 v-model 实现自定义输入组件 interface custominputprops { modelvalue?: string onupdatemodelvalue?: (value: string) => void } function custominput(props: custominputprops) { return ( <input value={props.modelvalue ?? ''} oninput={e => props.onupdatemodelvalue?.(e.currenttarget.value)} /> ) } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:9",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#-本地访问器",
-      "title": "组件 v-model",
-      "sectionTitle": "本地访问器",
-      "type": "heading",
-      "text": "本地访问器",
-      "searchText": "组件 v-model 本地访问器 本地访问器 guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:10",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#-本地访问器",
-      "title": "组件 v-model",
-      "sectionTitle": "本地访问器",
-      "type": "paragraph",
-      "text": "如果组件内部想像读写本地状态一样操作 model，可以把 props 和更新回调包装成一个小访问器：",
-      "searchText": "组件 v-model 本地访问器 如果组件内部想像读写本地状态一样操作 model，可以把 props 和更新回调包装成一个小访问器： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:11",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#-本地访问器",
-      "title": "组件 v-model",
-      "sectionTitle": "本地访问器",
-      "type": "code",
-      "text": "interface CustomInputProps { modelValue?: string onUpdateModelValue?: (value: string) => void } function CustomInput(props: CustomInputProps) { const model = { get value() { return props.modelValue ?? '' }, set value(value: string) { props.onUpdateModelValue?.(value) }, } return <input value={model.value} onInput={e => (model.value = e.currentTarget.value)} /> }",
-      "searchText": "组件 v-model 本地访问器 interface custominputprops { modelvalue?: string onupdatemodelvalue?: (value: string) => void } function custominput(props: custominputprops) { const model = { get value() { return props.modelvalue ?? '' }, set value(value: string) { props.onupdatemodelvalue?.(value) }, } return <input value={model.value} oninput={e => (model.value = e.currenttarget.value)} /> } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:12",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#v-model-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model",
-      "type": "heading",
-      "text": "带参数的 v-model",
-      "searchText": "组件 v-model 带参数的 v-model 带参数的 v-model guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:13",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#v-model-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model",
-      "type": "paragraph",
-      "text": "v-model 在组件上也可以接受一个参数：",
-      "searchText": "组件 v-model 带参数的 v-model v-model 在组件上也可以接受一个参数： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:14",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#v-model-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model",
-      "type": "code",
-      "text": "function Parent() { const bookTitle = ref('') return <MyComponent v-model:title={bookTitle.value} /> }",
-      "searchText": "组件 v-model 带参数的 v-model function parent() { const booktitle = ref('') return <mycomponent v-model:title={booktitle.value} /> } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:15",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#v-model-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model",
-      "type": "paragraph",
-      "text": "在子组件中，我们可以通过使用不同的 prop 名来支持相应的参数：",
-      "searchText": "组件 v-model 带参数的 v-model 在子组件中，我们可以通过使用不同的 prop 名来支持相应的参数： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:16",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#v-model-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model",
-      "type": "code",
-      "text": "interface MyComponentProps { title?: string onUpdateTitle?: (value: string) => void } function MyComponent(props: MyComponentProps) { return ( <input type=\"text\" value={props.title ?? ''} onInput={e => props.onUpdateTitle?.(e.currentTarget.value)} /> ) }",
-      "searchText": "组件 v-model 带参数的 v-model interface mycomponentprops { title?: string onupdatetitle?: (value: string) => void } function mycomponent(props: mycomponentprops) { return ( <input type=\"text\" value={props.title ?? ''} oninput={e => props.onupdatetitle?.(e.currenttarget.value)} /> ) } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:17",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#v-model-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model",
-      "type": "paragraph",
-      "text": "如果需要使 prop 为必需或提供默认值：",
-      "searchText": "组件 v-model 带参数的 v-model 如果需要使 prop 为必需或提供默认值： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:18",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#v-model-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model",
-      "type": "code",
-      "text": "interface MyComponentProps { title: string onUpdateTitle: (value: string) => void } function MyComponent(props: MyComponentProps) { return ( <input type=\"text\" value={props.title} onInput={e => props.onUpdateTitle(e.currentTarget.value)} /> ) }",
-      "searchText": "组件 v-model 带参数的 v-model interface mycomponentprops { title: string onupdatetitle: (value: string) => void } function mycomponent(props: mycomponentprops) { return ( <input type=\"text\" value={props.title} oninput={e => props.onupdatetitle(e.currenttarget.value)} /> ) } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:19",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#multiple-v-model-bindings",
-      "title": "组件 v-model",
-      "sectionTitle": "多个 v-model 绑定",
-      "type": "heading",
-      "text": "多个 v-model 绑定",
-      "searchText": "组件 v-model 多个 v-model 绑定 多个 v-model 绑定 guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:20",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#multiple-v-model-bindings",
-      "title": "组件 v-model",
-      "sectionTitle": "多个 v-model 绑定",
-      "type": "paragraph",
-      "text": "通过利用我们之前学习的带参数的 v-model 功能，我们现在可以在单个组件实例上创建多个 v-model 绑定。",
-      "searchText": "组件 v-model 多个 v-model 绑定 通过利用我们之前学习的带参数的 v-model 功能，我们现在可以在单个组件实例上创建多个 v-model 绑定。 guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:21",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#multiple-v-model-bindings",
-      "title": "组件 v-model",
-      "sectionTitle": "多个 v-model 绑定",
-      "type": "paragraph",
-      "text": "每个 v-model 将同步到不同的 prop：",
-      "searchText": "组件 v-model 多个 v-model 绑定 每个 v-model 将同步到不同的 prop： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:22",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#multiple-v-model-bindings",
-      "title": "组件 v-model",
-      "sectionTitle": "多个 v-model 绑定",
-      "type": "code",
-      "text": "function Parent() { const first = ref('') const last = ref('') return <UserName v-model:first-name={first.value} v-model:last-name={last.value} /> }",
-      "searchText": "组件 v-model 多个 v-model 绑定 function parent() { const first = ref('') const last = ref('') return <username v-model:first-name={first.value} v-model:last-name={last.value} /> } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:23",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#multiple-v-model-bindings",
-      "title": "组件 v-model",
-      "sectionTitle": "多个 v-model 绑定",
-      "type": "code",
-      "text": "interface UserNameProps { firstName?: string lastName?: string onUpdateFirstName?: (value: string) => void onUpdateLastName?: (value: string) => void } function UserName(props: UserNameProps) { return ( <> <input type=\"text\" value={props.firstName ?? ''} onInput={e => props.onUpdateFirstName?.(e.currentTarget.value)} /> <input type=\"text\" value={props.lastName ?? ''} onInput={e => props.onUpdateLastName?.(e.currentTarget.value)} /> </> ) }",
-      "searchText": "组件 v-model 多个 v-model 绑定 interface usernameprops { firstname?: string lastname?: string onupdatefirstname?: (value: string) => void onupdatelastname?: (value: string) => void } function username(props: usernameprops) { return ( <> <input type=\"text\" value={props.firstname ?? ''} oninput={e => props.onupdatefirstname?.(e.currenttarget.value)} /> <input type=\"text\" value={props.lastname ?? ''} oninput={e => props.onupdatelastname?.(e.currenttarget.value)} /> </> ) } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:24",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#handling-v-model-modifiers",
-      "title": "组件 v-model",
-      "sectionTitle": "处理 v-model 修饰符",
-      "type": "heading",
-      "text": "处理 v-model 修饰符",
-      "searchText": "组件 v-model 处理 v-model 修饰符 处理 v-model 修饰符 guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:25",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#handling-v-model-modifiers",
-      "title": "组件 v-model",
-      "sectionTitle": "处理 v-model 修饰符",
-      "type": "paragraph",
-      "text": "当我们学习表单输入绑定时，我们看到 v-model 有内置修饰符 - .trim、.number 和 .lazy。Rue 会为这些内置修饰符自动生成 modelModifiers / xxxModifiers；自定义修饰符也可以使用同一 props 协议，但需要显式传入对应的 modifiers prop。",
-      "searchText": "组件 v-model 处理 v-model 修饰符 当我们学习表单输入绑定时，我们看到 v-model 有内置修饰符 - .trim、.number 和 .lazy。rue 会为这些内置修饰符自动生成 modelmodifiers / xxxmodifiers；自定义修饰符也可以使用同一 props 协议，但需要显式传入对应的 modifiers prop。 guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:26",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#handling-v-model-modifiers",
-      "title": "组件 v-model",
-      "sectionTitle": "处理 v-model 修饰符",
-      "type": "paragraph",
-      "text": "让我们创建一个示例自定义修饰符 capitalize，它将 v-model 绑定提供的字符串的首字母大写：",
-      "searchText": "组件 v-model 处理 v-model 修饰符 让我们创建一个示例自定义修饰符 capitalize，它将 v-model 绑定提供的字符串的首字母大写： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:27",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#handling-v-model-modifiers",
-      "title": "组件 v-model",
-      "sectionTitle": "处理 v-model 修饰符",
-      "type": "code",
-      "text": "interface MyComponentProps { modelValue?: string modelModifiers?: { capitalize?: boolean } onUpdateModelValue?: (value: string) => void } function MyComponent(props: MyComponentProps) { function emitValue(value: string) { if (props.modelModifiers?.capitalize) { value = value.charAt(0).toUpperCase() + value.slice(1) } props.onUpdateModelValue?.(value) } return ( <input type=\"text\" value={props.modelValue ?? ''} onInput={e => emitValue(e.currentTarget.value)} /> ) }",
-      "searchText": "组件 v-model 处理 v-model 修饰符 interface mycomponentprops { modelvalue?: string modelmodifiers?: { capitalize?: boolean } onupdatemodelvalue?: (value: string) => void } function mycomponent(props: mycomponentprops) { function emitvalue(value: string) { if (props.modelmodifiers?.capitalize) { value = value.charat(0).touppercase() + value.slice(1) } props.onupdatemodelvalue?.(value) } return ( <input type=\"text\" value={props.modelvalue ?? ''} oninput={e => emitvalue(e.currenttarget.value)} /> ) } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:28",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#handling-v-model-modifiers",
-      "title": "组件 v-model",
-      "sectionTitle": "处理 v-model 修饰符",
-      "type": "paragraph",
-      "text": "现在我们可以使用修饰符了：",
-      "searchText": "组件 v-model 处理 v-model 修饰符 现在我们可以使用修饰符了： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:29",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#handling-v-model-modifiers",
-      "title": "组件 v-model",
-      "sectionTitle": "处理 v-model 修饰符",
-      "type": "code",
-      "text": "function Parent() { const myText = ref('') return <MyComponent v-model={myText.value} modelModifiers={{ capitalize: true }} /> }",
-      "searchText": "组件 v-model 处理 v-model 修饰符 function parent() { const mytext = ref('') return <mycomponent v-model={mytext.value} modelmodifiers={{ capitalize: true }} /> } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:30",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#modifiers-for-v-model-with-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model 修饰符",
-      "type": "heading",
-      "text": "带参数的 v-model 修饰符",
-      "searchText": "组件 v-model 带参数的 v-model 修饰符 带参数的 v-model 修饰符 guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:31",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#modifiers-for-v-model-with-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model 修饰符",
-      "type": "paragraph",
-      "text": "对于同时带有参数和修饰符的 v-model 绑定，生成的 prop 名称将是 arg + \"Modifiers\"。例如：",
-      "searchText": "组件 v-model 带参数的 v-model 修饰符 对于同时带有参数和修饰符的 v-model 绑定，生成的 prop 名称将是 arg + \"modifiers\"。例如： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:32",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#modifiers-for-v-model-with-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model 修饰符",
-      "type": "code",
-      "text": "function Parent() { const myText = ref('') return <MyComponent v-model:title={myText.value} titleModifiers={{ capitalize: true }} /> }",
-      "searchText": "组件 v-model 带参数的 v-model 修饰符 function parent() { const mytext = ref('') return <mycomponent v-model:title={mytext.value} titlemodifiers={{ capitalize: true }} /> } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:33",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#modifiers-for-v-model-with-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model 修饰符",
-      "type": "paragraph",
-      "text": "子组件声明：",
-      "searchText": "组件 v-model 带参数的 v-model 修饰符 子组件声明： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:34",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#modifiers-for-v-model-with-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model 修饰符",
-      "type": "code",
-      "text": "interface MyComponentProps { title?: string titleModifiers?: { capitalize?: boolean } onUpdateTitle?: (value: string) => void } function MyComponent(props: MyComponentProps) { console.log(props.titleModifiers) // { capitalize: true } function emitValue(value: string) { if (props.titleModifiers?.capitalize) { value = value.charAt(0).toUpperCase() + value.slice(1) } props.onUpdateTitle?.(value) } return ( <input type=\"text\" value={props.title ?? ''} onInput={e => emitValue(e.currentTarget.value)} /> ) }",
-      "searchText": "组件 v-model 带参数的 v-model 修饰符 interface mycomponentprops { title?: string titlemodifiers?: { capitalize?: boolean } onupdatetitle?: (value: string) => void } function mycomponent(props: mycomponentprops) { console.log(props.titlemodifiers) // { capitalize: true } function emitvalue(value: string) { if (props.titlemodifiers?.capitalize) { value = value.charat(0).touppercase() + value.slice(1) } props.onupdatetitle?.(value) } return ( <input type=\"text\" value={props.title ?? ''} oninput={e => emitvalue(e.currenttarget.value)} /> ) } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:35",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#modifiers-for-v-model-with-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model 修饰符",
-      "type": "paragraph",
-      "text": "这是使用不同参数的多个 v-model 和不同修饰符的另一个示例：",
-      "searchText": "组件 v-model 带参数的 v-model 修饰符 这是使用不同参数的多个 v-model 和不同修饰符的另一个示例： guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:36",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#modifiers-for-v-model-with-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model 修饰符",
-      "type": "code",
-      "text": "function Parent() { const first = ref('') const last = ref('') return ( <UserName v-model:first-name={first.value} firstNameModifiers={{ capitalize: true }} v-model:last-name={last.value} lastNameModifiers={{ uppercase: true }} /> ) }",
-      "searchText": "组件 v-model 带参数的 v-model 修饰符 function parent() { const first = ref('') const last = ref('') return ( <username v-model:first-name={first.value} firstnamemodifiers={{ capitalize: true }} v-model:last-name={last.value} lastnamemodifiers={{ uppercase: true }} /> ) } guide/components/v-model"
-    },
-    {
-      "id": "guide/components/v-model:37",
-      "docId": "guide/components/v-model",
-      "route": "/guide/guide/components/v-model",
-      "href": "/guide/guide/components/v-model#modifiers-for-v-model-with-arguments",
-      "title": "组件 v-model",
-      "sectionTitle": "带参数的 v-model 修饰符",
-      "type": "code",
-      "text": "interface UserNameProps { firstName?: string lastName?: string firstNameModifiers?: { capitalize?: boolean } lastNameModifiers?: { uppercase?: boolean } onUpdateFirstName?: (value: string) => void onUpdateLastName?: (value: string) => void } function UserName(props: UserNameProps) { console.log(props.firstNameModifiers) // { capitalize: true } console.log(props.lastNameModifiers) // { uppercase: true } // ... 实现逻辑 }",
-      "searchText": "组件 v-model 带参数的 v-model 修饰符 interface usernameprops { firstname?: string lastname?: string firstnamemodifiers?: { capitalize?: boolean } lastnamemodifiers?: { uppercase?: boolean } onupdatefirstname?: (value: string) => void onupdatelastname?: (value: string) => void } function username(props: usernameprops) { console.log(props.firstnamemodifiers) // { capitalize: true } console.log(props.lastnamemodifiers) // { uppercase: true } // ... 实现逻辑 } guide/components/v-model"
     },
     {
       "id": "guide/essentials/application:0",
@@ -25641,8 +25245,8 @@
       "title": "表单输入绑定",
       "sectionTitle": "表单输入绑定",
       "type": "paragraph",
-      "text": "在前端处理表单时，我们经常需要将表单输入元素的状态与 JavaScript 中的相应状态同步。手动连接值绑定和变更事件监听器可能会很麻烦：",
-      "searchText": "表单输入绑定 表单输入绑定 在前端处理表单时，我们经常需要将表单输入元素的状态与 javascript 中的相应状态同步。手动连接值绑定和变更事件监听器可能会很麻烦： guide/essentials/forms"
+      "text": "在 JSX 中用属性显示当前状态，用事件处理器把用户输入写回状态。根据控件选择属性和事件。",
+      "searchText": "表单输入绑定 表单输入绑定 在 jsx 中用属性显示当前状态，用事件处理器把用户输入写回状态。根据控件选择属性和事件。 guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:2",
@@ -25651,9 +25255,9 @@
       "href": "/guide/guide/essentials/forms#form-input-bindings",
       "title": "表单输入绑定",
       "sectionTitle": "表单输入绑定",
-      "type": "code",
-      "text": "<input value={text.value} onInput={e => (text.value = (e.target as HTMLInputElement).value)} />",
-      "searchText": "表单输入绑定 表单输入绑定 <input value={text.value} oninput={e => (text.value = (e.target as htmlinputelement).value)} /> guide/essentials/forms"
+      "type": "list",
+      "text": "文本框和 使用 value 和 onInput。 复选框和单选框使用 checked 和 onChange。 单选 使用 value 和 onChange。多选时在处理器中读取 selectedOptions。",
+      "searchText": "表单输入绑定 表单输入绑定 文本框和 使用 value 和 oninput。 复选框和单选框使用 checked 和 onchange。 单选 使用 value 和 onchange。多选时在处理器中读取 selectedoptions。 guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:3",
@@ -25663,44 +25267,11 @@
       "title": "表单输入绑定",
       "sectionTitle": "表单输入绑定",
       "type": "paragraph",
-      "text": "在 Rue 中，我们可以使用 value 绑定和事件处理器来简化上述过程，或者创建可复用的输入组件。",
-      "searchText": "表单输入绑定 表单输入绑定 在 rue 中，我们可以使用 value 绑定和事件处理器来简化上述过程，或者创建可复用的输入组件。 guide/essentials/forms"
+      "text": "在响应式状态中设置初始值。可以在表单输入与转换中试试这些写法。",
+      "searchText": "表单输入绑定 表单输入绑定 在响应式状态中设置初始值。可以在表单输入与转换中试试这些写法。 guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:4",
-      "docId": "guide/essentials/forms",
-      "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#form-input-bindings",
-      "title": "表单输入绑定",
-      "sectionTitle": "表单输入绑定",
-      "type": "paragraph",
-      "text": "Rue 的响应式系统可以与不同输入类型的输入框、 和 元素一起使用。它根据使用元素自动展开到不同的 DOM 属性和事件对：",
-      "searchText": "表单输入绑定 表单输入绑定 rue 的响应式系统可以与不同输入类型的输入框、 和 元素一起使用。它根据使用元素自动展开到不同的 dom 属性和事件对： guide/essentials/forms"
-    },
-    {
-      "id": "guide/essentials/forms:5",
-      "docId": "guide/essentials/forms",
-      "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#form-input-bindings",
-      "title": "表单输入绑定",
-      "sectionTitle": "表单输入绑定",
-      "type": "list",
-      "text": "文本类型和 元素使用 value 属性和 input 事件； 和 使用 checked 属性和 change 事件； 使用 value 作为属性和 change 作为事件。",
-      "searchText": "表单输入绑定 表单输入绑定 文本类型和 元素使用 value 属性和 input 事件； 和 使用 checked 属性和 change 事件； 使用 value 作为属性和 change 作为事件。 guide/essentials/forms"
-    },
-    {
-      "id": "guide/essentials/forms:6",
-      "docId": "guide/essentials/forms",
-      "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#form-input-bindings",
-      "title": "表单输入绑定",
-      "sectionTitle": "表单输入绑定",
-      "type": "paragraph",
-      "text": "::: tip 注意 表单元素上的初始 value、checked 或 selected 属性会被忽略。Rue 将始终将当前绑定的 JavaScript 状态视为唯一数据源。你应该在 JavaScript 侧声明初始值，使用 响应式 API。 :::",
-      "searchText": "表单输入绑定 表单输入绑定 ::: tip 注意 表单元素上的初始 value、checked 或 selected 属性会被忽略。rue 将始终将当前绑定的 javascript 状态视为唯一数据源。你应该在 javascript 侧声明初始值，使用 响应式 api。 ::: guide/essentials/forms"
-    },
-    {
-      "id": "guide/essentials/forms:7",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#basic-usage",
@@ -25711,7 +25282,7 @@
       "searchText": "表单输入绑定 基本用法 基本用法 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:8",
+      "id": "guide/essentials/forms:5",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#text",
@@ -25722,7 +25293,7 @@
       "searchText": "表单输入绑定 文本 文本 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:9",
+      "id": "guide/essentials/forms:6",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#text",
@@ -25733,18 +25304,18 @@
       "searchText": "表单输入绑定 文本 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const textinput: fc = () => { const message = ref('') return ( <div> <p>消息是：{message.value}</p> <input value={message.value} oninput={e => (message.value = (e.target as htmlinputelement).value)} placeholder=\"编辑我\" /> </div> ) } guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:10",
+      "id": "guide/essentials/forms:7",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#text",
       "title": "表单输入绑定",
       "sectionTitle": "文本",
       "type": "paragraph",
-      "text": "::: tip 注意 对于需要使用 输入法（中文、日文、韩文等）的语言，你会注意到 input 事件在输入法组合期间不会更新。如果你想响应这些更新，请使用你自己的 input 事件监听器和 value 绑定。 :::",
-      "searchText": "表单输入绑定 文本 ::: tip 注意 对于需要使用 输入法（中文、日文、韩文等）的语言，你会注意到 input 事件在输入法组合期间不会更新。如果你想响应这些更新，请使用你自己的 input 事件监听器和 value 绑定。 ::: guide/essentials/forms"
+      "text": "使用输入法时，input 事件可能在文字组合期间触发。如果只想在确认输入后执行搜索等操作，可在处理器中检查 InputEvent.isComposing。",
+      "searchText": "表单输入绑定 文本 使用输入法时，input 事件可能在文字组合期间触发。如果只想在确认输入后执行搜索等操作，可在处理器中检查 inputevent.iscomposing。 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:11",
+      "id": "guide/essentials/forms:8",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#multiline-text",
@@ -25755,7 +25326,7 @@
       "searchText": "表单输入绑定 多行文本 多行文本 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:12",
+      "id": "guide/essentials/forms:9",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#multiline-text",
@@ -25766,7 +25337,7 @@
       "searchText": "表单输入绑定 多行文本 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const textarea: fc = () => { const message = ref('') return ( <div> <span>多行消息是：</span> <p style={{ whitespace: 'pre-line' }}>{message.value}</p> <textarea value={message.value} oninput={e => (message.value = (e.target as htmltextareaelement).value)} placeholder=\"添加多行\" /> </div> ) } guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:13",
+      "id": "guide/essentials/forms:10",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#multiline-text",
@@ -25777,7 +25348,7 @@
       "searchText": "表单输入绑定 多行文本 注意在 中使用插值是行不通的。使用 value 绑定代替。 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:14",
+      "id": "guide/essentials/forms:11",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#multiline-text",
@@ -25788,7 +25359,7 @@
       "searchText": "表单输入绑定 多行文本 { /* 不好 */ } ;<textarea>{text.value}</textarea> { /* 好 */ } ;<textarea value={text.value} oninput={handleinput} /> guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:15",
+      "id": "guide/essentials/forms:12",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox",
@@ -25799,7 +25370,7 @@
       "searchText": "表单输入绑定 复选框 复选框 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:16",
+      "id": "guide/essentials/forms:13",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox",
@@ -25810,7 +25381,7 @@
       "searchText": "表单输入绑定 复选框 单个复选框，布尔值： guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:17",
+      "id": "guide/essentials/forms:14",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox",
@@ -25821,7 +25392,7 @@
       "searchText": "表单输入绑定 复选框 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const checkbox: fc = () => { const checked = ref(false) return ( <div> <input type=\"checkbox\" id=\"checkbox\" checked={checked.value} onchange={e => (checked.value = (e.target as htmlinputelement).checked)} /> <label for=\"checkbox\">{checked.value ? '已选中' : '未选中'}</label> </div> ) } guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:18",
+      "id": "guide/essentials/forms:15",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox",
@@ -25832,7 +25403,7 @@
       "searchText": "表单输入绑定 复选框 我们也可以将多个复选框绑定到同一个数组或 set 值： guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:19",
+      "id": "guide/essentials/forms:16",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox",
@@ -25843,7 +25414,7 @@
       "searchText": "表单输入绑定 复选框 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const multicheckbox: fc = () => { const checkednames = ref<string[]>([]) const handlechange = (value: string, checked: boolean) => { if (checked) { checkednames.value.push(value) } else { const index = checkednames.value.indexof(value) if (index > -1) { checkednames.value.splice(index, 1) } } } return ( <div> <div>已选中的名字：{checkednames.value.join(', ')}</div> <input type=\"checkbox\" id=\"jack\" value=\"jack\" checked={checkednames.value.includes('jack')} onchange={e => handlechange('jack', (e.target as htmlinputelement).checked)} /> <label for=\"jack\">jack</label> <input type=\"checkbox\" id=\"john\" value=\"john\" checked={checkednames.value.includes('john')} onchange={e => handlechange('john', (e.target as htmlinputelement).checked)} /> <label for=\"john\">john</label> <input type=\"checkbox\" id=\"mike\" value=\"mike\" checked={checkednames.value.includes('mike')} onchange={e => handlechange('mike', (e.target as htmlinputelement).checked)} /> <label for=\"mike\">mike</label> </div> ) } guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:20",
+      "id": "guide/essentials/forms:17",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox",
@@ -25854,7 +25425,7 @@
       "searchText": "表单输入绑定 复选框 在这种情况下，checkednames 数组将始终包含当前选中复选框的值。 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:21",
+      "id": "guide/essentials/forms:18",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#radio",
@@ -25865,7 +25436,7 @@
       "searchText": "表单输入绑定 单选框 单选框 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:22",
+      "id": "guide/essentials/forms:19",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#radio",
@@ -25876,7 +25447,7 @@
       "searchText": "表单输入绑定 单选框 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const radio: fc = () => { const picked = ref('') return ( <div> <div>已选择：{picked.value}</div> <input type=\"radio\" id=\"one\" value=\"one\" checked={picked.value === 'one'} onchange={e => (picked.value = (e.target as htmlinputelement).value)} /> <label for=\"one\">one</label> <input type=\"radio\" id=\"two\" value=\"two\" checked={picked.value === 'two'} onchange={e => (picked.value = (e.target as htmlinputelement).value)} /> <label for=\"two\">two</label> </div> ) } guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:23",
+      "id": "guide/essentials/forms:20",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select",
@@ -25887,7 +25458,7 @@
       "searchText": "表单输入绑定 选择器 选择器 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:24",
+      "id": "guide/essentials/forms:21",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select",
@@ -25898,7 +25469,7 @@
       "searchText": "表单输入绑定 选择器 单选： guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:25",
+      "id": "guide/essentials/forms:22",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select",
@@ -25909,7 +25480,7 @@
       "searchText": "表单输入绑定 选择器 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const select: fc = () => { const selected = ref('') return ( <div> <div>已选择：{selected.value}</div> <select value={selected.value} onchange={e => (selected.value = (e.target as htmlselectelement).value)} > <option disabled value=\"\"> 请选择一个 </option> <option value=\"a\">a</option> <option value=\"b\">b</option> <option value=\"c\">c</option> </select> </div> ) } guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:26",
+      "id": "guide/essentials/forms:23",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select",
@@ -25920,7 +25491,7 @@
       "searchText": "表单输入绑定 选择器 :::tip 注意 如果你的 value 绑定的初始值不匹配任何选项， 元素将以\"未选择\"状态渲染。在 ios 上，这会导致用户无法选择第一个项目，因为在这种情况下 ios 不会触发 change 事件。因此建议提供一个带有空值的禁用选项，如上例所示。 ::: guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:27",
+      "id": "guide/essentials/forms:24",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select",
@@ -25931,7 +25502,7 @@
       "searchText": "表单输入绑定 选择器 多选（绑定到数组）： guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:28",
+      "id": "guide/essentials/forms:25",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select",
@@ -25942,7 +25513,7 @@
       "searchText": "表单输入绑定 选择器 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const multiselect: fc = () => { const selected = ref<string[]>([]) const handlechange = (options: htmloptionscollection) => { const values: string[] = [] for (let i = 0; i < options.length; i++) { if (options[i].selected) { values.push(options[i].value) } } selected.value = values } return ( <div> <div>已选择：{selected.value.join(', ')}</div> <select multiple value={selected.value} onchange={e => handlechange((e.target as htmlselectelement).options)} > <option>a</option> <option>b</option> <option>c</option> </select> </div> ) } guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:29",
+      "id": "guide/essentials/forms:26",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select",
@@ -25953,7 +25524,7 @@
       "searchText": "表单输入绑定 选择器 可以使用 map() 动态渲染选择器选项： guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:30",
+      "id": "guide/essentials/forms:27",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select",
@@ -25964,7 +25535,7 @@
       "searchText": "表单输入绑定 选择器 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const dynamicselect: fc = () => { const selected = ref('a') const options = ref([ { text: 'one', value: 'a' }, { text: 'two', value: 'b' }, { text: 'three', value: 'c' }, ]) return ( <div> <div>已选择：{selected.value}</div> <select value={selected.value} onchange={e => (selected.value = (e.target as htmlselectelement).value)} > {options.value.map(option => ( <option value={option.value}>{option.text}</option> ))} </select> </div> ) } guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:31",
+      "id": "guide/essentials/forms:28",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#value-bindings",
@@ -25975,7 +25546,7 @@
       "searchText": "表单输入绑定 值绑定 值绑定 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:32",
+      "id": "guide/essentials/forms:29",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#value-bindings",
@@ -25986,7 +25557,7 @@
       "searchText": "表单输入绑定 值绑定 对于单选、复选和选择器选项，value 绑定的值通常是静态字符串（对于复选框是布尔值）： guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:33",
+      "id": "guide/essentials/forms:30",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#value-bindings",
@@ -25997,7 +25568,7 @@
       "searchText": "表单输入绑定 值绑定 { /* `picked` 被选中时是字符串 \"a\" */ } ;<input type=\"radio\" checked={picked.value === 'a'} onchange={() => (picked.value = 'a')} /> { /* `toggle` 是 true 或 false */ } ;<input type=\"checkbox\" checked={toggle.value} onchange={e => (toggle.value = (e.target as htmlinputelement).checked)} /> { /* `selected` 是第一个选项被选中时的字符串 \"abc\" */ } ;<select value={selected.value} onchange={handlechange}> <option value=\"abc\">abc</option> </select> guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:34",
+      "id": "guide/essentials/forms:31",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#value-bindings",
@@ -26008,7 +25579,7 @@
       "searchText": "表单输入绑定 值绑定 但有时我们可能想将值绑定到当前活动实例的动态属性上。我们可以使用变量来实现这一点。此外，使用变量允许我们将输入值绑定到非字符串值。 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:35",
+      "id": "guide/essentials/forms:32",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox-1",
@@ -26019,7 +25590,7 @@
       "searchText": "表单输入绑定 复选框 复选框 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:36",
+      "id": "guide/essentials/forms:33",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox-1",
@@ -26030,7 +25601,7 @@
       "searchText": "表单输入绑定 复选框 <input type=\"checkbox\" checked={toggle.value === 'yes'} onchange={e => { toggle.value = (e.target as htmlinputelement).checked ? 'yes' : 'no' }} /> guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:37",
+      "id": "guide/essentials/forms:34",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox-1",
@@ -26041,7 +25612,7 @@
       "searchText": "表单输入绑定 复选框 你也可以绑定到动态值： guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:38",
+      "id": "guide/essentials/forms:35",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox-1",
@@ -26052,7 +25623,7 @@
       "searchText": "表单输入绑定 复选框 <input type=\"checkbox\" checked={toggle.value === dynamictruevalue.value} onchange={e => { toggle.value = (e.target as htmlinputelement).checked ? dynamictruevalue.value : dynamicfalsevalue.value }} /> guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:39",
+      "id": "guide/essentials/forms:36",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#checkbox-1",
@@ -26063,7 +25634,7 @@
       "searchText": "表单输入绑定 复选框 :::tip 提示 使用这种方式时，复选框的值绑定不会影响输入的 value 属性，因为浏览器不会在表单提交中包含未选中的复选框。要保证在表单中提交两个值之一（例如\"是\"或\"否\"），请使用单选输入代替。 ::: guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:40",
+      "id": "guide/essentials/forms:37",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#radio-1",
@@ -26074,7 +25645,7 @@
       "searchText": "表单输入绑定 单选框 单选框 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:41",
+      "id": "guide/essentials/forms:38",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#radio-1",
@@ -26085,7 +25656,7 @@
       "searchText": "表单输入绑定 单选框 <input type=\"radio\" checked={pick.value === first.value} onchange={() => pick.value = first.value} /> <input type=\"radio\" checked={pick.value === second.value} onchange={() => pick.value = second.value} /> guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:42",
+      "id": "guide/essentials/forms:39",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#radio-1",
@@ -26096,7 +25667,7 @@
       "searchText": "表单输入绑定 单选框 pick 将在第一个单选输入被选中时设置为 first 的值，在第二个被选中时设置为 second 的值。 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:43",
+      "id": "guide/essentials/forms:40",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select-options",
@@ -26107,153 +25678,142 @@
       "searchText": "表单输入绑定 选择器选项 选择器选项 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:44",
+      "id": "guide/essentials/forms:41",
+      "docId": "guide/essentials/forms",
+      "route": "/guide/guide/essentials/forms",
+      "href": "/guide/guide/essentials/forms#select-options",
+      "title": "表单输入绑定",
+      "sectionTitle": "选择器选项",
+      "type": "paragraph",
+      "text": "浏览器提供的选项值是字符串。需要保存对象时，可以用选项的 ID 查找对应的数据。",
+      "searchText": "表单输入绑定 选择器选项 浏览器提供的选项值是字符串。需要保存对象时，可以用选项的 id 查找对应的数据。 guide/essentials/forms"
+    },
+    {
+      "id": "guide/essentials/forms:42",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
       "href": "/guide/guide/essentials/forms#select-options",
       "title": "表单输入绑定",
       "sectionTitle": "选择器选项",
       "type": "code",
-      "text": "<select value={selected.value} onChange={handleChange}> {/* 内联对象字面量 */} <option value={JSON.stringify({ number: 123 })}>123</option> </select>",
-      "searchText": "表单输入绑定 选择器选项 <select value={selected.value} onchange={handlechange}> {/* 内联对象字面量 */} <option value={json.stringify({ number: 123 })}>123</option> </select> guide/essentials/forms"
+      "text": "<select value={selected.value.id} onChange={event => { const id = (event.target as HTMLSelectElement).value const item = items.find(item => item.id === id) if (item) selected.value = item }} > {items.map(item => ( <option key={item.id} value={item.id}> {item.label} </option> ))} </select>",
+      "searchText": "表单输入绑定 选择器选项 <select value={selected.value.id} onchange={event => { const id = (event.target as htmlselectelement).value const item = items.find(item => item.id === id) if (item) selected.value = item }} > {items.map(item => ( <option key={item.id} value={item.id}> {item.label} </option> ))} </select> guide/essentials/forms"
+    },
+    {
+      "id": "guide/essentials/forms:43",
+      "docId": "guide/essentials/forms",
+      "route": "/guide/guide/essentials/forms",
+      "href": "/guide/guide/essentials/forms#input-conversion",
+      "title": "表单输入绑定",
+      "sectionTitle": "提交时机与输入转换",
+      "type": "heading",
+      "text": "提交时机与输入转换",
+      "searchText": "表单输入绑定 提交时机与输入转换 提交时机与输入转换 guide/essentials/forms"
+    },
+    {
+      "id": "guide/essentials/forms:44",
+      "docId": "guide/essentials/forms",
+      "route": "/guide/guide/essentials/forms",
+      "href": "/guide/guide/essentials/forms#lazy",
+      "title": "表单输入绑定",
+      "sectionTitle": "失焦后更新",
+      "type": "heading",
+      "text": "失焦后更新",
+      "searchText": "表单输入绑定 失焦后更新 失焦后更新 guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:45",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#select-options",
+      "href": "/guide/guide/essentials/forms#lazy",
       "title": "表单输入绑定",
-      "sectionTitle": "选择器选项",
+      "sectionTitle": "失焦后更新",
       "type": "paragraph",
-      "text": "输入绑定也支持非字符串值！在上面的例子中，当选项被选中时，selected 将被设置为对象字面量 { number: 123 } 的值。",
-      "searchText": "表单输入绑定 选择器选项 输入绑定也支持非字符串值！在上面的例子中，当选项被选中时，selected 将被设置为对象字面量 { number: 123 } 的值。 guide/essentials/forms"
+      "text": "文本框使用 onInput 时每次输入都可以更新状态。改用 onChange，用户修改内容并移开焦点时才会提交。",
+      "searchText": "表单输入绑定 失焦后更新 文本框使用 oninput 时每次输入都可以更新状态。改用 onchange，用户修改内容并移开焦点时才会提交。 guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:46",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#modifiers",
+      "href": "/guide/guide/essentials/forms#lazy",
       "title": "表单输入绑定",
-      "sectionTitle": "修饰符",
-      "type": "heading",
-      "text": "修饰符",
-      "searchText": "表单输入绑定 修饰符 修饰符 guide/essentials/forms"
+      "sectionTitle": "失焦后更新",
+      "type": "code",
+      "text": "<input value={msg.value} onChange={e => (msg.value = (e.target as HTMLInputElement).value)} />",
+      "searchText": "表单输入绑定 失焦后更新 <input value={msg.value} onchange={e => (msg.value = (e.target as htmlinputelement).value)} /> guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:47",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#lazy",
+      "href": "/guide/guide/essentials/forms#number",
       "title": "表单输入绑定",
-      "sectionTitle": ".lazy",
+      "sectionTitle": "转换为数字",
       "type": "heading",
-      "text": ".lazy",
-      "searchText": "表单输入绑定 .lazy .lazy guide/essentials/forms"
+      "text": "转换为数字",
+      "searchText": "表单输入绑定 转换为数字 转换为数字 guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:48",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#lazy",
+      "href": "/guide/guide/essentials/forms#number",
       "title": "表单输入绑定",
-      "sectionTitle": ".lazy",
+      "sectionTitle": "转换为数字",
       "type": "paragraph",
-      "text": "默认情况下，input 事件在每次 input 事件后将输入与数据同步（IME 组合除外）。你可以使用 change 事件代替 input 事件来在值改变后才同步：",
-      "searchText": "表单输入绑定 .lazy 默认情况下，input 事件在每次 input 事件后将输入与数据同步（ime 组合除外）。你可以使用 change 事件代替 input 事件来在值改变后才同步： guide/essentials/forms"
+      "text": "用 valueAsNumber 读取数字，单独处理清空输入的情况。",
+      "searchText": "表单输入绑定 转换为数字 用 valueasnumber 读取数字，单独处理清空输入的情况。 guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:49",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#lazy",
+      "href": "/guide/guide/essentials/forms#number",
       "title": "表单输入绑定",
-      "sectionTitle": ".lazy",
+      "sectionTitle": "转换为数字",
       "type": "code",
-      "text": "{ /* 在 \"change\" 之后同步而不是 \"input\" */ } ;<input value={msg.value} onChange={e => (msg.value = (e.target as HTMLInputElement).value)} />",
-      "searchText": "表单输入绑定 .lazy { /* 在 \"change\" 之后同步而不是 \"input\" */ } ;<input value={msg.value} onchange={e => (msg.value = (e.target as htmlinputelement).value)} /> guide/essentials/forms"
+      "text": "const age = ref<number | ''>(18) <input type=\"number\" value={age.value} onInput={event => { const input = event.target as HTMLInputElement age.value = input.value === '' ? '' : input.valueAsNumber }} />",
+      "searchText": "表单输入绑定 转换为数字 const age = ref<number | ''>(18) <input type=\"number\" value={age.value} oninput={event => { const input = event.target as htmlinputelement age.value = input.value === '' ? '' : input.valueasnumber }} /> guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:50",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#number",
+      "href": "/guide/guide/essentials/forms#trim",
       "title": "表单输入绑定",
-      "sectionTitle": ".number",
+      "sectionTitle": "去掉首尾空格",
       "type": "heading",
-      "text": ".number",
-      "searchText": "表单输入绑定 .number .number guide/essentials/forms"
+      "text": "去掉首尾空格",
+      "searchText": "表单输入绑定 去掉首尾空格 去掉首尾空格 guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:51",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#number",
+      "href": "/guide/guide/essentials/forms#trim",
       "title": "表单输入绑定",
-      "sectionTitle": ".number",
+      "sectionTitle": "去掉首尾空格",
       "type": "paragraph",
-      "text": "如果你想让用户输入自动类型转换为数字，你可以使用 Number() 或 parseFloat()：",
-      "searchText": "表单输入绑定 .number 如果你想让用户输入自动类型转换为数字，你可以使用 number() 或 parsefloat()： guide/essentials/forms"
+      "text": "如果你想自动修剪用户输入的空白字符，你可以在事件处理器中使用 trim()：",
+      "searchText": "表单输入绑定 去掉首尾空格 如果你想自动修剪用户输入的空白字符，你可以在事件处理器中使用 trim()： guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:52",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#number",
+      "href": "/guide/guide/essentials/forms#trim",
       "title": "表单输入绑定",
-      "sectionTitle": ".number",
+      "sectionTitle": "去掉首尾空格",
       "type": "code",
-      "text": "<input value={age.value} onInput={e => { const value = (e.target as HTMLInputElement).value age.value = value === '' ? '' : Number(value) }} />",
-      "searchText": "表单输入绑定 .number <input value={age.value} oninput={e => { const value = (e.target as htmlinputelement).value age.value = value === '' ? '' : number(value) }} /> guide/essentials/forms"
+      "text": "<input value={msg.value} onInput={e => (msg.value = (e.target as HTMLInputElement).value.trim())} />",
+      "searchText": "表单输入绑定 去掉首尾空格 <input value={msg.value} oninput={e => (msg.value = (e.target as htmlinputelement).value.trim())} /> guide/essentials/forms"
     },
     {
       "id": "guide/essentials/forms:53",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#number",
-      "title": "表单输入绑定",
-      "sectionTitle": ".number",
-      "type": "paragraph",
-      "text": "如果值不能用 parseFloat() 解析，则使用原始（字符串）值。特别是，如果输入为空（例如用户清除输入字段后），返回空字符串。",
-      "searchText": "表单输入绑定 .number 如果值不能用 parsefloat() 解析，则使用原始（字符串）值。特别是，如果输入为空（例如用户清除输入字段后），返回空字符串。 guide/essentials/forms"
-    },
-    {
-      "id": "guide/essentials/forms:54",
-      "docId": "guide/essentials/forms",
-      "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#trim",
-      "title": "表单输入绑定",
-      "sectionTitle": ".trim",
-      "type": "heading",
-      "text": ".trim",
-      "searchText": "表单输入绑定 .trim .trim guide/essentials/forms"
-    },
-    {
-      "id": "guide/essentials/forms:55",
-      "docId": "guide/essentials/forms",
-      "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#trim",
-      "title": "表单输入绑定",
-      "sectionTitle": ".trim",
-      "type": "paragraph",
-      "text": "如果你想自动修剪用户输入的空白字符，你可以在事件处理器中使用 trim()：",
-      "searchText": "表单输入绑定 .trim 如果你想自动修剪用户输入的空白字符，你可以在事件处理器中使用 trim()： guide/essentials/forms"
-    },
-    {
-      "id": "guide/essentials/forms:56",
-      "docId": "guide/essentials/forms",
-      "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#trim",
-      "title": "表单输入绑定",
-      "sectionTitle": ".trim",
-      "type": "code",
-      "text": "<input value={msg.value} onInput={e => (msg.value = (e.target as HTMLInputElement).value.trim())} />",
-      "searchText": "表单输入绑定 .trim <input value={msg.value} oninput={e => (msg.value = (e.target as htmlinputelement).value.trim())} /> guide/essentials/forms"
-    },
-    {
-      "id": "guide/essentials/forms:57",
-      "docId": "guide/essentials/forms",
-      "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#v-model-with-components",
+      "href": "/guide/guide/essentials/forms#controlled-components",
       "title": "表单输入绑定",
       "sectionTitle": "与组件一起使用",
       "type": "heading",
@@ -26261,26 +25821,15 @@
       "searchText": "表单输入绑定 与组件一起使用 与组件一起使用 guide/essentials/forms"
     },
     {
-      "id": "guide/essentials/forms:58",
+      "id": "guide/essentials/forms:54",
       "docId": "guide/essentials/forms",
       "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#v-model-with-components",
-      "title": "表单输入绑定",
-      "sectionTitle": "与组件一起使用",
-      "type": "blockquote",
-      "text": "如果你还不熟悉 Rue 的组件，可以暂时跳过这个部分。",
-      "searchText": "表单输入绑定 与组件一起使用 如果你还不熟悉 rue 的组件，可以暂时跳过这个部分。 guide/essentials/forms"
-    },
-    {
-      "id": "guide/essentials/forms:59",
-      "docId": "guide/essentials/forms",
-      "route": "/guide/guide/essentials/forms",
-      "href": "/guide/guide/essentials/forms#v-model-with-components",
+      "href": "/guide/guide/essentials/forms#controlled-components",
       "title": "表单输入绑定",
       "sectionTitle": "与组件一起使用",
       "type": "paragraph",
-      "text": "HTML 的内置输入类型并不总能满足你的需求。幸运的是，Rue 组件允许你构建具有完全自定义行为的可复用输入。这些输入甚至可以与 value 绑定一起工作！要了解更多，请阅读组件指南中的 使用 value 绑定。",
-      "searchText": "表单输入绑定 与组件一起使用 html 的内置输入类型并不总能满足你的需求。幸运的是，rue 组件允许你构建具有完全自定义行为的可复用输入。这些输入甚至可以与 value 绑定一起工作！要了解更多，请阅读组件指南中的 使用 value 绑定。 guide/essentials/forms"
+      "text": "将值和回调传给子组件，可以复用相同的表单逻辑。详见受控组件。",
+      "searchText": "表单输入绑定 与组件一起使用 将值和回调传给子组件，可以复用相同的表单逻辑。详见受控组件。 guide/essentials/forms"
     },
     {
       "id": "guide/essentials/lifecycle:0",
@@ -42284,8 +41833,8 @@
       "title": "优先级 C 规则：推荐",
       "sectionTitle": "元素属性顺序",
       "type": "list",
-      "text": "双向绑定（结合绑定和事件） - v-model",
-      "searchText": "优先级 c 规则：推荐 元素属性顺序 双向绑定（结合绑定和事件） - v-model style-guide/rules-recommended"
+      "text": "表单状态 - value、checked",
+      "searchText": "优先级 c 规则：推荐 元素属性顺序 表单状态 - value、checked style-guide/rules-recommended"
     },
     {
       "id": "style-guide/rules-recommended:21",

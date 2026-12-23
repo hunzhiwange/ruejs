@@ -18,10 +18,10 @@ Appears under "Features" header, `compiler` subheader:
 feat(compiler): add 'comments' option
 ```
 
-Appears under "Bug Fixes" header, `v-model` subheader, with a link to issue #28:
+Appears under "Bug Fixes" header, `forms` subheader, with a link to issue #28:
 
 ```
-fix(v-model): handle events on blur
+fix(forms): handle events on blur
 
 close #28
 ```
@@ -68,7 +68,7 @@ Other prefixes are up to your discretion. Suggested prefixes are `docs`, `chore`
 
 ### Scope
 
-The scope could be anything specifying the place of the commit change. For example `core`, `compiler`, `ssr`, `v-model`, `transition` etc...
+The scope could be anything specifying the place of the commit change. For example `core`, `compiler`, `ssr`, `forms`, `transition` etc...
 
 ### Subject
 

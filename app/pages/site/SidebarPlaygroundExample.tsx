@@ -191,9 +191,9 @@ export const SECTIONS_BY_TYPE: Record<'examples', SidebarSection[]> = {
           href: '/jsx/v-html-r-html',
         },
         {
-          id: 'v-model-r-model',
-          title: 'v-model / r-model 指令',
-          href: '/jsx/v-model-r-model',
+          id: 'form-inputs',
+          title: '表单输入与转换',
+          href: '/examples/form-inputs',
         },
         {
           id: 'lists-and-keys',
@@ -485,14 +485,14 @@ export const SECTIONS_BY_TYPE: Record<'examples', SidebarSection[]> = {
           href: '/examples/parent-child-counter-control',
         },
         {
-          id: 'component-v-model',
-          title: '组件级 v-model',
-          href: '/examples/component-v-model',
+          id: 'controlled-component',
+          title: '受控组件',
+          href: '/examples/controlled-component',
         },
         {
-          id: 'named-v-model',
-          title: '命名 v-model',
-          href: '/examples/named-v-model',
+          id: 'multiple-fields',
+          title: '多字段表单',
+          href: '/examples/multiple-fields',
         },
         {
           id: 'component-emit',

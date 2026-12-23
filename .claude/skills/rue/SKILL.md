@@ -36,7 +36,7 @@ Default preference when generating code:
    - No `.vue` single-file components
    - No `<template>` / `<script setup>` / `<style scoped>`
 
-- No Vue template-only syntax like `:class`, `@click`, `v-model`, or `{{ value }}`
+- No Vue template-only syntax like `:class`, `@click`, or `{{ value }}`
 - Rue JSX directives such as `v-if`, `v-for`, `v-pre`, and `r-pre` are valid only as TSX directive attributes, not inside Vue templates
 
 2. **Do not default to React-only state patterns**
@@ -60,7 +60,6 @@ Default preference when generating code:
 
 5. **Prefer explicit form bindings**
    - Use `value` + `onInput` or `checked` + `onChange`
-   - Do not generate `v-model`
 
 6. **Component communication uses props and callbacks**
    - No `defineProps`, `defineEmits`, or Vue emits option objects
@@ -83,7 +82,7 @@ Key differences:
 - Rue components are function components, not SFCs
 - Rue uses JSX props like `className`, `onClick`, and `{expr}`
 - Rue can express loops and conditionals with normal JSX expressions, and also supports TSX directives like `v-if` and `v-for`
-- Two-way binding is written manually with event handlers, not `v-model`
+- Two-way binding is written manually with event handlers
 
 Vue-to-Rue translation example:
 
@@ -391,7 +390,7 @@ useApp(App).mount('#app')
 ## Common Mistakes To Avoid
 
 - Generating Vue SFC or template syntax instead of Rue TSX directives
-- Generating `v-model`, `:class`, `@click`, or `{{ value }}` as if the file were a Vue template
+- Generating `:class`, `@click`, or `{{ value }}` as if the file were a Vue template
 - Generating React-only imports from `react` inside Rue examples
 - Using `createRoot` or `ReactDOM.render` in Rue app entry files
 - Replacing simple `computed` values with manual effect bookkeeping

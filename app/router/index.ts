@@ -127,8 +127,8 @@ const flatRoutes: RouteRecordRaw[] = [
     component: routeComponent(() => import('../pages/jsx/VHtmlAndRHtml')),
   },
   {
-    path: '/jsx/v-model-r-model',
-    component: routeComponent(() => import('../pages/jsx/VModelAndRModel')),
+    path: '/examples/form-inputs',
+    component: routeComponent(() => import('../pages/examples/FormInputs')),
   },
   {
     path: '/jsx/lists-and-keys',
@@ -288,12 +288,12 @@ const flatRoutes: RouteRecordRaw[] = [
     component: routeComponent(() => import('../pages/examples/ParentChildCounterControl')),
   },
   {
-    path: '/examples/component-v-model',
-    component: routeComponent(() => import('../pages/examples/ComponentVModel')),
+    path: '/examples/controlled-component',
+    component: routeComponent(() => import('../pages/examples/ControlledComponent')),
   },
   {
-    path: '/examples/named-v-model',
-    component: routeComponent(() => import('../pages/examples/NamedVModel')),
+    path: '/examples/multiple-fields',
+    component: routeComponent(() => import('../pages/examples/MultipleFields')),
   },
   {
     path: '/examples/component-emit',

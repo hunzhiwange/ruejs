@@ -486,13 +486,13 @@ describe('compiler-owned native DOM fields', () => {
     handle.dispose()
   })
 
-  it('combines v-model with a JSX handler that stops propagation and prevents default', () => {
+  it('combines a controlled input with a JSX handler that stops propagation and prevents default', () => {
     compiledRuntime.setReactiveScheduling('sync')
     const { output, host, handle } = mountSource(`
       import { ref } from '@rue-js/rue'
       const text = ref('start')
       export const View = () => <section>
-        <input v-model={text.value} />
+        <input value={text.value} onInput={event => { text.value = event.target.value }} />
         <span>{text.value}</span>
         <button onClick={event => {
           event.stopPropagation()

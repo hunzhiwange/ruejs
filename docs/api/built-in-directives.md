@@ -241,64 +241,6 @@ JSX 等价写法：
 
 完整交互示例见 [`v-for / r-for` 指令页面](/jsx/v-for-r-for)。
 
-## `v-model` / `r-model` {#v-model}
-
-在原生表单元素或组件上创建双向绑定。原生输入会被编译为对应的 `value` / `checked` 与输入事件；组件会被编译为 `modelValue` / `onUpdateModelValue` 或带参数的 prop 组合。
-
-```tsx
-import { ref } from '@rue-js/rue'
-
-const message = ref('Rue model')
-const trimmed = ref(' keep edges tidy ')
-const age = ref<string | number>('18')
-const accepted = ref(false)
-const title = ref('Guide draft')
-
-export default function Demo() {
-  return (
-    <section>
-      <input v-model={message.value} />
-      <input v-model:trim={trimmed.value} />
-      <input type="number" r-model:number={age.value} />
-      <input type="checkbox" v-model={accepted.value} />
-
-      <ModelField v-model={title.value} />
-    </section>
-  )
-}
-```
-
-带参数和多个 model：
-
-```tsx
-<TitleField v-model:trim-title={articleTitle.value} />
-
-<UserNameEditor
-  v-model:trim-first-name={firstName.value}
-  v-model:lazy-last-name={lastName.value}
-/>
-```
-
-JSX 等价写法：
-
-```tsx
-<input
-  value={message.value}
-  onInput={event => {
-    message.value = (event.target as HTMLInputElement).value
-  }}
-/>
-
-<ModelField
-  modelValue={title.value}
-  onUpdateModelValue={value => {
-    title.value = value
-  }}
-/>
-```
-
-完整交互示例见 [`v-model / r-model` 指令页面](/jsx/v-model-r-model)。
-
 ## `v-slot` {#v-slot}
 
 Rue 组件通常通过 JSX 子元素、render props 或显式的 `slot` 属性表达插槽内容。对于 TSX，优先使用组件约定，而不是 `v-slot`。
@@ -428,7 +370,6 @@ Rue 使用编译后的 JSX/TSX 运行，通常不需要 `v-cloak`。如果应用
 | `v-else-if` / `r-else-if` | `<div v-else-if={pending.value}>Pending</div>`     | 三元表达式的中间分支                                              |
 | `v-else` / `r-else`       | `<div v-else>Fallback</div>`                       | 三元表达式的兜底分支                                              |
 | `v-for` / `r-for`         | `<li v-for="item in items.value" key={item.id} />` | `items.value.map(item => <li key={item.id} />)`                   |
-| `v-model` / `r-model`     | `<input v-model={text.value} />`                   | `value` + `onInput`                                               |
 | `v-slot`                  | 使用 JSX children / render props                   | `<Panel><div slot="header" /></Panel>`                            |
 | `v-pre` / `r-pre`         | `<div v-pre><span v-if={raw} /></div>`             | 不参与 Rue 指令改写                                               |
 | `v-once` / `r-once`       | `<span v-once>{msg.value}</span>`                  | 静态提升或缓存                                                    |
