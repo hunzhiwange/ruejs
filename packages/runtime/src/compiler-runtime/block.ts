@@ -346,22 +346,25 @@ function regionalSelector(select: RegionalSelector): CompiledBranchFactory {
   return () => {
     visited.clear()
     counts.clear()
+    let selected: CompiledBranchCase
+    let errors: unknown[] | undefined
     try {
-      return select(region)
-    } finally {
-      let errors: unknown[] | undefined
-      for (const [key, entry] of entries) {
-        if (visited.has(key)) continue
-        entries.delete(key)
-        try {
-          disposeOwner(entry.owner)
-        } catch (error) {
-          ;(errors ??= []).push(error)
-        }
-      }
-      if (errors?.length === 1) throw errors[0]
-      if (errors) throw new AggregateError(errors, 'setup region cleanup')
+      selected = select(region)
+    } catch (error) {
+      errors = [error]
     }
+    for (const [key, entry] of entries) {
+      if (visited.has(key)) continue
+      entries.delete(key)
+      try {
+        disposeOwner(entry.owner)
+      } catch (error) {
+        ;(errors ??= []).push(error)
+      }
+    }
+    if (errors?.length === 1) throw errors[0]
+    if (errors) throw new AggregateError(errors, 'setup region cleanup')
+    return selected!
   }
 }
 
