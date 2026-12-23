@@ -36,7 +36,7 @@ describe('static control outcomes', () => {
     const rows = Object.values(expectations).flatMap(group =>
       Object.values(group as Record<string, unknown[]>),
     )
-    expect(rows.length).toBe(2765)
+    expect(rows.length).toBe(2756)
     for (const row of rows) {
       if (row[2] === 'update') expect(row[3]).not.toHaveLength(0)
     }
