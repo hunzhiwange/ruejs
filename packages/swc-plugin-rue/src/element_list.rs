@@ -1,4 +1,4 @@
-use swc_core::common::{DUMMY_SP, SyntaxContext};
+use swc_core::common::{DUMMY_SP, EqIgnoreSpan, SyntaxContext};
 use swc_core::ecma::ast::*;
 use swc_core::ecma::visit::{Visit, VisitMut, VisitMutWith, VisitWith};
 
@@ -1443,38 +1443,143 @@ fn call_callee_ident_name(call: &CallExpr) -> Option<&str> {
     Some(ident.sym.as_ref())
 }
 
-fn extract_arrow_body_key_expr(body: &BlockStmtOrExpr) -> Option<Expr> {
-    match body {
-        BlockStmtOrExpr::Expr(expr) => extract_render_root_key_expr(expr.as_ref()),
-        BlockStmtOrExpr::BlockStmt(block) => {
-            let mut return_exprs = Vec::new();
-            collect_return_exprs_in_block(block, &mut return_exprs);
-            return_exprs.iter().find_map(extract_render_root_key_expr)
+// Keep hidden rows stable across updates without colliding with user keys
+// (in particular a numeric key equal to the index of an empty row).
+fn empty_row_key(cache: &Ident, idx: &Ident) -> Expr {
+    Expr::Assign(AssignExpr {
+        span: DUMMY_SP,
+        op: AssignOp::NullishAssign,
+        left: AssignTarget::Simple(SimpleAssignTarget::Member(MemberExpr {
+            span: DUMMY_SP,
+            obj: Box::new(Expr::Ident(cache.clone())),
+            prop: MemberProp::Computed(ComputedPropName {
+                span: DUMMY_SP,
+                expr: Box::new(Expr::Ident(idx.clone())),
+            }),
+        })),
+        right: Box::new(Expr::Object(ObjectLit { span: DUMMY_SP, props: vec![] })),
+    })
+}
+
+// A key declared after a guard (or inside a branch) cannot be hoisted into
+// the selector. Keep its control flow, replacing row returns with keys and
+// dropping declarations used only to render the row.
+struct KeyProjection<'a> {
+    fallback: &'a Expr,
+    common_key: &'a Expr,
+}
+
+impl KeyProjection<'_> {
+    // Keep the compact expression selector when every return has the same
+    // key and it only needs declarations from the initial prefix.
+    fn statements(&self, stmts: &mut Vec<Stmt>, nested: bool) -> Option<bool> {
+        let prefix = if nested {
+            0
+        } else {
+            stmts.iter().take_while(|stmt| is_declaration_only_stmt(stmt)).count()
+        };
+        let mut needs_scope = false;
+        let mut tail: Vec<Stmt> = Vec::new();
+        for (index, mut stmt) in stmts.drain(..).enumerate().rev() {
+            if is_declaration_only_stmt(&stmt) {
+                let names = collect_declared_idents_in_stmts(std::slice::from_ref(&stmt));
+                let mut uses = IdentUseCollector { names: &names, found: false };
+                for next in &tail {
+                    next.visit_with(&mut uses);
+                }
+                if !uses.found {
+                    continue;
+                }
+                needs_scope |= index >= prefix;
+            } else {
+                needs_scope |= self.statement(&mut stmt)?;
+                if matches!(stmt, Stmt::Empty(_)) {
+                    continue;
+                }
+            }
+            tail.push(stmt);
+        }
+        tail.reverse();
+        *stmts = tail;
+        Some(needs_scope)
+    }
+
+    fn statement(&self, stmt: &mut Stmt) -> Option<bool> {
+        match stmt {
+            Stmt::Return(ret) => {
+                let key = ret
+                    .arg
+                    .as_deref()
+                    .and_then(|expr| extract_render_root_key_expr(expr, self.fallback))
+                    .unwrap_or_else(|| self.fallback.clone());
+                let different = !key.eq_ignore_span(self.common_key);
+                ret.arg = Some(Box::new(key));
+                Some(different)
+            }
+            Stmt::If(branch) => {
+                let mut local = self.statement(&mut branch.cons)?;
+                if let Some(alt) = &mut branch.alt {
+                    local |= self.statement(alt)?;
+                }
+                Some(local)
+            }
+            Stmt::Switch(branch) => {
+                let mut local = false;
+                for case in &mut branch.cases {
+                    local |= self.statements(&mut case.cons, true)?;
+                }
+                Some(local)
+            }
+            Stmt::Block(block) => self.statements(&mut block.stmts, true),
+            // Standalone calls belong to renderItem, never replay them in getKey.
+            Stmt::Expr(expr) if matches!(utils::unwrap_expr(&expr.expr), Expr::Call(_)) => {
+                *stmt = Stmt::Empty(EmptyStmt { span: DUMMY_SP });
+                Some(false)
+            }
+            Stmt::Break(_) | Stmt::Empty(_) => Some(false),
+            _ => None,
         }
     }
 }
 
-fn extract_render_root_key_expr(expr: &Expr) -> Option<Expr> {
+fn extract_arrow_body_key_expr(body: &BlockStmtOrExpr, fallback: &Expr) -> Option<Expr> {
+    match body {
+        BlockStmtOrExpr::Expr(expr) => extract_render_root_key_expr(expr.as_ref(), fallback),
+        BlockStmtOrExpr::BlockStmt(block) => {
+            let mut return_exprs = Vec::new();
+            collect_return_exprs_in_block(block, &mut return_exprs);
+            return_exprs.iter().find_map(|expr| extract_render_root_key_expr(expr, fallback))
+        }
+    }
+}
+
+fn extract_render_root_key_expr(expr: &Expr, fallback: &Expr) -> Option<Expr> {
     match crate::utils::unwrap_expr(expr) {
         Expr::JSXElement(jsx_el) => extract_jsx_element_key_expr(jsx_el),
         Expr::Cond(CondExpr { span, test, cons, alt }) => {
-            match (
-                extract_render_root_key_expr(cons.as_ref()),
-                extract_render_root_key_expr(alt.as_ref()),
-            ) {
-                (Some(cons), Some(alt)) => Some(Expr::Cond(CondExpr {
-                    span: *span,
-                    test: test.clone(),
-                    cons: Box::new(cons),
-                    alt: Box::new(alt),
-                })),
-                (Some(key), None) | (None, Some(key)) => Some(key),
-                (None, None) => None,
+            let cons = extract_render_root_key_expr(cons, fallback);
+            let alt = extract_render_root_key_expr(alt, fallback);
+            if cons.is_none() && alt.is_none() {
+                return None;
             }
+            Some(Expr::Cond(CondExpr {
+                span: *span,
+                test: test.clone(),
+                cons: Box::new(cons.unwrap_or_else(|| fallback.clone())),
+                alt: Box::new(alt.unwrap_or_else(|| fallback.clone())),
+            }))
         }
-        Expr::Bin(BinExpr { op: BinaryOp::LogicalAnd, right, .. })
-        | Expr::Bin(BinExpr { op: BinaryOp::LogicalOr, right, .. }) => {
-            extract_render_root_key_expr(right.as_ref())
+        Expr::Bin(BinExpr {
+            op: op @ (BinaryOp::LogicalAnd | BinaryOp::LogicalOr),
+            left,
+            right,
+            span,
+        }) => {
+            let key = Box::new(extract_render_root_key_expr(right, fallback)?);
+            let fallback = Box::new(fallback.clone());
+            let (cons, alt) =
+                if *op == BinaryOp::LogicalAnd { (key, fallback) } else { (fallback, key) };
+            Some(Expr::Cond(CondExpr { span: *span, test: left.clone(), cons, alt }))
         }
         Expr::Call(call) => match call_callee_ident_name(call) {
             Some("_$compiledWithKey") if call.args.len() >= 2 => {
@@ -1489,14 +1594,14 @@ fn extract_render_root_key_expr(expr: &Expr) -> Option<Expr> {
                 let Expr::Arrow(arrow) = crate::utils::unwrap_expr(first.expr.as_ref()) else {
                     return None;
                 };
-                extract_arrow_body_key_expr(&arrow.body)
+                extract_arrow_body_key_expr(&arrow.body, fallback)
             }
             Some("_$compiledWithHookId") => {
                 let runner = call.args.get(1)?;
                 let Expr::Arrow(arrow) = crate::utils::unwrap_expr(runner.expr.as_ref()) else {
                     return None;
                 };
-                extract_arrow_body_key_expr(&arrow.body)
+                extract_arrow_body_key_expr(&arrow.body, fallback)
             }
             _ => None,
         },
@@ -1633,6 +1738,7 @@ fn try_build_list_from_map_with_anchor(
         let mut item_ident = ident("item");
         let mut item_param_pattern: Option<Pat> = None;
         let mut item_alias_exprs = std::collections::HashMap::new();
+        let mut empty_key_decl = None;
         let mut selector_decl = None;
         let mut selector_binding = None;
         let mut row_template_decl = None;
@@ -1686,6 +1792,8 @@ fn try_build_list_from_map_with_anchor(
                 );
             }
             // 提取 JSX 根 key 表达式（若无则使用 idx）
+            let empty_keys = ident(&format!("{}_emptyKeys", map_base));
+            let fallback = empty_row_key(&empty_keys, &idx_ident);
             let mut item_key_expr: Expr = Expr::Ident(idx_ident.clone());
             let simple_block_render = match &**body {
                 // 只有“纯声明前缀 + 最后 return”的简单 block，
@@ -1696,7 +1804,7 @@ fn try_build_list_from_map_with_anchor(
             };
 
             if let Some((_, ret_expr)) = simple_block_render.as_ref() {
-                if let Some(key_expr) = extract_render_root_key_expr(ret_expr) {
+                if let Some(key_expr) = extract_render_root_key_expr(ret_expr, &fallback) {
                     item_key_expr = key_expr;
                 }
             } else {
@@ -1708,13 +1816,15 @@ fn try_build_list_from_map_with_anchor(
                         let mut return_exprs = Vec::new();
                         collect_return_exprs_in_block(block, &mut return_exprs);
                         for expr in &return_exprs {
-                            if let Some(key_expr) = extract_render_root_key_expr(expr) {
+                            if let Some(key_expr) = extract_render_root_key_expr(expr, &fallback) {
                                 item_key_expr = key_expr;
                             }
                         }
                     }
                     BlockStmtOrExpr::Expr(expr_ret) => {
-                        if let Some(key_expr) = extract_render_root_key_expr(expr_ret.as_ref()) {
+                        if let Some(key_expr) =
+                            extract_render_root_key_expr(expr_ret.as_ref(), &fallback)
+                        {
                             item_key_expr = key_expr;
                         }
                     }
@@ -1745,7 +1855,7 @@ fn try_build_list_from_map_with_anchor(
             });
 
             if let Some(ret_expr) = direct_render_expr.as_ref()
-                && let Some(key_expr) = extract_render_root_key_expr(ret_expr)
+                && let Some(key_expr) = extract_render_root_key_expr(ret_expr, &fallback)
             {
                 item_key_expr = key_expr;
             }
@@ -2311,14 +2421,29 @@ fn try_build_list_from_map_with_anchor(
                 &rewritten_item_key_expr,
                 &rewritten_callback_prefix_stmts,
             );
-            // 这里不再因为“callback 是 block body”就无脑生成块体 getKey。
-            // 现在只有两种情况才会包块：
-            // 1. 参数本身是解构，需要先把 item 解构出来；
-            // 2. key 确实依赖声明前缀里的局部变量。
-            //
-            // 这样可以把这次修复范围收窄到“作用域真正需要的部分”，
-            // 避免为了兼容 block body 而让所有 getKey 都发生额外 codegen 变化。
-            let get_key_body = if key_needs_prefix_scope {
+            // 声明前缀以外的局部键需要保留分支作用域，其余回调沿用原来的取键路径。
+            let guarded_key = match body.as_ref() {
+                BlockStmtOrExpr::BlockStmt(block)
+                    if simple_block_render.is_none()
+                        && !item_key_expr.eq_ignore_span(&Expr::Ident(idx_ident.clone())) =>
+                {
+                    let mut block = block.clone();
+                    let projection =
+                        KeyProjection { fallback: &fallback, common_key: &item_key_expr };
+                    if projection.statements(&mut block.stmts, false) == Some(true) {
+                        for stmt in &mut block.stmts {
+                            rewrite_alias_exprs_in_stmt(stmt, &item_alias_exprs);
+                        }
+                        Some(block)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            let get_key_body = if let Some(block) = guarded_key {
+                BlockStmtOrExpr::BlockStmt(block)
+            } else if key_needs_prefix_scope {
                 let mut get_key_stmts: Vec<Stmt> = Vec::new();
                 get_key_stmts.extend(rewritten_callback_prefix_stmts.iter().cloned());
                 get_key_stmts.push(Stmt::Return(ReturnStmt {
@@ -2347,6 +2472,12 @@ fn try_build_list_from_map_with_anchor(
                 ctxt: SyntaxContext::empty(),
             });
 
+            if expr_uses_unshadowed_ident(&get_key_arrow, &empty_keys) {
+                empty_key_decl = Some(const_decl(
+                    empty_keys,
+                    Expr::Array(ArrayLit { span: DUMMY_SP, elems: vec![] }),
+                ));
+            }
             let parent_expr = if el_ident.sym.as_ref() == "_root" {
                 // A root-level list reconciles through the compiled end anchor's parent.
                 Expr::Member(MemberExpr {
@@ -2389,6 +2520,9 @@ fn try_build_list_from_map_with_anchor(
         }
 
         stmts.truncate(list_stmt_start);
+        if let Some(decl) = empty_key_decl {
+            stmts.push(decl);
+        }
         if let Some(selector_decl) = selector_decl {
             stmts.push(selector_decl);
         }

@@ -257,3 +257,49 @@ const Demo: FC = () => {
     assert!(!out.contains("vapor("), "{out}");
     assert!(!out.contains("const isSelected = selectedId.get() === row.id;"));
 }
+
+#[test]
+fn keeps_key_declarations_after_early_return() {
+    let out = compile(
+        r#"
+import { type FC } from '@rue-js/rue'
+const Demo: FC = () => <section>{parts.map(([key, label]) => {
+  const id = gear()?.[key]
+  if (!id) return null
+  const scope = 'outfit/' + id + '/' + key
+  const material = lookup(scope)
+  return <details key={scope}>{label}{material}</details>
+})}</section>
+"#,
+        "list_block_scope_guarded_key",
+    );
+    let key = out.split("_$reconcileKeyed(").nth(1).unwrap().split("(item, idx)=>").nth(1).unwrap();
+    assert!(key.contains("gear()?.[item[0]]"), "{key}");
+    assert!(key.contains("if (!id) return _map1_emptyKeys[idx] ??= {};"), "{key}");
+    assert!(key.contains("const scope = ") && key.contains("return scope;"), "{key}");
+    assert!(!key.contains("lookup("), "{key}");
+}
+
+#[test]
+fn keeps_branch_local_keys_in_their_own_scopes() {
+    let out = compile(
+        r#"
+import { type FC } from '@rue-js/rue'
+const Demo: FC = () => <ul>{rows.map((row, index) => {
+  if (row.hidden) return null
+  if (row.hot) {
+    const hotKey = row.id + '/hot'
+    return <li key={hotKey}>Hot</li>
+  }
+  const normalKey = row.id + '/normal'
+  return <li key={normalKey}>Normal</li>
+})}</ul>
+"#,
+        "list_block_scope_branch_keys",
+    );
+    let key =
+        out.split("_$reconcileKeyed(").nth(1).unwrap().split("(row, index)=>").nth(1).unwrap();
+    assert!(key.contains("if (row.hidden) return _map1_emptyKeys[index] ??= {};"), "{key}");
+    assert!(key.contains("if (row.hot)") && key.contains("return hotKey;"), "{key}");
+    assert!(key.contains("const normalKey = ") && key.contains("return normalKey;"), "{key}");
+}

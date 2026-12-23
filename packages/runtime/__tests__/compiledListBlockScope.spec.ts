@@ -249,3 +249,112 @@ it('updates derived component props and releases DOM refs even with a cleanup-li
   dispose!()
   expect(events).toEqual(['a:set', 'b:set', 'a:clear', 'b:clear'])
 })
+
+describe('list key scope', () => {
+  it('keeps guarded locals and skips render-only calls when computing keys', async () => {
+    const { nodes, text, update, events } = mountRows(
+      `({ id, value }) => {
+      if (!value) return null
+      const scope = 'outfit/' + id
+      const label = record(scope)
+      return <details key={scope}>{label}</details>
+    }`,
+      'function record(scope) { events.push(scope); return scope }',
+    )
+    const original = nodes()
+    expect(events).toEqual(['outfit/a', 'outfit/b'])
+    await update(b, { ...a, value: 0 })
+    expect(text()).toEqual(['outfit/b'])
+    expect(nodes()[0]).toBe(original[1])
+    await update(a, b)
+    expect(text()).toEqual(['outfit/a', 'outfit/b'])
+    expect(nodes()[1]).toBe(original[1])
+  })
+
+  it('keeps local keys after a render-only statement without repeating it', () => {
+    const { text, events } = mountRows(`row => {
+      if (!row.value) return null
+      events.push(row.id)
+      const key = row.id + '/detail'
+      return <li key={key}>{row.id}</li>
+    }`)
+    expect(text()).toEqual(['a', 'b'])
+    expect(events).toEqual(['a', 'b'])
+  })
+
+  it('resolves keys in nested branches on reorder', async () => {
+    const { nodes, update } = mountRows(`row => {
+      if (row.value % 2) {
+        const odd = row.id + '/odd'
+        return <li key={odd}>{row.id}</li>
+      }
+      const even = row.id + '/even'
+      return <li key={even}>{row.id}</li>
+    }`)
+    const original = nodes()
+    await update(b, a)
+    expect(nodes()[0]).toBe(original[1])
+    expect(nodes()[1]).toBe(original[0])
+  })
+
+  it('does not read the key of a missing value', async () => {
+    const { text, update } = mountRows(`row => {
+      const detail = row.value ? row : null
+      if (!detail) return null
+      return <li key={detail.id}>{detail.id}</li>
+    }`)
+    await update({ ...a, value: 0 }, b)
+    expect(text()).toEqual(['b'])
+  })
+})
+
+describe('conditional list keys', () => {
+  it.each([
+    'row => row.value ? <li key={keyOf(row)}>{row.id}</li> : null',
+    'row => !!row.value && <li key={keyOf(row)}>{row.id}</li>',
+    'row => !row.value || <li key={keyOf(row)}>{row.id}</li>',
+    `row => {
+      switch (row.value) {
+        case 0: return null
+        default: {
+          const key = row.id + '/item'
+          return <li key={key}>{row.id}</li>
+        }
+      }
+    }`,
+  ])('handles nullable keys in %s', async callback => {
+    const { text, update } = mountRows(
+      callback,
+      'function keyOf(row) { if (!row.value) throw Error("read hidden key"); return row.id }',
+    )
+    await update({ ...a, value: 0 }, b)
+    expect(text()).toEqual(['b'])
+  })
+})
+
+it('does not evaluate unrelated row declarations inside the key selector', () => {
+  const { events, text } = mountRows(
+    `row => {
+      const key = makeKey(row)
+      const label = record(row)
+      return <li key={key}>{label}</li>
+    }`,
+    `function makeKey(row) { return 'item/' + row.id }
+     function record(row) { events.push(row.id); return row.id }`,
+  )
+  expect(text()).toEqual(['a', 'b'])
+  expect(events).toEqual(['a', 'b'])
+})
+
+it('does not confuse an empty row with a visible numeric key', async () => {
+  const { nodes, update, text } = mountRows(
+    'row => row.value > 0 ? <li key={row.value}>{row.id}</li> : null',
+  )
+  const first = nodes()[0]
+  await update({ ...a, value: 1 }, { ...b, value: 0 })
+  expect(text()).toEqual(['a'])
+  expect(nodes()[0]).toBe(first)
+  await update({ ...b, value: 0 }, { ...a, value: 1 })
+  expect(text()).toEqual(['a'])
+  expect(nodes()[0]).toBe(first)
+})
