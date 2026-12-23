@@ -94,3 +94,4 @@ result-*
 .text
 text-env.d.ts
 .codegraph
+.rustcodegraph
