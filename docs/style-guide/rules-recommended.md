@@ -69,8 +69,8 @@
    - `onClick`、`onInput`
 
 9. **内容**（覆盖元素的内容）
-    - `v-html`
-    - `v-text`
+   - `v-html`
+   - `v-text`
 
 ## 组件/实例选项中的空行 {#empty-lines-in-component-instance-options}
 

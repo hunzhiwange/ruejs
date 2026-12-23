@@ -300,16 +300,16 @@ Rue 使用编译后的 JSX/TSX 运行，通常不需要 `v-cloak`。如果应用
 
 ## 指令速查 {#directive-reference}
 
-| 指令        | Rue TSX 写法                                       | JSX 等价写法                                                      |
-| ----------- | -------------------------------------------------- | ----------------------------------------------------------------- |
-| `v-text`    | `<span v-text={msg.value} />`                      | `<span>{msg.value}</span>`                                        |
-| `v-html`    | `<div v-html={html.value} />`                      | `<div dangerouslySetInnerHTML={{ __html: html.value }} />`        |
-| `v-show`    | `<div v-show={visible.value} />`                   | `<div style={{ display: visible.value ? undefined : 'none' }} />` |
-| `v-if`      | `<div v-if={ok.value}>OK</div>`                    | `{ok.value ? <div>OK</div> : null}`                               |
-| `v-else-if` | `<div v-else-if={pending.value}>Pending</div>`     | 三元表达式的中间分支                                              |
-| `v-else`    | `<div v-else>Fallback</div>`                       | 三元表达式的兜底分支                                              |
-| `v-slot`    | 使用 JSX children / render props                   | `<Panel><div slot="header" /></Panel>`                            |
-| `v-pre`     | `<div v-pre><span v-if={raw} /></div>`             | 不参与 Rue 指令改写                                               |
-| `v-once`    | `<span v-once>{msg.value}</span>`                  | 静态提升或缓存                                                    |
-| `v-memo`    | `<div v-memo={[dep.value]} />`                     | 根据依赖缓存子树                                                  |
-| `v-cloak`   | 通常不需要                                         | 自定义属性 + CSS                                                  |
+| 指令        | Rue TSX 写法                                   | JSX 等价写法                                                      |
+| ----------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| `v-text`    | `<span v-text={msg.value} />`                  | `<span>{msg.value}</span>`                                        |
+| `v-html`    | `<div v-html={html.value} />`                  | `<div dangerouslySetInnerHTML={{ __html: html.value }} />`        |
+| `v-show`    | `<div v-show={visible.value} />`               | `<div style={{ display: visible.value ? undefined : 'none' }} />` |
+| `v-if`      | `<div v-if={ok.value}>OK</div>`                | `{ok.value ? <div>OK</div> : null}`                               |
+| `v-else-if` | `<div v-else-if={pending.value}>Pending</div>` | 三元表达式的中间分支                                              |
+| `v-else`    | `<div v-else>Fallback</div>`                   | 三元表达式的兜底分支                                              |
+| `v-slot`    | 使用 JSX children / render props               | `<Panel><div slot="header" /></Panel>`                            |
+| `v-pre`     | `<div v-pre><span v-if={raw} /></div>`         | 不参与 Rue 指令改写                                               |
+| `v-once`    | `<span v-once>{msg.value}</span>`              | 静态提升或缓存                                                    |
+| `v-memo`    | `<div v-memo={[dep.value]} />`                 | 根据依赖缓存子树                                                  |
+| `v-cloak`   | 通常不需要                                     | 自定义属性 + CSS                                                  |

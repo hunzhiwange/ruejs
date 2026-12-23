@@ -190,7 +190,10 @@ const Demo: FC = () => {
     assert!(out.contains("showList.value"), "{out}");
     assert!(!out.contains(&utils::normalize("_$compiledKeyedList({")));
     assert!(out.contains("_$reconcileKeyed"), "{out}");
-    assert!(out.contains("const label = computed(()=>_$rowItem1.get().label.toUpperCase());"), "{out}");
+    assert!(
+        out.contains("const label = computed(()=>_$rowItem1.get().label.toUpperCase());"),
+        "{out}"
+    );
     assert!(out.contains("_$compiledValueFactory(label.get())"), "{out}");
     assert!(out.contains("_$compiledRoot("), "{out}");
     assert!(out.contains("_$compiledBranchAt"), "{out}");
@@ -229,7 +232,10 @@ const Demo: FC = () => {
     assert!(out.contains("showList.value"), "{out}");
     assert!(!out.contains(&utils::normalize("_$compiledKeyedList({")));
     assert!(out.contains("_$reconcileKeyed"), "{out}");
-    assert!(out.contains("const label = computed(()=>_$rowItem1.get().label.toUpperCase());"), "{out}");
+    assert!(
+        out.contains("const label = computed(()=>_$rowItem1.get().label.toUpperCase());"),
+        "{out}"
+    );
     assert!(out.contains("_$compiledValueFactory(label.get())"), "{out}");
     assert!(out.contains("_$mountCompiledKeyedRow"), "{out}");
     assert!(!out.contains("_jsxDEV("));

@@ -173,7 +173,10 @@ const Demo: FC = () => {
     let out = compile(src, "slots_conditional_default_map");
 
     assert!(out.contains(&utils::normalize("children: (target, slotProps, owner)=>")));
-    assert!(out.contains("const label = computed(()=>_$rowItem1.get().label.toUpperCase());"), "{out}");
+    assert!(
+        out.contains("const label = computed(()=>_$rowItem1.get().label.toUpperCase());"),
+        "{out}"
+    );
     assert!(out.contains("_$compiledValueFactory(label.get())"), "{out}");
     assert!(out.contains("_$reconcileKeyed"));
     assert!(!out.contains("_jsxDEV("));

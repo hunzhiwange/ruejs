@@ -1060,10 +1060,9 @@ impl VisitMut for StaticTemplateCollector {
                 StaticTemplateKind::Pure => None,
             };
             let text_nodes: String = match &template.kind {
-                StaticTemplateKind::Dynamic { holes, .. } => holes
-                    .iter()
-                    .map(|hole| if hole.reuse_text { '1' } else { '0' })
-                    .collect(),
+                StaticTemplateKind::Dynamic { holes, .. } => {
+                    holes.iter().map(|hole| if hole.reuse_text { '1' } else { '0' }).collect()
+                }
                 StaticTemplateKind::Pure => String::new(),
             };
             let id = self.intern(template);

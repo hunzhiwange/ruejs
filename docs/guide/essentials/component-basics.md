@@ -99,7 +99,9 @@ const posts = ref([
 然后使用 `.map()` 为每篇文章渲染一个组件：
 
 ```tsx
-{posts.value.map(post => <BlogPost key={post.id} title={post.title} />)}
+{
+  posts.value.map(post => <BlogPost key={post.id} title={post.title} />)
+}
 ```
 
 以上就是你目前需要了解的 props 知识。阅读完本页并对其内容感到熟悉后，我们建议稍后回来阅读完整的 [Props](/guide/guide/components/props) 指南。
@@ -122,7 +124,9 @@ const postFontSize = ref(1)
 
 ```tsx
 <div style={{ fontSize: postFontSize.value + 'em' }}>
-  {posts.value.map(post => <BlogPost key={post.id} title={post.title} />)}
+  {posts.value.map(post => (
+    <BlogPost key={post.id} title={post.title} />
+  ))}
 </div>
 ```
 

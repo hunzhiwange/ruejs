@@ -1267,7 +1267,10 @@ fn hardens_slot_empty_alt_array_fallback_and_empty_named_slots() {
     let _logical_or_expr = compact(&emit_expr(logical_or_lowered.expr));
     assert!(logical_or_stmts.contains("_$mountCompiledSlotAt("), "{logical_or_stmts}");
     assert!(logical_or_stmts.contains("__rue_compiled_branch_key:false"), "{logical_or_stmts}");
-    assert!(logical_or_stmts.contains("_$compiledValueFactory(__rue_branch_value)"), "{logical_or_stmts}");
+    assert!(
+        logical_or_stmts.contains("_$compiledValueFactory(__rue_branch_value)"),
+        "{logical_or_stmts}"
+    );
 
     let mut named_alt_vt = new_vt();
     let (slot_name, named_lowered) = lower_named_slot_expr(

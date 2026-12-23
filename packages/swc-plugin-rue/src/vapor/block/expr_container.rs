@@ -411,7 +411,8 @@ pub(crate) fn handle_expr_container(
 
             let anchor = super::utils::emit_markers(vt, root, is_children, stmts);
             if !is_children
-                && let Some(branch) = crate::element_expr::try_make_compiled_branch_reader(vt, inner)
+                && let Some(branch) =
+                    crate::element_expr::try_make_compiled_branch_reader(vt, inner)
             {
                 crate::element_slot::render_compiled_branch_for_slot_at(
                     vt,
