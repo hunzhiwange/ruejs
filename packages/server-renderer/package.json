@@ -1,6 +1,6 @@
 {
   "name": "@rue-js/server-renderer",
-  "version": "0.9.24",
+  "version": "0.9.25",
   "description": "Server renderer for Rue SSR and static generation.",
   "keywords": [
     "rue",
