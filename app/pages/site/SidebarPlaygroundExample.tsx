@@ -201,11 +201,6 @@ export const SECTIONS_BY_TYPE: Record<'examples', SidebarSection[]> = {
           href: '/jsx/lists-and-keys',
         },
         {
-          id: 'v-for',
-          title: 'v-for 指令',
-          href: '/jsx/v-for',
-        },
-        {
           id: 'template',
           title: 'Template 无包装容器',
           href: '/jsx/template',

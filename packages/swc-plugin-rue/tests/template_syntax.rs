@@ -5,7 +5,7 @@ mod utils;
 #[test]
 fn pre_transform_lowers_special_lowercase_template_elements() {
     let src = r##"
-import { type FC, Slot } from '@rue-js/rue'
+import { type FC, Fragment, Slot } from '@rue-js/rue'
 
 const Panel: FC = () => (
   <section>
@@ -26,10 +26,10 @@ const Demo: FC<{ ok: boolean; items: string[] }> = (props) => (
       </template>
     </div>
     <ul>
-      <template v-for="item in props.items" key={item}>
+      {props.items.map(item => <Fragment key={item}>
         <li>{item}</li>
         <li>{item}-meta</li>
-      </template>
+      </Fragment>)}
     </ul>
   </Panel>
 )
@@ -43,13 +43,13 @@ const Demo: FC<{ ok: boolean; items: string[] }> = (props) => (
     assert!(!out.contains("<template"));
     assert!(out.contains(&utils::normalize("<Template slot=\"title\">")));
     assert!(out.contains(&utils::normalize("props.ok ? <Template>")));
-    assert!(out.contains(&utils::normalize("))(props.items).map(")));
+    assert!(out.contains(&utils::normalize("props.items.map(")));
 }
 
 #[test]
 fn full_transform_reuses_existing_template_component_paths() {
     let src = r##"
-import { type FC, Slot, ref } from '@rue-js/rue'
+import { type FC, Fragment, Slot, ref } from '@rue-js/rue'
 
 const Panel: FC = () => (
   <section>
@@ -77,10 +77,10 @@ const Demo: FC = () => {
         </template>
       </div>
       <ul>
-        <template v-for="item in items.value" key={item.id}>
+        {items.value.map(item => <Fragment key={item.id}>
           <li>{item.label}</li>
           <li>{item.label}-meta</li>
-        </template>
+        </Fragment>)}
       </ul>
     </Panel>
   )

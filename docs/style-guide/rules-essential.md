@@ -71,123 +71,29 @@ type Props = {
 
 </div>
 
-## 使用带 key 的列表渲染 {#use-keyed-v-for}
+## 使用带 key 的列表渲染 {#use-keyed-lists}
 
-在组件上使用 `key` 与 `v-for` 始终是必需的，以便在整个子树中维护内部组件状态。即使对于元素，这也是保持可预测行为（如动画中的[对象恒定性](https://bost.ocks.org/mike/constancy/)）的良好实践。
+使用 `.map()` 渲染可排序、插入或删除的列表时，为每一项提供稳定且唯一的 `key`。例如，使用记录的 ID 可以让输入框和组件状态随记录一起移动。数组索引会随排序改变，不适合作为这类列表的标识。
 
-::: details 详细解释
-假设你有一个待办事项列表：
-
-```js
-const todos = ref([
-  {
-    id: 1,
-    text: 'Learn to use v-for',
-  },
-  {
-    id: 2,
-    text: 'Learn to use key',
-  },
-])
-```
-
-然后你按字母顺序对它们进行排序。更新 DOM 时，Rue 将优化渲染以执行尽可能便宜的 DOM 变更。这可能意味着删除第一个待办事项元素，然后将其重新添加到列表末尾。
-
-问题是，有些情况下不删除将保留在 DOM 中的元素很重要。例如，你可能想要使用 `<TransitionGroup>` 来动画化列表排序，或者在渲染元素是 `<input>` 时保持焦点。在这些情况下，为每个项目添加唯一的 key（例如 `key={todo.id}`）将告诉 Rue 如何更可预测地表现。
-
-根据我们的经验，最好 _始终_ 添加唯一的 key，这样你和你的团队就根本不需要担心这些边缘情况。然后在罕见的、性能关键的场景中，不需要对象恒定性时，你可以有意识地做出例外。
-:::
-
-<div class="style-example style-example-bad">
-<h3>Bad</h3>
-
-```jsx
+```tsx
 <ul>
-  <li v-for="todo in todos">{todo.text}</li>
+  {todos.value.map(todo => (
+    <li key={todo.id}>{todo.text}</li>
+  ))}
 </ul>
 ```
 
-</div>
+## 过滤列表与控制列表显示 {#conditional-lists}
 
-<div class="style-example style-example-good">
-<h3>Good</h3>
+只显示部分数据时，先用 `.filter()` 筛选，再用 `.map()` 渲染。控制整个列表的显示时，将 `v-if` 放在容器上。
 
-```jsx
-<ul>
-  <li v-for="todo in todos" key={todo.id}>
-    {todo.text}
-  </li>
+```tsx
+<ul v-if={showUsers.value}>
+  {users.value.filter(user => user.isActive).map(user => (
+    <li key={user.id}>{user.name}</li>
+  ))}
 </ul>
 ```
-
-</div>
-
-## 避免在 v-for 中使用 v-if {#avoid-v-if-with-v-for}
-
-**永远不要在同一元素上同时使用 `v-if` 和 `v-for`。**
-
-有两种常见情况可能诱使你这样做：
-
-- 过滤列表中的项目（例如 `v-for="user in users" v-if={user.isActive}`）。在这些情况下，将 `users` 替换为返回过滤列表的新计算属性（例如 `activeUsers`）。
-
-- 如果应该隐藏列表，则避免渲染列表（例如 `v-for="user in users" v-if={shouldShowUsers}`）。在这些情况下，将 `v-if` 移动到容器元素（例如 `div`、`ul`）。
-
-::: details 详细解释
-当 Rue 处理指令时，`v-if` 的优先级高于 `v-for`，因此以下模板：
-
-```jsx
-<ul>
-  <li v-for="user in users" v-if={user.isActive} key={user.id}>
-    {user.name}
-  </li>
-</ul>
-```
-
-将抛出错误，因为 `v-if` 指令将首先被评估，此时迭代变量 `user` 尚不存在。
-
-这可以通过改为遍历计算属性来修复，如下所示：
-
-```js
-const activeUsers = computed(() => {
-  return users.value.filter(user => user.isActive)
-})
-```
-
-```jsx
-<ul>
-  <li v-for="user in activeUsers.value" key={user.id}>
-    {user.name}
-  </li>
-</ul>
-```
-
-:::
-
-<div class="style-example style-example-bad">
-<h3>Bad</h3>
-
-```jsx
-<ul>
-  <li v-for="user in users" v-if={user.isActive} key={user.id}>
-    {user.name}
-  </li>
-</ul>
-```
-
-</div>
-
-<div class="style-example style-example-good">
-<h3>Good</h3>
-
-```jsx
-<ul>
-  <li v-for="user in activeUsers.value" key={user.id}>
-    {user.name}
-  </li>
-</ul>
-```
-
-</div>
 
 ## 使用组件作用域样式 {#use-component-scoped-styling}
 

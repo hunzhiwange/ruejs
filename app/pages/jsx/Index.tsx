@@ -51,9 +51,6 @@ const Index: FC = () => (
             <RouterLink to="/jsx/lists-and-keys">列表渲染与 key</RouterLink>
           </li>
           <li>
-            <RouterLink to="/jsx/v-for">v-for 指令</RouterLink>
-          </li>
-          <li>
             <RouterLink to="/jsx/template">Template 无包装容器</RouterLink>
           </li>
           <li>

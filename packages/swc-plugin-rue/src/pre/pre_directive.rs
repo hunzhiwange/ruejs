@@ -26,8 +26,7 @@ fn validate_directives(opening: &JSXOpeningElement, raw: bool) {
         let message = match (prefix, kind) {
             (
                 "r",
-                "if" | "else-if" | "else" | "for" | "show" | "text" | "html" | "memo" | "once"
-                | "pre",
+                "if" | "else-if" | "else" | "show" | "text" | "html" | "memo" | "once" | "pre",
             ) => format!("Rue: {name} was removed. Use v-{kind} instead."),
             ("v", "if" | "else-if" | "show" | "text" | "html" | "memo")
                 if !matches!(

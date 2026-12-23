@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "docs",
-  "files": 92,
+  "files": 95,
   "blocks": [
     {
       "id": "about/astro-islands-alignment:0",
@@ -2860,8 +2860,8 @@
       "title": "内置指令",
       "sectionTitle": "内置指令",
       "type": "paragraph",
-      "text": "Rue 的内置视图指令统一使用 v- 前缀。v-if、v-else-if、v-show、v-text、v-html 和 v-memo 的值必须写成 JSX 表达式 {...}。要传入字符串常量，使用 v-text={'Ready'}。v-else、v-once 和 v-pre 不带值。v-for 保留原有的循环语法。",
-      "searchText": "内置指令 内置指令 rue 的内置视图指令统一使用 v- 前缀。v-if、v-else-if、v-show、v-text、v-html 和 v-memo 的值必须写成 jsx 表达式 {...}。要传入字符串常量，使用 v-text={'ready'}。v-else、v-once 和 v-pre 不带值。v-for 保留原有的循环语法。 api/built-in-directives"
+      "text": "Rue 的内置视图指令统一使用 v- 前缀。v-if、v-else-if、v-show、v-text、v-html 和 v-memo 的值必须写成 JSX 表达式 {...}。要传入字符串常量，使用 v-text={'Ready'}。v-else、v-once 和 v-pre 不带值。",
+      "searchText": "内置指令 内置指令 rue 的内置视图指令统一使用 v- 前缀。v-if、v-else-if、v-show、v-text、v-html 和 v-memo 的值必须写成 jsx 表达式 {...}。要传入字符串常量，使用 v-text={'ready'}。v-else、v-once 和 v-pre 不带值。 api/built-in-directives"
     },
     {
       "id": "api/built-in-directives:2",
@@ -3197,83 +3197,6 @@
       "id": "api/built-in-directives:32",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-for",
-      "title": "内置指令",
-      "sectionTitle": "v-for",
-      "type": "heading",
-      "text": "v-for",
-      "searchText": "内置指令 v-for v-for api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:33",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-for",
-      "title": "内置指令",
-      "sectionTitle": "v-for",
-      "type": "paragraph",
-      "text": "遍历数组、对象或数字范围。表达式沿用 item in source、(item, index) in source、(value, key) in object 这类写法。",
-      "searchText": "内置指令 v-for 遍历数组、对象或数字范围。表达式沿用 item in source、(item, index) in source、(value, key) in object 这类写法。 api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:34",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-for",
-      "title": "内置指令",
-      "sectionTitle": "v-for",
-      "type": "paragraph",
-      "text": "::: tip v-for 的局部变量由 Rue 编译转换引入。如果你的 TypeScript 检查流程直接读取转换前源码，可能需要在示例文件中临时使用 // @ts-nocheck。 :::",
-      "searchText": "内置指令 v-for ::: tip v-for 的局部变量由 rue 编译转换引入。如果你的 typescript 检查流程直接读取转换前源码，可能需要在示例文件中临时使用 // @ts-nocheck。 ::: api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:35",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-for",
-      "title": "内置指令",
-      "sectionTitle": "v-for",
-      "type": "code",
-      "text": "import { ref } from '@rue-js/rue' const fruits = ref([ { id: 1, name: 'Apple' }, { id: 2, name: 'Banana' }, { id: 3, name: 'Cherry' }, ]) const meta = { framework: 'Rue', renderer: 'Vapor', } const count = ref(3) export default function Demo() { return ( <section> <ul> <li v-for=\"(item, index) in fruits.value\" key={item.id}> {index + 1}. {item.name} </li> </ul> <span v-for=\"(value, key) in meta\" key={key}> {key}: {value} </span> <span v-for=\"step in count.value\" key={step}> Step {step} </span> </section> ) }",
-      "searchText": "内置指令 v-for import { ref } from '@rue-js/rue' const fruits = ref([ { id: 1, name: 'apple' }, { id: 2, name: 'banana' }, { id: 3, name: 'cherry' }, ]) const meta = { framework: 'rue', renderer: 'vapor', } const count = ref(3) export default function demo() { return ( <section> <ul> <li v-for=\"(item, index) in fruits.value\" key={item.id}> {index + 1}. {item.name} </li> </ul> <span v-for=\"(value, key) in meta\" key={key}> {key}: {value} </span> <span v-for=\"step in count.value\" key={step}> step {step} </span> </section> ) } api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:36",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-for",
-      "title": "内置指令",
-      "sectionTitle": "v-for",
-      "type": "paragraph",
-      "text": "JSX 等价写法：",
-      "searchText": "内置指令 v-for jsx 等价写法： api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:37",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-for",
-      "title": "内置指令",
-      "sectionTitle": "v-for",
-      "type": "code",
-      "text": "<ul> {fruits.value.map((item, index) => ( <li key={item.id}> {index + 1}. {item.name} </li> ))} </ul>",
-      "searchText": "内置指令 v-for <ul> {fruits.value.map((item, index) => ( <li key={item.id}> {index + 1}. {item.name} </li> ))} </ul> api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:38",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
-      "href": "/api/api/built-in-directives#v-for",
-      "title": "内置指令",
-      "sectionTitle": "v-for",
-      "type": "paragraph",
-      "text": "完整交互示例见 v-for 指令页面。",
-      "searchText": "内置指令 v-for 完整交互示例见 v-for 指令页面。 api/built-in-directives"
-    },
-    {
-      "id": "api/built-in-directives:39",
-      "docId": "api/built-in-directives",
-      "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
       "title": "内置指令",
       "sectionTitle": "v-slot",
@@ -3282,7 +3205,7 @@
       "searchText": "内置指令 v-slot v-slot api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:40",
+      "id": "api/built-in-directives:33",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3293,7 +3216,7 @@
       "searchText": "内置指令 v-slot rue 组件通常通过 jsx 子元素、render props 或显式的 slot 属性表达插槽内容。对于 tsx，优先使用组件约定，而不是 v-slot。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:41",
+      "id": "api/built-in-directives:34",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3304,7 +3227,7 @@
       "searchText": "内置指令 v-slot <panel> <h2 slot=\"header\">标题</h2> <p>默认内容</p> <button slot=\"footer\">确认</button> </panel> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:42",
+      "id": "api/built-in-directives:35",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3315,7 +3238,7 @@
       "searchText": "内置指令 v-slot 使用 render props 时： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:43",
+      "id": "api/built-in-directives:36",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-slot",
@@ -3326,7 +3249,7 @@
       "searchText": "内置指令 v-slot <dataprovider>{({ data }) => <pre>{json.stringify(data, null, 2)}</pre>}</dataprovider> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:44",
+      "id": "api/built-in-directives:37",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3337,7 +3260,7 @@
       "searchText": "内置指令 v-pre v-pre api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:45",
+      "id": "api/built-in-directives:38",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3348,7 +3271,7 @@
       "searchText": "内置指令 v-pre 跳过当前元素及其子树中的 rue 指令改写，并将 jsx 插值表达式按原始文本显示。例如 {phase.value} 显示为字面文本，不会读取变量或响应更新；html 元素仍正常渲染。表达式属性保留为文本，展开属性不会执行。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:46",
+      "id": "api/built-in-directives:39",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3359,7 +3282,7 @@
       "searchText": "内置指令 v-pre import { ref } from '@rue-js/rue' const phase = ref<'draft' | 'published'>('draft') const plan = ref<'pro' | 'basic'>('pro') export default function demo() { return ( <section> <div v-pre> <span v-if={phase.value === 'draft'}>{phase.value}</span> </div> <div v-pre> <span v-if={plan.value === 'pro'}>{plan.value}</span> </div> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:47",
+      "id": "api/built-in-directives:40",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-pre",
@@ -3370,7 +3293,7 @@
       "searchText": "内置指令 v-pre 完整交互示例见 v-pre 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:48",
+      "id": "api/built-in-directives:41",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3381,7 +3304,7 @@
       "searchText": "内置指令 v-once v-once api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:49",
+      "id": "api/built-in-directives:42",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3392,7 +3315,7 @@
       "searchText": "内置指令 v-once 只渲染一次当前元素内容，后续响应式更新不会重新计算这段子树。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:50",
+      "id": "api/built-in-directives:43",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3403,7 +3326,7 @@
       "searchText": "内置指令 v-once import { ref } from '@rue-js/rue' const message = ref('首次渲染') const count = ref(0) export default function demo() { return ( <section> <span v-once>{message.value}</span> <strong v-once>count: {count.value}</strong> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:51",
+      "id": "api/built-in-directives:44",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3414,7 +3337,7 @@
       "searchText": "内置指令 v-once jsx 等价写法通常是把静态内容提升到组件外部，或根据场景使用缓存： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:52",
+      "id": "api/built-in-directives:45",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3425,7 +3348,7 @@
       "searchText": "内置指令 v-once const staticmessage = <span>this will never change</span> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:53",
+      "id": "api/built-in-directives:46",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-once",
@@ -3436,7 +3359,7 @@
       "searchText": "内置指令 v-once 完整交互示例见 v-once 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:54",
+      "id": "api/built-in-directives:47",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3447,7 +3370,7 @@
       "searchText": "内置指令 v-memo v-memo api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:55",
+      "id": "api/built-in-directives:48",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3458,7 +3381,7 @@
       "searchText": "内置指令 v-memo 根据依赖数组缓存一段子树。只有依赖变化时，这段子树才会重新计算。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:56",
+      "id": "api/built-in-directives:49",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3469,7 +3392,7 @@
       "searchText": "内置指令 v-memo import { ref } from '@rue-js/rue' const selectedid = ref(1) const refreshcount = ref(0) const rows = [ { id: 1, name: 'alpha' }, { id: 2, name: 'beta' }, ] export default function demo() { return ( <section> {rows.map(row => ( <div key={row.id} v-memo={[row.id === selectedid.value]}> <span>{row.name}</span> <span>selected: {row.id === selectedid.value ? 'yes' : 'no'}</span> <span>refresh: {refreshcount.value}</span> </div> ))} <p v-memo={[selectedid.value]}>selected id: {selectedid.value}</p> </section> ) } api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:57",
+      "id": "api/built-in-directives:50",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3480,18 +3403,18 @@
       "searchText": "内置指令 v-memo 在 keyed 列表中，将 key 与 memo 放在同一个行根元素上。缓存按 key 随行保留：换位只移动原 dom，依赖数组中的值通过 object.is 逐项比较，未变化时跳过行内更新。key 不需要重复放入 memo 依赖数组；更换 key 会创建新行。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:58",
+      "id": "api/built-in-directives:51",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
       "title": "内置指令",
       "sectionTitle": "v-memo",
       "type": "paragraph",
-      "text": "v-memo 支持 map 列表及 v-for 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedId.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。",
-      "searchText": "内置指令 v-memo v-memo 支持 map 列表及 v-for 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedid.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。 api/built-in-directives"
+      "text": "v-memo 支持 map 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedId.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。",
+      "searchText": "内置指令 v-memo v-memo 支持 map 列表。应将需要触发行内容更新的值（例如 row.label、row.id === selectedid.value）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:59",
+      "id": "api/built-in-directives:52",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-memo",
@@ -3502,7 +3425,7 @@
       "searchText": "内置指令 v-memo 完整交互示例见 v-memo 指令页面。 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:60",
+      "id": "api/built-in-directives:53",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3513,7 +3436,7 @@
       "searchText": "内置指令 v-cloak v-cloak api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:61",
+      "id": "api/built-in-directives:54",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3524,7 +3447,7 @@
       "searchText": "内置指令 v-cloak rue 使用编译后的 jsx/tsx 运行，通常不需要 v-cloak。如果应用有自定义的首屏隐藏需求，可以用普通属性和 css 自行控制： api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:62",
+      "id": "api/built-in-directives:55",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#v-cloak",
@@ -3535,7 +3458,7 @@
       "searchText": "内置指令 v-cloak <div data-cloak={hydrated.value ? undefined : ''}>{content.value}</div> api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:63",
+      "id": "api/built-in-directives:56",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#directive-reference",
@@ -3546,15 +3469,15 @@
       "searchText": "内置指令 指令速查 指令速查 api/built-in-directives"
     },
     {
-      "id": "api/built-in-directives:64",
+      "id": "api/built-in-directives:57",
       "docId": "api/built-in-directives",
       "route": "/api/api/built-in-directives",
       "href": "/api/api/built-in-directives#directive-reference",
       "title": "内置指令",
       "sectionTitle": "指令速查",
       "type": "table",
-      "text": "| 指令 | Rue TSX 写法 | JSX 等价写法 | | ----------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text | | {msg.value} | | v-html | | | | v-show | | | | v-if | OK | {ok.value ? OK : null} | | v-else-if | Pending | 三元表达式的中间分支 | | v-else | Fallback | 三元表达式的兜底分支 | | v-for | | items.value.map(item => ) | | v-slot | 使用 JSX children / render props | | | v-pre | | 不参与 Rue 指令改写 | | v-once | {msg.value} | 静态提升或缓存 | | v-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + CSS |",
-      "searchText": "内置指令 指令速查 | 指令 | rue tsx 写法 | jsx 等价写法 | | ----------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text | | {msg.value} | | v-html | | | | v-show | | | | v-if | ok | {ok.value ? ok : null} | | v-else-if | pending | 三元表达式的中间分支 | | v-else | fallback | 三元表达式的兜底分支 | | v-for | | items.value.map(item => ) | | v-slot | 使用 jsx children / render props | | | v-pre | | 不参与 rue 指令改写 | | v-once | {msg.value} | 静态提升或缓存 | | v-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + css | api/built-in-directives"
+      "text": "| 指令 | Rue TSX 写法 | JSX 等价写法 | | ----------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text | | {msg.value} | | v-html | | | | v-show | | | | v-if | OK | {ok.value ? OK : null} | | v-else-if | Pending | 三元表达式的中间分支 | | v-else | Fallback | 三元表达式的兜底分支 | | v-slot | 使用 JSX children / render props | | | v-pre | | 不参与 Rue 指令改写 | | v-once | {msg.value} | 静态提升或缓存 | | v-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + CSS |",
+      "searchText": "内置指令 指令速查 | 指令 | rue tsx 写法 | jsx 等价写法 | | ----------- | -------------------------------------------------- | ----------------------------------------------------------------- | | v-text | | {msg.value} | | v-html | | | | v-show | | | | v-if | ok | {ok.value ? ok : null} | | v-else-if | pending | 三元表达式的中间分支 | | v-else | fallback | 三元表达式的兜底分支 | | v-slot | 使用 jsx children / render props | | | v-pre | | 不参与 rue 指令改写 | | v-once | {msg.value} | 静态提升或缓存 | | v-memo | | 根据依赖缓存子树 | | v-cloak | 通常不需要 | 自定义属性 + css | api/built-in-directives"
     },
     {
       "id": "api/built-in-special-attributes:0",
@@ -4455,8 +4378,8 @@
       "title": "内置特殊元素",
       "sectionTitle": "/",
       "type": "list",
-      "text": "另请参阅 - 指南 - 条件渲染中的 - 指南 - 列表渲染中的 - 指南 - 具名插槽",
-      "searchText": "内置特殊元素 / 另请参阅 - 指南 - 条件渲染中的 - 指南 - 列表渲染中的 - 指南 - 具名插槽 api/built-in-special-elements"
+      "text": "另请参阅 - 指南 - 条件渲染中的 - 指南 - 列表渲染中的多个元素 - 指南 - 具名插槽",
+      "searchText": "内置特殊元素 / 另请参阅 - 指南 - 条件渲染中的 - 指南 - 列表渲染中的多个元素 - 指南 - 具名插槽 api/built-in-special-elements"
     },
     {
       "id": "api/component-instance:0",
@@ -7579,8 +7502,8 @@
       "title": "API 参考",
       "sectionTitle": "内置指令",
       "type": "list",
-      "text": "v-text v-html v-show v-if v-else v-else-if v-for v-slot v-pre v-once v-memo",
-      "searchText": "api 参考 内置指令 v-text v-html v-show v-if v-else v-else-if v-for v-slot v-pre v-once v-memo api/index"
+      "text": "v-text v-html v-show v-if v-else v-else-if v-slot v-pre v-once v-memo",
+      "searchText": "api 参考 内置指令 v-text v-html v-show v-if v-else v-else-if v-slot v-pre v-once v-memo api/index"
     },
     {
       "id": "api/index:22",
@@ -7603,6 +7526,50 @@
       "type": "list",
       "text": "渲染函数 自定义元素",
       "searchText": "api 参考 高级 api 渲染函数 自定义元素 api/index"
+    },
+    {
+      "id": "api/mdx-detail-fixture:0",
+      "docId": "api/mdx-detail-fixture",
+      "route": "/api/api/mdx-detail-fixture",
+      "href": "/api/api/mdx-detail-fixture#-api-mdx-detail",
+      "title": "API MDX Detail",
+      "sectionTitle": "API MDX Detail",
+      "type": "heading",
+      "text": "API MDX Detail",
+      "searchText": "api mdx detail api mdx detail api mdx detail api/mdx-detail-fixture"
+    },
+    {
+      "id": "api/mdx-detail-fixture:1",
+      "docId": "api/mdx-detail-fixture",
+      "route": "/api/api/mdx-detail-fixture",
+      "href": "/api/api/mdx-detail-fixture#-api-mdx-detail",
+      "title": "API MDX Detail",
+      "sectionTitle": "API MDX Detail",
+      "type": "paragraph",
+      "text": "API content rendered from an MDX module.",
+      "searchText": "api mdx detail api mdx detail api content rendered from an mdx module. api/mdx-detail-fixture"
+    },
+    {
+      "id": "api/mdx-detail-fixture:2",
+      "docId": "api/mdx-detail-fixture",
+      "route": "/api/api/mdx-detail-fixture",
+      "href": "/api/api/mdx-detail-fixture#-api-mdx-detail",
+      "title": "API MDX Detail",
+      "sectionTitle": "API MDX Detail",
+      "type": "code",
+      "text": "pnpm create rue@latest",
+      "searchText": "api mdx detail api mdx detail pnpm create rue@latest api/mdx-detail-fixture"
+    },
+    {
+      "id": "api/mdx-detail-fixture:3",
+      "docId": "api/mdx-detail-fixture",
+      "route": "/api/api/mdx-detail-fixture",
+      "href": "/api/api/mdx-detail-fixture#-api-mdx-detail",
+      "title": "API MDX Detail",
+      "sectionTitle": "API MDX Detail",
+      "type": "code",
+      "text": "npm create rue@latest",
+      "searchText": "api mdx detail api mdx detail npm create rue@latest api/mdx-detail-fixture"
     },
     {
       "id": "api/reactivity-advanced:0",
@@ -9581,8 +9548,8 @@
       "title": "错误参考",
       "sectionTitle": "运行时错误",
       "type": "table",
-      "text": "| 错误信息 | 排查方法 | | --- | --- | | mountApp target was not found | 检查挂载选择器是否匹配页面中的容器，以及挂载时容器是否已存在。 | | mountApp target already has an app | 检查入口是否执行了两次。要更换应用，先卸载原实例。 | | Rue duplicate list key | 检查同一列表内的每一项是否有唯一且稳定的键。 | | Rue teleport target missing | 确认目标选择器和目标节点的创建时机。 | | Rue hydration mismatch | 按错误路径对照构建产物和浏览器中的节点，检查首屏条件、列表顺序及水合前的 DOM 修改。 |",
-      "searchText": "错误参考 运行时错误 | 错误信息 | 排查方法 | | --- | --- | | mountapp target was not found | 检查挂载选择器是否匹配页面中的容器，以及挂载时容器是否已存在。 | | mountapp target already has an app | 检查入口是否执行了两次。要更换应用，先卸载原实例。 | | rue duplicate list key | 检查同一列表内的每一项是否有唯一且稳定的键。 | | rue teleport target missing | 确认目标选择器和目标节点的创建时机。 | | rue hydration mismatch | 按错误路径对照构建产物和浏览器中的节点，检查首屏条件、列表顺序及水合前的 dom 修改。 | error-reference/index"
+      "text": "| 错误信息 | 排查方法 | | ------------------------------------ | ----------------------------------------------------------------------------------- | | mountApp target was not found | 检查挂载选择器是否匹配页面中的容器，以及挂载时容器是否已存在。 | | mountApp target already has an app | 检查入口是否执行了两次。要更换应用，先卸载原实例。 | | Rue duplicate list key | 检查同一列表内的每一项是否有唯一且稳定的键。 | | Rue teleport target missing | 确认目标选择器和目标节点的创建时机。 | | Rue hydration mismatch | 按错误路径对照构建产物和浏览器中的节点，检查首屏条件、列表顺序及水合前的 DOM 修改。 |",
+      "searchText": "错误参考 运行时错误 | 错误信息 | 排查方法 | | ------------------------------------ | ----------------------------------------------------------------------------------- | | mountapp target was not found | 检查挂载选择器是否匹配页面中的容器，以及挂载时容器是否已存在。 | | mountapp target already has an app | 检查入口是否执行了两次。要更换应用，先卸载原实例。 | | rue duplicate list key | 检查同一列表内的每一项是否有唯一且稳定的键。 | | rue teleport target missing | 确认目标选择器和目标节点的创建时机。 | | rue hydration mismatch | 按错误路径对照构建产物和浏览器中的节点，检查首屏条件、列表顺序及水合前的 dom 修改。 | error-reference/index"
     },
     {
       "id": "error-reference/index:4",
@@ -9614,8 +9581,8 @@
       "title": "错误参考",
       "sectionTitle": "编译器错误",
       "type": "table",
-      "text": "| 错误信息 | 排查方法 | | --- | --- | | Rue SSR/claim requires shallow destructured props | 将嵌套解构改为先读取顶层属性，再在组件内部读取子属性。 | | Rue compiler left residual JSX | 根据报错位置找到未转换的 JSX，检查它所在的表达式，将复杂的子树提取为独立组件。 |",
-      "searchText": "错误参考 编译器错误 | 错误信息 | 排查方法 | | --- | --- | | rue ssr/claim requires shallow destructured props | 将嵌套解构改为先读取顶层属性，再在组件内部读取子属性。 | | rue compiler left residual jsx | 根据报错位置找到未转换的 jsx，检查它所在的表达式，将复杂的子树提取为独立组件。 | error-reference/index"
+      "text": "| 错误信息 | 排查方法 | | --------------------------------------------------- | ------------------------------------------------------------------------------ | | Rue SSR/claim requires shallow destructured props | 将嵌套解构改为先读取顶层属性，再在组件内部读取子属性。 | | Rue compiler left residual JSX | 根据报错位置找到未转换的 JSX，检查它所在的表达式，将复杂的子树提取为独立组件。 |",
+      "searchText": "错误参考 编译器错误 | 错误信息 | 排查方法 | | --------------------------------------------------- | ------------------------------------------------------------------------------ | | rue ssr/claim requires shallow destructured props | 将嵌套解构改为先读取顶层属性，再在组件内部读取子属性。 | | rue compiler left residual jsx | 根据报错位置找到未转换的 jsx，检查它所在的表达式，将复杂的子树提取为独立组件。 | error-reference/index"
     },
     {
       "id": "getting-started:0",
@@ -10076,8 +10043,8 @@
       "title": "术语表",
       "sectionTitle": "指令",
       "type": "paragraph",
-      "text": "指令是 Rue 在编译时处理的 JSX 属性，统一使用 v- 前缀，例如 v-if、v-show 和 v-for。",
-      "searchText": "术语表 指令 指令是 rue 在编译时处理的 jsx 属性，统一使用 v- 前缀，例如 v-if、v-show 和 v-for。 glossary/index"
+      "text": "指令是 Rue 在编译时处理的 JSX 属性，统一使用 v- 前缀，例如 v-if 和 v-show。",
+      "searchText": "术语表 指令 指令是 rue 在编译时处理的 jsx 属性，统一使用 v- 前缀，例如 v-if 和 v-show。 glossary/index"
     },
     {
       "id": "glossary/index:34",
@@ -10274,8 +10241,8 @@
       "title": "术语表",
       "sectionTitle": "片段",
       "type": "paragraph",
-      "text": "片段也被模板编译器用作包装多个动态节点的一种方式，例如通过 v-for 或 v-if 创建的节点。这允许编译产物把额外的结构信息传给运行时更新边界。其中大部分是内部处理的，但你可能会直接遇到的一个地方是在带有 v-for 的 标签上使用 key。在这种情况下，key 会被关联到这组片段内容的公开边界上。",
-      "searchText": "术语表 片段 片段也被模板编译器用作包装多个动态节点的一种方式，例如通过 v-for 或 v-if 创建的节点。这允许编译产物把额外的结构信息传给运行时更新边界。其中大部分是内部处理的，但你可能会直接遇到的一个地方是在带有 v-for 的 标签上使用 key。在这种情况下，key 会被关联到这组片段内容的公开边界上。 glossary/index"
+      "text": "在列表中，可以用带有 key 的 把多个兄弟节点作为一组渲染和移动。",
+      "searchText": "术语表 片段 在列表中，可以用带有 key 的 把多个兄弟节点作为一组渲染和移动。 glossary/index"
     },
     {
       "id": "glossary/index:52",
@@ -16170,8 +16137,8 @@
       "title": "TransitionGroup (过渡组)",
       "sectionTitle": "进入/离开过渡 (Enter / Leave Transitions)",
       "type": "paragraph",
-      "text": "以下是对 v-for 列表应用进入/离开过渡的示例：",
-      "searchText": "transitiongroup (过渡组) 进入/离开过渡 (enter / leave transitions) 以下是对 v-for 列表应用进入/离开过渡的示例： guide/built-ins/transition-group"
+      "text": "以下是对 .map() 列表应用进入/离开过渡的示例：",
+      "searchText": "transitiongroup (过渡组) 进入/离开过渡 (enter / leave transitions) 以下是对 .map() 列表应用进入/离开过渡的示例： guide/built-ins/transition-group"
     },
     {
       "id": "guide/built-ins/transition-group:10",
@@ -16401,8 +16368,8 @@
       "title": "Transition (过渡)",
       "sectionTitle": "Transition (过渡)",
       "type": "list",
-      "text": "用于在 v-for 列表中插入、移除或移动元素或组件时应用动画。这将在 下一章 中介绍。",
-      "searchText": "transition (过渡) transition (过渡) 用于在 v-for 列表中插入、移除或移动元素或组件时应用动画。这将在 下一章 中介绍。 guide/built-ins/transition"
+      "text": "用于在 .map() 列表中插入、移除或移动元素或组件时应用动画。这将在 下一章 中介绍。",
+      "searchText": "transition (过渡) transition (过渡) 用于在 .map() 列表中插入、移除或移动元素或组件时应用动画。这将在 下一章 中介绍。 guide/built-ins/transition"
     },
     {
       "id": "guide/built-ins/transition:4",
@@ -23452,8 +23419,8 @@
       "title": "组件基础",
       "sectionTitle": "传递 Props",
       "type": "paragraph",
-      "text": "然后使用 v-for 为每篇文章渲染一个组件：",
-      "searchText": "组件基础 传递 props 然后使用 v-for 为每篇文章渲染一个组件： guide/essentials/component-basics"
+      "text": "然后使用 .map() 为每篇文章渲染一个组件：",
+      "searchText": "组件基础 传递 props 然后使用 .map() 为每篇文章渲染一个组件： guide/essentials/component-basics"
     },
     {
       "id": "guide/essentials/component-basics:25",
@@ -23463,8 +23430,8 @@
       "title": "组件基础",
       "sectionTitle": "传递 Props",
       "type": "code",
-      "text": "<BlogPost v-for=\"post in posts\" key={post.id} title={post.title} />",
-      "searchText": "组件基础 传递 props <blogpost v-for=\"post in posts\" key={post.id} title={post.title} /> guide/essentials/component-basics"
+      "text": "{posts.value.map(post => <BlogPost key={post.id} title={post.title} />)}",
+      "searchText": "组件基础 传递 props {posts.value.map(post => <blogpost key={post.id} title={post.title} />)} guide/essentials/component-basics"
     },
     {
       "id": "guide/essentials/component-basics:26",
@@ -23540,8 +23507,8 @@
       "title": "组件基础",
       "sectionTitle": "监听事件",
       "type": "code",
-      "text": "<div style={{ fontSize: postFontSize.value + 'em' }}> <BlogPost v-for=\"post in posts\" key={post.id} title={post.title} /> </div>",
-      "searchText": "组件基础 监听事件 <div style={{ fontsize: postfontsize.value + 'em' }}> <blogpost v-for=\"post in posts\" key={post.id} title={post.title} /> </div> guide/essentials/component-basics"
+      "text": "<div style={{ fontSize: postFontSize.value + 'em' }}> {posts.value.map(post => <BlogPost key={post.id} title={post.title} />)} </div>",
+      "searchText": "组件基础 监听事件 <div style={{ fontsize: postfontsize.value + 'em' }}> {posts.value.map(post => <blogpost key={post.id} title={post.title} />)} </div> guide/essentials/component-basics"
     },
     {
       "id": "guide/essentials/component-basics:33",
@@ -23771,8 +23738,8 @@
       "title": "组件基础",
       "sectionTitle": "动态组件",
       "type": "code",
-      "text": "import { Component, ref, type FC } from '@rue-js/rue' import HomeTab from './HomeTab' import PostsTab from './PostsTab' import ArchiveTab from './ArchiveTab' const tabs = { HomeTab, PostsTab, ArchiveTab, } const App: FC = () => { const currentTab = ref<keyof typeof tabs>('HomeTab') return ( <Component is={currentTab.value} registry={{ HomeTab, PostsTab, ArchiveTab }} /> ) }",
-      "searchText": "组件基础 动态组件 import { component, ref, type fc } from '@rue-js/rue' import hometab from './hometab' import poststab from './poststab' import archivetab from './archivetab' const tabs = { hometab, poststab, archivetab, } const app: fc = () => { const currenttab = ref<keyof typeof tabs>('hometab') return ( <component is={currenttab.value} registry={{ hometab, poststab, archivetab }} /> ) } guide/essentials/component-basics"
+      "text": "import { Component, ref, type FC } from '@rue-js/rue' import HomeTab from './HomeTab' import PostsTab from './PostsTab' import ArchiveTab from './ArchiveTab' const tabs = { HomeTab, PostsTab, ArchiveTab, } const App: FC = () => { const currentTab = ref<keyof typeof tabs>('HomeTab') return <Component is={currentTab.value} registry={{ HomeTab, PostsTab, ArchiveTab }} /> }",
+      "searchText": "组件基础 动态组件 import { component, ref, type fc } from '@rue-js/rue' import hometab from './hometab' import poststab from './poststab' import archivetab from './archivetab' const tabs = { hometab, poststab, archivetab, } const app: fc = () => { const currenttab = ref<keyof typeof tabs>('hometab') return <component is={currenttab.value} registry={{ hometab, poststab, archivetab }} /> } guide/essentials/component-basics"
     },
     {
       "id": "guide/essentials/component-basics:56",
@@ -24702,7 +24669,7 @@
       "id": "guide/essentials/conditional:46",
       "docId": "guide/essentials/conditional",
       "route": "/guide/guide/essentials/conditional",
-      "href": "/guide/guide/essentials/conditional#v-if-with-v-for",
+      "href": "/guide/guide/essentials/conditional#v-if-with-list",
       "title": "条件渲染",
       "sectionTitle": "条件渲染与列表渲染",
       "type": "heading",
@@ -24713,7 +24680,7 @@
       "id": "guide/essentials/conditional:47",
       "docId": "guide/essentials/conditional",
       "route": "/guide/guide/essentials/conditional",
-      "href": "/guide/guide/essentials/conditional#v-if-with-v-for",
+      "href": "/guide/guide/essentials/conditional#v-if-with-list",
       "title": "条件渲染",
       "sectionTitle": "条件渲染与列表渲染",
       "type": "paragraph",
@@ -25069,8 +25036,8 @@
       "title": "事件处理",
       "sectionTitle": "控制默认行为与事件传播",
       "type": "code",
-      "text": "<form onSubmit={event => { event.preventDefault() save() }}> <button type=\"submit\">保存</button> </form>",
-      "searchText": "事件处理 控制默认行为与事件传播 <form onsubmit={event => { event.preventdefault() save() }}> <button type=\"submit\">保存</button> </form> guide/essentials/event-handling"
+      "text": "<form onSubmit={event => { event.preventDefault() save() }} > <button type=\"submit\">保存</button> </form>",
+      "searchText": "事件处理 控制默认行为与事件传播 <form onsubmit={event => { event.preventdefault() save() }} > <button type=\"submit\">保存</button> </form> guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:24",
@@ -25091,8 +25058,8 @@
       "title": "事件处理",
       "sectionTitle": "控制默认行为与事件传播",
       "type": "code",
-      "text": "<div onClick={openDetails}> <button onClick={event => { event.stopPropagation() removeItem() }}>删除</button> </div>",
-      "searchText": "事件处理 控制默认行为与事件传播 <div onclick={opendetails}> <button onclick={event => { event.stoppropagation() removeitem() }}>删除</button> </div> guide/essentials/event-handling"
+      "text": "<div onClick={openDetails}> <button onClick={event => { event.stopPropagation() removeItem() }} > 删除 </button> </div>",
+      "searchText": "事件处理 控制默认行为与事件传播 <div onclick={opendetails}> <button onclick={event => { event.stoppropagation() removeitem() }} > 删除 </button> </div> guide/essentials/event-handling"
     },
     {
       "id": "guide/essentials/event-handling:26",
@@ -26440,7 +26407,7 @@
       "id": "guide/essentials/list:1",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "heading",
@@ -26451,7 +26418,7 @@
       "id": "guide/essentials/list:2",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "paragraph",
@@ -26462,7 +26429,7 @@
       "id": "guide/essentials/list:3",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "code",
@@ -26473,7 +26440,7 @@
       "id": "guide/essentials/list:4",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "paragraph",
@@ -26484,7 +26451,7 @@
       "id": "guide/essentials/list:5",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "code",
@@ -26495,7 +26462,7 @@
       "id": "guide/essentials/list:6",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "paragraph",
@@ -26506,7 +26473,7 @@
       "id": "guide/essentials/list:7",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "code",
@@ -26517,7 +26484,7 @@
       "id": "guide/essentials/list:8",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "paragraph",
@@ -26528,7 +26495,7 @@
       "id": "guide/essentials/list:9",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "code",
@@ -26539,7 +26506,7 @@
       "id": "guide/essentials/list:10",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "paragraph",
@@ -26550,7 +26517,7 @@
       "id": "guide/essentials/list:11",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for",
+      "href": "/guide/guide/essentials/list#list",
       "title": "列表渲染",
       "sectionTitle": "渲染列表",
       "type": "code",
@@ -26561,7 +26528,7 @@
       "id": "guide/essentials/list:12",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-an-object",
+      "href": "/guide/guide/essentials/list#list-with-an-object",
       "title": "列表渲染",
       "sectionTitle": "遍历对象",
       "type": "heading",
@@ -26572,7 +26539,7 @@
       "id": "guide/essentials/list:13",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-an-object",
+      "href": "/guide/guide/essentials/list#list-with-an-object",
       "title": "列表渲染",
       "sectionTitle": "遍历对象",
       "type": "paragraph",
@@ -26583,7 +26550,7 @@
       "id": "guide/essentials/list:14",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-an-object",
+      "href": "/guide/guide/essentials/list#list-with-an-object",
       "title": "列表渲染",
       "sectionTitle": "遍历对象",
       "type": "code",
@@ -26594,7 +26561,7 @@
       "id": "guide/essentials/list:15",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-an-object",
+      "href": "/guide/guide/essentials/list#list-with-an-object",
       "title": "列表渲染",
       "sectionTitle": "遍历对象",
       "type": "paragraph",
@@ -26605,7 +26572,7 @@
       "id": "guide/essentials/list:16",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-an-object",
+      "href": "/guide/guide/essentials/list#list-with-an-object",
       "title": "列表渲染",
       "sectionTitle": "遍历对象",
       "type": "code",
@@ -26616,7 +26583,7 @@
       "id": "guide/essentials/list:17",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-an-object",
+      "href": "/guide/guide/essentials/list#list-with-an-object",
       "title": "列表渲染",
       "sectionTitle": "遍历对象",
       "type": "paragraph",
@@ -26627,7 +26594,7 @@
       "id": "guide/essentials/list:18",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-an-object",
+      "href": "/guide/guide/essentials/list#list-with-an-object",
       "title": "列表渲染",
       "sectionTitle": "遍历对象",
       "type": "code",
@@ -26638,7 +26605,7 @@
       "id": "guide/essentials/list:19",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-range",
+      "href": "/guide/guide/essentials/list#list-with-a-range",
       "title": "列表渲染",
       "sectionTitle": "使用范围",
       "type": "heading",
@@ -26649,7 +26616,7 @@
       "id": "guide/essentials/list:20",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-range",
+      "href": "/guide/guide/essentials/list#list-with-a-range",
       "title": "列表渲染",
       "sectionTitle": "使用范围",
       "type": "paragraph",
@@ -26660,7 +26627,7 @@
       "id": "guide/essentials/list:21",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-range",
+      "href": "/guide/guide/essentials/list#list-with-a-range",
       "title": "列表渲染",
       "sectionTitle": "使用范围",
       "type": "code",
@@ -26671,7 +26638,7 @@
       "id": "guide/essentials/list:22",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-range",
+      "href": "/guide/guide/essentials/list#list-with-a-range",
       "title": "列表渲染",
       "sectionTitle": "使用范围",
       "type": "paragraph",
@@ -26682,7 +26649,7 @@
       "id": "guide/essentials/list:23",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-on-template",
+      "href": "/guide/guide/essentials/list#multiple-elements",
       "title": "列表渲染",
       "sectionTitle": "渲染多个元素",
       "type": "heading",
@@ -26693,7 +26660,7 @@
       "id": "guide/essentials/list:24",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-on-template",
+      "href": "/guide/guide/essentials/list#multiple-elements",
       "title": "列表渲染",
       "sectionTitle": "渲染多个元素",
       "type": "paragraph",
@@ -26704,7 +26671,7 @@
       "id": "guide/essentials/list:25",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-on-template",
+      "href": "/guide/guide/essentials/list#multiple-elements",
       "title": "列表渲染",
       "sectionTitle": "渲染多个元素",
       "type": "code",
@@ -26715,7 +26682,7 @@
       "id": "guide/essentials/list:26",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-v-if",
+      "href": "/guide/guide/essentials/list#list-with-v-if",
       "title": "列表渲染",
       "sectionTitle": "条件列表渲染",
       "type": "heading",
@@ -26726,7 +26693,7 @@
       "id": "guide/essentials/list:27",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-v-if",
+      "href": "/guide/guide/essentials/list#list-with-v-if",
       "title": "列表渲染",
       "sectionTitle": "条件列表渲染",
       "type": "paragraph",
@@ -26902,7 +26869,7 @@
       "id": "guide/essentials/list:43",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-component",
+      "href": "/guide/guide/essentials/list#list-with-a-component",
       "title": "列表渲染",
       "sectionTitle": "与组件一起使用",
       "type": "heading",
@@ -26913,7 +26880,7 @@
       "id": "guide/essentials/list:44",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-component",
+      "href": "/guide/guide/essentials/list#list-with-a-component",
       "title": "列表渲染",
       "sectionTitle": "与组件一起使用",
       "type": "blockquote",
@@ -26924,7 +26891,7 @@
       "id": "guide/essentials/list:45",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-component",
+      "href": "/guide/guide/essentials/list#list-with-a-component",
       "title": "列表渲染",
       "sectionTitle": "与组件一起使用",
       "type": "paragraph",
@@ -26935,7 +26902,7 @@
       "id": "guide/essentials/list:46",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-component",
+      "href": "/guide/guide/essentials/list#list-with-a-component",
       "title": "列表渲染",
       "sectionTitle": "与组件一起使用",
       "type": "code",
@@ -26946,7 +26913,7 @@
       "id": "guide/essentials/list:47",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-component",
+      "href": "/guide/guide/essentials/list#list-with-a-component",
       "title": "列表渲染",
       "sectionTitle": "与组件一起使用",
       "type": "paragraph",
@@ -26957,7 +26924,7 @@
       "id": "guide/essentials/list:48",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-component",
+      "href": "/guide/guide/essentials/list#list-with-a-component",
       "title": "列表渲染",
       "sectionTitle": "与组件一起使用",
       "type": "code",
@@ -26968,7 +26935,7 @@
       "id": "guide/essentials/list:49",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-component",
+      "href": "/guide/guide/essentials/list#list-with-a-component",
       "title": "列表渲染",
       "sectionTitle": "与组件一起使用",
       "type": "paragraph",
@@ -26979,7 +26946,7 @@
       "id": "guide/essentials/list:50",
       "docId": "guide/essentials/list",
       "route": "/guide/guide/essentials/list",
-      "href": "/guide/guide/essentials/list#v-for-with-a-component",
+      "href": "/guide/guide/essentials/list#list-with-a-component",
       "title": "列表渲染",
       "sectionTitle": "与组件一起使用",
       "type": "paragraph",
@@ -27661,6 +27628,61 @@
       "id": "guide/essentials/template-refs:12",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
+      "href": "/guide/guide/essentials/template-refs#fragment-refs",
+      "title": "模板引用",
+      "sectionTitle": "Fragment 上的引用",
+      "type": "heading",
+      "text": "Fragment 上的引用",
+      "searchText": "模板引用 fragment 上的引用 fragment 上的引用 guide/essentials/template-refs"
+    },
+    {
+      "id": "guide/essentials/template-refs:13",
+      "docId": "guide/essentials/template-refs",
+      "route": "/guide/guide/essentials/template-refs",
+      "href": "/guide/guide/essentials/template-refs#fragment-refs",
+      "title": "模板引用",
+      "sectionTitle": "Fragment 上的引用",
+      "type": "paragraph",
+      "text": "需要同时访问多个元素时，可以给显式导入的 绑定 ref。它不会添加包装元素。<>... 简写不能传入属性。",
+      "searchText": "模板引用 fragment 上的引用 需要同时访问多个元素时，可以给显式导入的 绑定 ref。它不会添加包装元素。<>... 简写不能传入属性。 guide/essentials/template-refs"
+    },
+    {
+      "id": "guide/essentials/template-refs:14",
+      "docId": "guide/essentials/template-refs",
+      "route": "/guide/guide/essentials/template-refs",
+      "href": "/guide/guide/essentials/template-refs#fragment-refs",
+      "title": "模板引用",
+      "sectionTitle": "Fragment 上的引用",
+      "type": "code",
+      "text": "import { Fragment, onMounted, useRef } from '@rue-js/rue' function MessageList({ messages }: { messages: { id: number; text: string }[] }) { const articles = useRef<readonly Element[] | null>(null) onMounted(() => { const first = articles.current?.[0] if (first instanceof HTMLElement) first.focus() }) return ( <Fragment ref={articles}> {messages.map(msg => ( <article key={msg.id} tabIndex={-1}> {msg.text} </article> ))} </Fragment> ) }",
+      "searchText": "模板引用 fragment 上的引用 import { fragment, onmounted, useref } from '@rue-js/rue' function messagelist({ messages }: { messages: { id: number; text: string }[] }) { const articles = useref<readonly element[] | null>(null) onmounted(() => { const first = articles.current?.[0] if (first instanceof htmlelement) first.focus() }) return ( <fragment ref={articles}> {messages.map(msg => ( <article key={msg.id} tabindex={-1}> {msg.text} </article> ))} </fragment> ) } guide/essentials/template-refs"
+    },
+    {
+      "id": "guide/essentials/template-refs:15",
+      "docId": "guide/essentials/template-refs",
+      "route": "/guide/guide/essentials/template-refs",
+      "href": "/guide/guide/essentials/template-refs#fragment-refs",
+      "title": "模板引用",
+      "sectionTitle": "Fragment 上的引用",
+      "type": "paragraph",
+      "text": "current 按 DOM 顺序包含顶层元素。嵌套 Fragment 和多根组件渲染出的顶层元素也会包含在内。文本、注释和元素内部的后代不计入集合。",
+      "searchText": "模板引用 fragment 上的引用 current 按 dom 顺序包含顶层元素。嵌套 fragment 和多根组件渲染出的顶层元素也会包含在内。文本、注释和元素内部的后代不计入集合。 guide/essentials/template-refs"
+    },
+    {
+      "id": "guide/essentials/template-refs:16",
+      "docId": "guide/essentials/template-refs",
+      "route": "/guide/guide/essentials/template-refs",
+      "href": "/guide/guide/essentials/template-refs#fragment-refs",
+      "title": "模板引用",
+      "sectionTitle": "Fragment 上的引用",
+      "type": "list",
+      "text": "挂载后，没有元素时得到空数组。增删或重排节点时，Rue 原地更新同一个数组。请将它视为只读集合，需要快照时使用 Array.from(articles.current ?? [])。 初始元素在挂载时可用。Rue 在更新 DOM 时同步集合。修改列表数据后，如果渲染还在队列中，可以用 await nextTick() 等待这次渲染完成。数组变化不会触发响应式更新。 集合跟随 Rue 的渲染结果。直接调用原生 DOM 方法增删或移动元素不会通知 Rue，请通过更新数据来调整列表。 卸载时，Rue 清空数组并将 current 设为 null。函数 ref 在挂载时收到数组，在卸载时收到 null，列表变化不会重复调用它。",
+      "searchText": "模板引用 fragment 上的引用 挂载后，没有元素时得到空数组。增删或重排节点时，rue 原地更新同一个数组。请将它视为只读集合，需要快照时使用 array.from(articles.current ?? [])。 初始元素在挂载时可用。rue 在更新 dom 时同步集合。修改列表数据后，如果渲染还在队列中，可以用 await nexttick() 等待这次渲染完成。数组变化不会触发响应式更新。 集合跟随 rue 的渲染结果。直接调用原生 dom 方法增删或移动元素不会通知 rue，请通过更新数据来调整列表。 卸载时，rue 清空数组并将 current 设为 null。函数 ref 在挂载时收到数组，在卸载时收到 null，列表变化不会重复调用它。 guide/essentials/template-refs"
+    },
+    {
+      "id": "guide/essentials/template-refs:17",
+      "docId": "guide/essentials/template-refs",
+      "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#ref-on-component",
       "title": "模板引用",
       "sectionTitle": "组件上的引用",
@@ -27669,7 +27691,7 @@
       "searchText": "模板引用 组件上的引用 组件上的引用 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:13",
+      "id": "guide/essentials/template-refs:18",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#ref-on-component",
@@ -27680,7 +27702,7 @@
       "searchText": "模板引用 组件上的引用 本部分假设你了解 组件。如果你还不熟悉，可以跳过并在之后回来查看。 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:14",
+      "id": "guide/essentials/template-refs:19",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#ref-on-component",
@@ -27691,7 +27713,7 @@
       "searchText": "模板引用 组件上的引用 ref 也可以在子组件上使用。在这种情况下，引用将是组件实例： guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:15",
+      "id": "guide/essentials/template-refs:20",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#ref-on-component",
@@ -27702,7 +27724,7 @@
       "searchText": "模板引用 组件上的引用 import { onmounted, useref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' import child from './child' type childexpose = { focus: () => void } const parent: fc = () => { const childref = useref<childexpose>() onmounted(() => { // childref.current 将持有 <child /> 的实例 // 可以访问子组件的公开方法和属性 childref.current?.focus() }) return <child ref={childref} /> } guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:16",
+      "id": "guide/essentials/template-refs:21",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#ref-on-component",
@@ -27713,7 +27735,7 @@
       "searchText": "模板引用 组件上的引用 被引用的实例将与子组件的 this 相同，这意味着父组件可以完全访问子组件的每个属性和方法。这使得在父子之间创建紧密耦合的实现细节变得容易，因此组件引用应该只在绝对需要时使用——在大多数情况下，你应该首先尝试使用标准的 props 和 emit 接口来实现父子交互。 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:17",
+      "id": "guide/essentials/template-refs:22",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#exposing-public-interface",
@@ -27724,7 +27746,7 @@
       "searchText": "模板引用 暴露公共接口 暴露公共接口 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:18",
+      "id": "guide/essentials/template-refs:23",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#exposing-public-interface",
@@ -27735,7 +27757,7 @@
       "searchText": "模板引用 暴露公共接口 默认情况下，组件是私有的：引用子组件的父组件无法访问任何东西，除非子组件选择使用导出暴露公共接口： guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:19",
+      "id": "guide/essentials/template-refs:24",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#exposing-public-interface",
@@ -27746,7 +27768,7 @@
       "searchText": "模板引用 暴露公共接口 import { ref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' // 子组件 const child: fc = () => { const a = 1 const b = ref(2) // 通过命名导出暴露公共接口 // 父组件可以通过 ref 访问这些值 return <div>子组件</div> } // 暴露给父组件的公共属性 export type childexpose = { a: number b: number } export default child guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:20",
+      "id": "guide/essentials/template-refs:25",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#exposing-public-interface",
@@ -27757,7 +27779,7 @@
       "searchText": "模板引用 暴露公共接口 当父组件通过模板引用获取此组件的实例时，获取的实例将具有 { a: number, b: number } 的形状（refs 会自动解包，就像普通实例上一样）。 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:21",
+      "id": "guide/essentials/template-refs:26",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#exposing-public-interface",
@@ -27768,7 +27790,7 @@
       "searchText": "模板引用 暴露公共接口 注意，必须在任何异步操作之前完成暴露。否则，在 await 操作之后暴露的属性和方法将不可访问。 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:22",
+      "id": "guide/essentials/template-refs:27",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#exposing-public-interface",
@@ -27779,10 +27801,10 @@
       "searchText": "模板引用 暴露公共接口 另请参见：为组件模板引用添加类型 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:23",
+      "id": "guide/essentials/template-refs:28",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
-      "href": "/guide/guide/essentials/template-refs#refs-inside-v-for",
+      "href": "/guide/guide/essentials/template-refs#refs-inside-list",
       "title": "模板引用",
       "sectionTitle": "列表中的引用",
       "type": "heading",
@@ -27790,10 +27812,10 @@
       "searchText": "模板引用 列表中的引用 列表中的引用 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:24",
+      "id": "guide/essentials/template-refs:29",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
-      "href": "/guide/guide/essentials/template-refs#refs-inside-v-for",
+      "href": "/guide/guide/essentials/template-refs#refs-inside-list",
       "title": "模板引用",
       "sectionTitle": "列表中的引用",
       "type": "paragraph",
@@ -27801,10 +27823,10 @@
       "searchText": "模板引用 列表中的引用 当在列表渲染中使用 ref 时，相应的 ref 应该包含一个数组值，在挂载后会被填充元素： guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:25",
+      "id": "guide/essentials/template-refs:30",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
-      "href": "/guide/guide/essentials/template-refs#refs-inside-v-for",
+      "href": "/guide/guide/essentials/template-refs#refs-inside-list",
       "title": "模板引用",
       "sectionTitle": "列表中的引用",
       "type": "code",
@@ -27812,10 +27834,10 @@
       "searchText": "模板引用 列表中的引用 import { onmounted, useref } from '@rue-js/rue' import type { fc } from '@rue-js/rue' const listwithrefs: fc = () => { const list = [ { id: 1, name: '项目 1' }, { id: 2, name: '项目 2' }, { id: 3, name: '项目 3' }, ] const itemrefs = useref<array<htmllielement | null>>([]) onmounted(() => { console.log(itemrefs.current) // [li, li, li] }) return ( <ul> {list.map((item, index) => ( <li key={item.id} ref={el => { if (itemrefs.current) itemrefs.current[index] = el }} > {item.name} </li> ))} </ul> ) } guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:26",
+      "id": "guide/essentials/template-refs:31",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
-      "href": "/guide/guide/essentials/template-refs#refs-inside-v-for",
+      "href": "/guide/guide/essentials/template-refs#refs-inside-list",
       "title": "模板引用",
       "sectionTitle": "列表中的引用",
       "type": "paragraph",
@@ -27823,10 +27845,10 @@
       "searchText": "模板引用 列表中的引用 需要注意的是，ref 数组不保证与源数组顺序相同。 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:27",
+      "id": "guide/essentials/template-refs:32",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
-      "href": "/guide/guide/essentials/template-refs#refs-inside-v-for",
+      "href": "/guide/guide/essentials/template-refs#refs-inside-list",
       "title": "模板引用",
       "sectionTitle": "列表中的引用",
       "type": "paragraph",
@@ -27834,7 +27856,7 @@
       "searchText": "模板引用 列表中的引用 另外，useref() 里的数组只是一个命令式容器；写入它不会触发重新渲染。 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:28",
+      "id": "guide/essentials/template-refs:33",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#function-refs",
@@ -27845,7 +27867,7 @@
       "searchText": "模板引用 函数式引用 函数式引用 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:29",
+      "id": "guide/essentials/template-refs:34",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#function-refs",
@@ -27856,7 +27878,7 @@
       "searchText": "模板引用 函数式引用 除了把 ref 绑定到 useref() 返回的对象，ref 属性也可以直接绑定到一个函数。该函数会在挂载和更新时收到元素引用，在卸载时再次以 null 调用： guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:30",
+      "id": "guide/essentials/template-refs:35",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#function-refs",
@@ -27867,7 +27889,7 @@
       "searchText": "模板引用 函数式引用 const elementref = useref<htmlinputelement>() return ( <input ref={el => { elementref.current = el ?? undefined }} /> ) guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:31",
+      "id": "guide/essentials/template-refs:36",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#function-refs",
@@ -27878,7 +27900,7 @@
       "searchText": "模板引用 函数式引用 这样你可以完全控制引用存储方式。当然，你也可以使用方法代替内联函数。 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:32",
+      "id": "guide/essentials/template-refs:37",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#cleanup-function",
@@ -27889,7 +27911,7 @@
       "searchText": "模板引用 清理函数 清理函数 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:33",
+      "id": "guide/essentials/template-refs:38",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#cleanup-function",
@@ -27900,7 +27922,7 @@
       "searchText": "模板引用 清理函数 函数 ref 的返回值不会被运行时使用。若要在元素卸载时清理，请在回调收到 null 时处理： guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:34",
+      "id": "guide/essentials/template-refs:39",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#cleanup-function",
@@ -27911,7 +27933,7 @@
       "searchText": "模板引用 清理函数 const itemlist: fc = () => { const itemrefs = new map<number, htmllielement>() const setitemref = (id: number) => (el: htmllielement | null) => { if (!el) { itemrefs.delete(id) return } itemrefs.set(id, el) } return ( <ul> {items.value.map(item => ( <li key={item.id} ref={setitemref(item.id)}> {item.name} </li> ))} </ul> ) } guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:35",
+      "id": "guide/essentials/template-refs:40",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#referencing-component-methods",
@@ -27922,7 +27944,7 @@
       "searchText": "模板引用 引用组件实例的方法 引用组件实例的方法 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:36",
+      "id": "guide/essentials/template-refs:41",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#referencing-component-methods",
@@ -27933,7 +27955,7 @@
       "searchText": "模板引用 引用组件实例的方法 当你需要调用子组件的方法时，模板引用特别有用： guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:37",
+      "id": "guide/essentials/template-refs:42",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#referencing-component-methods",
@@ -27944,7 +27966,7 @@
       "searchText": "模板引用 引用组件实例的方法 import { useref } from '@rue-js/rue' type childexpose = { dosomething: () => string } // 子组件 const childcomponent: fc = () => { const internaldata = ref('内部数据') const dosomething = () => { console.log('做点什么') return internaldata.value } // 暴露给父组件的方法 return <div>子组件</div> } // 父组件 const parentcomponent: fc = () => { const childref = useref<childexpose>() const handleclick = () => { // 调用子组件的方法 const result = childref.current?.dosomething() console.log('结果：', result) } return ( <div> <childcomponent ref={childref} /> <button onclick={handleclick}>调用子组件方法</button> </div> ) } guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:38",
+      "id": "guide/essentials/template-refs:43",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#refs-and-reactive-objects",
@@ -27955,7 +27977,7 @@
       "searchText": "模板引用 引用与响应式对象 引用与响应式对象 guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:39",
+      "id": "guide/essentials/template-refs:44",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#refs-and-reactive-objects",
@@ -27966,7 +27988,7 @@
       "searchText": "模板引用 引用与响应式对象 模板引用可保存在普通对象中；dom 引用不需要响应式代理： guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:40",
+      "id": "guide/essentials/template-refs:45",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#refs-and-reactive-objects",
@@ -27977,7 +27999,7 @@
       "searchText": "模板引用 引用与响应式对象 const mycomponent: fc = () => { const refs = { input: null as htmlinputelement | null, button: null as htmlbuttonelement | null, } onmounted(() => { refs.input?.focus() refs.button?.click() }) return ( <div> <input ref={el => { refs.input = el }} /> <button ref={el => { refs.button = el }} > 按钮 </button> </div> ) } guide/essentials/template-refs"
     },
     {
-      "id": "guide/essentials/template-refs:41",
+      "id": "guide/essentials/template-refs:46",
       "docId": "guide/essentials/template-refs",
       "route": "/guide/guide/essentials/template-refs",
       "href": "/guide/guide/essentials/template-refs#refs-and-reactive-objects",
@@ -31867,8 +31889,8 @@
       "title": "渲染机制",
       "sectionTitle": "树扁平化与区间更新",
       "type": "paragraph",
-      "text": "遇到 v-if、v-for、Teleport、Transition 之类结构性边界时，Rue 会把它们当作独立的 block / range 处理，并通过锚点定位插入、移动和清理范围。",
-      "searchText": "渲染机制 树扁平化与区间更新 遇到 v-if、v-for、teleport、transition 之类结构性边界时，rue 会把它们当作独立的 block / range 处理，并通过锚点定位插入、移动和清理范围。 guide/extras/rendering-mechanism"
+      "text": "遇到 v-if、.map()、Teleport、Transition 之类结构性边界时，Rue 会把它们当作独立的 block / range 处理，并通过锚点定位插入、移动和清理范围。",
+      "searchText": "渲染机制 树扁平化与区间更新 遇到 v-if、.map()、teleport、transition 之类结构性边界时，rue 会把它们当作独立的 block / range 处理，并通过锚点定位插入、移动和清理范围。 guide/extras/rendering-mechanism"
     },
     {
       "id": "guide/extras/server-islands:0",
@@ -34388,6 +34410,50 @@
       "type": "list",
       "text": "如果你计划构建完整的应用程序，推荐使用 ref + useState + JSX 如果你从 React 迁移过来，useState 可以帮你更快上手",
       "searchText": "简介 选择哪种方式？ 如果你计划构建完整的应用程序，推荐使用 ref + usestate + jsx 如果你从 react 迁移过来，usestate 可以帮你更快上手 guide/introduction"
+    },
+    {
+      "id": "guide/mdx-detail-fixture:0",
+      "docId": "guide/mdx-detail-fixture",
+      "route": "/guide/guide/mdx-detail-fixture",
+      "href": "/guide/guide/mdx-detail-fixture#-guide-mdx-detail",
+      "title": "Guide MDX Detail",
+      "sectionTitle": "Guide MDX Detail",
+      "type": "heading",
+      "text": "Guide MDX Detail",
+      "searchText": "guide mdx detail guide mdx detail guide mdx detail guide/mdx-detail-fixture"
+    },
+    {
+      "id": "guide/mdx-detail-fixture:1",
+      "docId": "guide/mdx-detail-fixture",
+      "route": "/guide/guide/mdx-detail-fixture",
+      "href": "/guide/guide/mdx-detail-fixture#-guide-mdx-detail",
+      "title": "Guide MDX Detail",
+      "sectionTitle": "Guide MDX Detail",
+      "type": "paragraph",
+      "text": "Guide content rendered from an MDX module.",
+      "searchText": "guide mdx detail guide mdx detail guide content rendered from an mdx module. guide/mdx-detail-fixture"
+    },
+    {
+      "id": "guide/mdx-detail-fixture:2",
+      "docId": "guide/mdx-detail-fixture",
+      "route": "/guide/guide/mdx-detail-fixture",
+      "href": "/guide/guide/mdx-detail-fixture#-guide-mdx-detail",
+      "title": "Guide MDX Detail",
+      "sectionTitle": "Guide MDX Detail",
+      "type": "code",
+      "text": "pnpm create rue@latest",
+      "searchText": "guide mdx detail guide mdx detail pnpm create rue@latest guide/mdx-detail-fixture"
+    },
+    {
+      "id": "guide/mdx-detail-fixture:3",
+      "docId": "guide/mdx-detail-fixture",
+      "route": "/guide/guide/mdx-detail-fixture",
+      "href": "/guide/guide/mdx-detail-fixture#-guide-mdx-detail",
+      "title": "Guide MDX Detail",
+      "sectionTitle": "Guide MDX Detail",
+      "type": "code",
+      "text": "npm create rue@latest",
+      "searchText": "guide mdx detail guide mdx detail npm create rue@latest guide/mdx-detail-fixture"
     },
     {
       "id": "guide/quick-start:0",
@@ -39725,6 +39791,50 @@
       "searchText": "rue 介绍 rue 介绍 // 带有状态的组件示例 import { type fc, ref } from '@rue-js/rue' const counter: fc = () => { const count = ref(0) return <button onclick={() => count.value++}>点击次数：{count.value}</button> } export default counter intro"
     },
     {
+      "id": "page/mdx-detail-fixture:0",
+      "docId": "page/mdx-detail-fixture",
+      "route": "/page/page/mdx-detail-fixture",
+      "href": "/page/page/mdx-detail-fixture#-page-mdx-detail",
+      "title": "Page MDX Detail",
+      "sectionTitle": "Page MDX Detail",
+      "type": "heading",
+      "text": "Page MDX Detail",
+      "searchText": "page mdx detail page mdx detail page mdx detail page/mdx-detail-fixture"
+    },
+    {
+      "id": "page/mdx-detail-fixture:1",
+      "docId": "page/mdx-detail-fixture",
+      "route": "/page/page/mdx-detail-fixture",
+      "href": "/page/page/mdx-detail-fixture#-page-mdx-detail",
+      "title": "Page MDX Detail",
+      "sectionTitle": "Page MDX Detail",
+      "type": "paragraph",
+      "text": "Page content rendered from an MDX module.",
+      "searchText": "page mdx detail page mdx detail page content rendered from an mdx module. page/mdx-detail-fixture"
+    },
+    {
+      "id": "page/mdx-detail-fixture:2",
+      "docId": "page/mdx-detail-fixture",
+      "route": "/page/page/mdx-detail-fixture",
+      "href": "/page/page/mdx-detail-fixture#-page-mdx-detail",
+      "title": "Page MDX Detail",
+      "sectionTitle": "Page MDX Detail",
+      "type": "code",
+      "text": "pnpm create rue@latest",
+      "searchText": "page mdx detail page mdx detail pnpm create rue@latest page/mdx-detail-fixture"
+    },
+    {
+      "id": "page/mdx-detail-fixture:3",
+      "docId": "page/mdx-detail-fixture",
+      "route": "/page/page/mdx-detail-fixture",
+      "href": "/page/page/mdx-detail-fixture#-page-mdx-detail",
+      "title": "Page MDX Detail",
+      "sectionTitle": "Page MDX Detail",
+      "type": "code",
+      "text": "npm create rue@latest",
+      "searchText": "page mdx detail page mdx detail npm create rue@latest page/mdx-detail-fixture"
+    },
+    {
       "id": "partners/index:0",
       "docId": "partners/index",
       "route": "/page/partners/index",
@@ -41147,7 +41257,7 @@
       "id": "style-guide/rules-essential:21",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
+      "href": "/page/style-guide/rules-essential#use-keyed-lists",
       "title": "优先级 A 规则：必要",
       "sectionTitle": "使用带 key 的列表渲染",
       "type": "heading",
@@ -41158,290 +41268,59 @@
       "id": "style-guide/rules-essential:22",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
+      "href": "/page/style-guide/rules-essential#use-keyed-lists",
       "title": "优先级 A 规则：必要",
       "sectionTitle": "使用带 key 的列表渲染",
       "type": "paragraph",
-      "text": "在组件上使用 key 与 v-for 始终是必需的，以便在整个子树中维护内部组件状态。即使对于元素，这也是保持可预测行为（如动画中的对象恒定性）的良好实践。",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 在组件上使用 key 与 v-for 始终是必需的，以便在整个子树中维护内部组件状态。即使对于元素，这也是保持可预测行为（如动画中的对象恒定性）的良好实践。 style-guide/rules-essential"
+      "text": "使用 .map() 渲染可排序、插入或删除的列表时，为每一项提供稳定且唯一的 key。例如，使用记录的 ID 可以让输入框和组件状态随记录一起移动。数组索引会随排序改变，不适合作为这类列表的标识。",
+      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 使用 .map() 渲染可排序、插入或删除的列表时，为每一项提供稳定且唯一的 key。例如，使用记录的 id 可以让输入框和组件状态随记录一起移动。数组索引会随排序改变，不适合作为这类列表的标识。 style-guide/rules-essential"
     },
     {
       "id": "style-guide/rules-essential:23",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
+      "href": "/page/style-guide/rules-essential#use-keyed-lists",
       "title": "优先级 A 规则：必要",
       "sectionTitle": "使用带 key 的列表渲染",
-      "type": "paragraph",
-      "text": "::: details 详细解释 假设你有一个待办事项列表：",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 ::: details 详细解释 假设你有一个待办事项列表： style-guide/rules-essential"
+      "type": "code",
+      "text": "<ul> {todos.value.map(todo => ( <li key={todo.id}>{todo.text}</li> ))} </ul>",
+      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 <ul> {todos.value.map(todo => ( <li key={todo.id}>{todo.text}</li> ))} </ul> style-guide/rules-essential"
     },
     {
       "id": "style-guide/rules-essential:24",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
+      "href": "/page/style-guide/rules-essential#conditional-lists",
       "title": "优先级 A 规则：必要",
-      "sectionTitle": "使用带 key 的列表渲染",
-      "type": "code",
-      "text": "const todos = ref([ { id: 1, text: 'Learn to use v-for', }, { id: 2, text: 'Learn to use key', }, ])",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 const todos = ref([ { id: 1, text: 'learn to use v-for', }, { id: 2, text: 'learn to use key', }, ]) style-guide/rules-essential"
+      "sectionTitle": "过滤列表与控制列表显示",
+      "type": "heading",
+      "text": "过滤列表与控制列表显示",
+      "searchText": "优先级 a 规则：必要 过滤列表与控制列表显示 过滤列表与控制列表显示 style-guide/rules-essential"
     },
     {
       "id": "style-guide/rules-essential:25",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
+      "href": "/page/style-guide/rules-essential#conditional-lists",
       "title": "优先级 A 规则：必要",
-      "sectionTitle": "使用带 key 的列表渲染",
+      "sectionTitle": "过滤列表与控制列表显示",
       "type": "paragraph",
-      "text": "然后你按字母顺序对它们进行排序。更新 DOM 时，Rue 将优化渲染以执行尽可能便宜的 DOM 变更。这可能意味着删除第一个待办事项元素，然后将其重新添加到列表末尾。",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 然后你按字母顺序对它们进行排序。更新 dom 时，rue 将优化渲染以执行尽可能便宜的 dom 变更。这可能意味着删除第一个待办事项元素，然后将其重新添加到列表末尾。 style-guide/rules-essential"
+      "text": "只显示部分数据时，先用 .filter() 筛选，再用 .map() 渲染。控制整个列表的显示时，将 v-if 放在容器上。",
+      "searchText": "优先级 a 规则：必要 过滤列表与控制列表显示 只显示部分数据时，先用 .filter() 筛选，再用 .map() 渲染。控制整个列表的显示时，将 v-if 放在容器上。 style-guide/rules-essential"
     },
     {
       "id": "style-guide/rules-essential:26",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
+      "href": "/page/style-guide/rules-essential#conditional-lists",
       "title": "优先级 A 规则：必要",
-      "sectionTitle": "使用带 key 的列表渲染",
-      "type": "paragraph",
-      "text": "问题是，有些情况下不删除将保留在 DOM 中的元素很重要。例如，你可能想要使用 来动画化列表排序，或者在渲染元素是 时保持焦点。在这些情况下，为每个项目添加唯一的 key（例如 key={todo.id}）将告诉 Rue 如何更可预测地表现。",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 问题是，有些情况下不删除将保留在 dom 中的元素很重要。例如，你可能想要使用 来动画化列表排序，或者在渲染元素是 时保持焦点。在这些情况下，为每个项目添加唯一的 key（例如 key={todo.id}）将告诉 rue 如何更可预测地表现。 style-guide/rules-essential"
+      "sectionTitle": "过滤列表与控制列表显示",
+      "type": "code",
+      "text": "<ul v-if={showUsers.value}> {users.value.filter(user => user.isActive).map(user => ( <li key={user.id}>{user.name}</li> ))} </ul>",
+      "searchText": "优先级 a 规则：必要 过滤列表与控制列表显示 <ul v-if={showusers.value}> {users.value.filter(user => user.isactive).map(user => ( <li key={user.id}>{user.name}</li> ))} </ul> style-guide/rules-essential"
     },
     {
       "id": "style-guide/rules-essential:27",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "使用带 key 的列表渲染",
-      "type": "paragraph",
-      "text": "根据我们的经验，最好 始终 添加唯一的 key，这样你和你的团队就根本不需要担心这些边缘情况。然后在罕见的、性能关键的场景中，不需要对象恒定性时，你可以有意识地做出例外。 :::",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 根据我们的经验，最好 始终 添加唯一的 key，这样你和你的团队就根本不需要担心这些边缘情况。然后在罕见的、性能关键的场景中，不需要对象恒定性时，你可以有意识地做出例外。 ::: style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:28",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "使用带 key 的列表渲染",
-      "type": "paragraph",
-      "text": "Bad",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 bad style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:29",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "使用带 key 的列表渲染",
-      "type": "code",
-      "text": "<ul> <li v-for=\"todo in todos\">{todo.text}</li> </ul>",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 <ul> <li v-for=\"todo in todos\">{todo.text}</li> </ul> style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:31",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "使用带 key 的列表渲染",
-      "type": "paragraph",
-      "text": "Good",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 good style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:32",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#use-keyed-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "使用带 key 的列表渲染",
-      "type": "code",
-      "text": "<ul> <li v-for=\"todo in todos\" key={todo.id}> {todo.text} </li> </ul>",
-      "searchText": "优先级 a 规则：必要 使用带 key 的列表渲染 <ul> <li v-for=\"todo in todos\" key={todo.id}> {todo.text} </li> </ul> style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:34",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "heading",
-      "text": "避免在 v-for 中使用 v-if",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 避免在 v-for 中使用 v-if style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:35",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "paragraph",
-      "text": "永远不要在同一元素上同时使用 v-if 和 v-for。",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 永远不要在同一元素上同时使用 v-if 和 v-for。 style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:36",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "paragraph",
-      "text": "有两种常见情况可能诱使你这样做：",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 有两种常见情况可能诱使你这样做： style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:37",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "list",
-      "text": "过滤列表中的项目（例如 v-for=\"user in users\" v-if={user.isActive}）。在这些情况下，将 users 替换为返回过滤列表的新计算属性（例如 activeUsers）。",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 过滤列表中的项目（例如 v-for=\"user in users\" v-if={user.isactive}）。在这些情况下，将 users 替换为返回过滤列表的新计算属性（例如 activeusers）。 style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:38",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "list",
-      "text": "如果应该隐藏列表，则避免渲染列表（例如 v-for=\"user in users\" v-if={shouldShowUsers}）。在这些情况下，将 v-if 移动到容器元素（例如 div、ul）。",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 如果应该隐藏列表，则避免渲染列表（例如 v-for=\"user in users\" v-if={shouldshowusers}）。在这些情况下，将 v-if 移动到容器元素（例如 div、ul）。 style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:39",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "paragraph",
-      "text": "::: details 详细解释 当 Rue 处理指令时，v-if 的优先级高于 v-for，因此以下模板：",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if ::: details 详细解释 当 rue 处理指令时，v-if 的优先级高于 v-for，因此以下模板： style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:40",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "code",
-      "text": "<ul> <li v-for=\"user in users\" v-if={user.isActive} key={user.id}> {user.name} </li> </ul>",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if <ul> <li v-for=\"user in users\" v-if={user.isactive} key={user.id}> {user.name} </li> </ul> style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:41",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "paragraph",
-      "text": "将抛出错误，因为 v-if 指令将首先被评估，此时迭代变量 user 尚不存在。",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 将抛出错误，因为 v-if 指令将首先被评估，此时迭代变量 user 尚不存在。 style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:42",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "paragraph",
-      "text": "这可以通过改为遍历计算属性来修复，如下所示：",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if 这可以通过改为遍历计算属性来修复，如下所示： style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:43",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "code",
-      "text": "const activeUsers = computed(() => { return users.value.filter(user => user.isActive) })",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if const activeusers = computed(() => { return users.value.filter(user => user.isactive) }) style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:44",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "code",
-      "text": "<ul> <li v-for=\"user in activeUsers.value\" key={user.id}> {user.name} </li> </ul>",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if <ul> <li v-for=\"user in activeusers.value\" key={user.id}> {user.name} </li> </ul> style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:45",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "paragraph",
-      "text": ":::",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if ::: style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:46",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "paragraph",
-      "text": "Bad",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if bad style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:47",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "code",
-      "text": "<ul> <li v-for=\"user in users\" v-if={user.isActive} key={user.id}> {user.name} </li> </ul>",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if <ul> <li v-for=\"user in users\" v-if={user.isactive} key={user.id}> {user.name} </li> </ul> style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:49",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "paragraph",
-      "text": "Good",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if good style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:50",
-      "docId": "style-guide/rules-essential",
-      "route": "/page/style-guide/rules-essential",
-      "href": "/page/style-guide/rules-essential#avoid-v-if-with-v-for",
-      "title": "优先级 A 规则：必要",
-      "sectionTitle": "避免在 v-for 中使用 v-if",
-      "type": "code",
-      "text": "<ul> <li v-for=\"user in activeUsers.value\" key={user.id}> {user.name} </li> </ul>",
-      "searchText": "优先级 a 规则：必要 避免在 v-for 中使用 v-if <ul> <li v-for=\"user in activeusers.value\" key={user.id}> {user.name} </li> </ul> style-guide/rules-essential"
-    },
-    {
-      "id": "style-guide/rules-essential:52",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41452,7 +41331,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 使用组件作用域样式 style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:53",
+      "id": "style-guide/rules-essential:28",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41463,7 +41342,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 对于应用程序，顶层 app 组件和布局组件中的样式可能是全局的，但所有其他组件应始终使用作用域样式。 style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:54",
+      "id": "style-guide/rules-essential:29",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41474,7 +41353,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 这与组件样式组织相关。作用域可以通过 css modules、基于类的策略（如 bem）或其他库/约定来实现。 style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:55",
+      "id": "style-guide/rules-essential:30",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41485,7 +41364,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 组件库应该优先使用稳定、可覆盖的类名策略。 style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:56",
+      "id": "style-guide/rules-essential:31",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41496,7 +41375,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 这使得覆盖内部样式更容易，使用不会具有太高特异性的人类可读类名，但仍不太可能产生冲突。 style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:57",
+      "id": "style-guide/rules-essential:32",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41507,7 +41386,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 ::: details 详细解释 如果你正在开发大型项目，与其他开发人员一起工作，或者有时包含第三方 html/css（例如来自 auth0），一致的作用域将确保你的样式仅应用于它们适用的组件。 style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:58",
+      "id": "style-guide/rules-essential:33",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41518,7 +41397,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 使用唯一类名可以帮助确保第三方 css 不应用于你自己的 html。例如，许多项目使用 button、btn 或 icon 类名，因此即使不使用 bem 等策略，添加特定于应用和/或组件的前缀（例如 buttonclose-icon）也可以提供一些保护。 ::: style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:59",
+      "id": "style-guide/rules-essential:34",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41529,7 +41408,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 bad style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:60",
+      "id": "style-guide/rules-essential:35",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41540,7 +41419,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 <button class=\"btn btn-close\">×</button> <style> .btn-close { background-color: red; } </style> style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:62",
+      "id": "style-guide/rules-essential:37",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41551,7 +41430,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 good style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:63",
+      "id": "style-guide/rules-essential:38",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41562,7 +41441,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 <button class=\"button button-close\">×</button> <style> .button { border: none; border-radius: 2px; } .button-close { background-color: red; } </style> style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:64",
+      "id": "style-guide/rules-essential:39",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41573,7 +41452,7 @@
       "searchText": "优先级 a 规则：必要 使用组件作用域样式 <button classname={styles.button + ' ' + styles.buttonclose}>×</button> {/* 使用 css modules */} <style module> .button { border: none; border-radius: 2px; } .buttonclose { background-color: red; } </style> style-guide/rules-essential"
     },
     {
-      "id": "style-guide/rules-essential:65",
+      "id": "style-guide/rules-essential:40",
       "docId": "style-guide/rules-essential",
       "route": "/page/style-guide/rules-essential",
       "href": "/page/style-guide/rules-essential#use-component-scoped-styling",
@@ -41756,22 +41635,11 @@
       "title": "优先级 C 规则：推荐",
       "sectionTitle": "元素属性顺序",
       "type": "list",
-      "text": "列表渲染（创建同一元素的多个变体） - v-for",
-      "searchText": "优先级 c 规则：推荐 元素属性顺序 列表渲染（创建同一元素的多个变体） - v-for style-guide/rules-recommended"
-    },
-    {
-      "id": "style-guide/rules-recommended:16",
-      "docId": "style-guide/rules-recommended",
-      "route": "/page/style-guide/rules-recommended",
-      "href": "/page/style-guide/rules-recommended#element-attribute-order",
-      "title": "优先级 C 规则：推荐",
-      "sectionTitle": "元素属性顺序",
-      "type": "list",
       "text": "条件（元素是否渲染/显示） - v-if - v-else-if - v-else - v-show - v-cloak",
       "searchText": "优先级 c 规则：推荐 元素属性顺序 条件（元素是否渲染/显示） - v-if - v-else-if - v-else - v-show - v-cloak style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:17",
+      "id": "style-guide/rules-recommended:16",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#element-attribute-order",
@@ -41782,7 +41650,7 @@
       "searchText": "优先级 c 规则：推荐 元素属性顺序 渲染修饰符（改变元素渲染方式） - v-pre - v-once style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:18",
+      "id": "style-guide/rules-recommended:17",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#element-attribute-order",
@@ -41793,7 +41661,7 @@
       "searchText": "优先级 c 规则：推荐 元素属性顺序 全局感知（需要组件之外的知识） - id style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:19",
+      "id": "style-guide/rules-recommended:18",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#element-attribute-order",
@@ -41804,7 +41672,7 @@
       "searchText": "优先级 c 规则：推荐 元素属性顺序 唯一属性（需要唯一值的属性） - ref - key style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:20",
+      "id": "style-guide/rules-recommended:19",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#element-attribute-order",
@@ -41815,7 +41683,7 @@
       "searchText": "优先级 c 规则：推荐 元素属性顺序 表单状态 - value、checked style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:21",
+      "id": "style-guide/rules-recommended:20",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#element-attribute-order",
@@ -41826,7 +41694,7 @@
       "searchText": "优先级 c 规则：推荐 元素属性顺序 其他属性（所有未指定的绑定和未绑定属性） style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:22",
+      "id": "style-guide/rules-recommended:21",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#element-attribute-order",
@@ -41837,7 +41705,7 @@
       "searchText": "优先级 c 规则：推荐 元素属性顺序 事件（组件事件监听器） - onclick、oninput style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:23",
+      "id": "style-guide/rules-recommended:22",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#element-attribute-order",
@@ -41848,7 +41716,7 @@
       "searchText": "优先级 c 规则：推荐 元素属性顺序 内容（覆盖元素的内容） - v-html - v-text style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:24",
+      "id": "style-guide/rules-recommended:23",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#empty-lines-in-component-instance-options",
@@ -41859,7 +41727,7 @@
       "searchText": "优先级 c 规则：推荐 组件/实例选项中的空行 组件/实例选项中的空行 style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:25",
+      "id": "style-guide/rules-recommended:24",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#empty-lines-in-component-instance-options",
@@ -41870,7 +41738,7 @@
       "searchText": "优先级 c 规则：推荐 组件/实例选项中的空行 你可能希望在多行属性之间添加一个空行，特别是如果选项在屏幕上无法容纳而不需要滚动时。 style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:26",
+      "id": "style-guide/rules-recommended:25",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#empty-lines-in-component-instance-options",
@@ -41881,7 +41749,7 @@
       "searchText": "优先级 c 规则：推荐 组件/实例选项中的空行 当组件开始感觉拥挤或难以阅读时，在多行属性之间添加空格可以使它们更容易再次浏览。在某些编辑器中，如 vim，这样的格式化选项还可以使它们更容易用键盘导航。 style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:27",
+      "id": "style-guide/rules-recommended:26",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#empty-lines-in-component-instance-options",
@@ -41892,7 +41760,7 @@
       "searchText": "优先级 c 规则：推荐 组件/实例选项中的空行 bad style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:28",
+      "id": "style-guide/rules-recommended:27",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#empty-lines-in-component-instance-options",
@@ -41903,7 +41771,7 @@
       "searchText": "优先级 c 规则：推荐 组件/实例选项中的空行 type props = { value: string focused?: boolean label?: string icon?: string } const formattedvalue = computed(() => { // ... }) const inputclasses = computed(() => { // ... }) style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:30",
+      "id": "style-guide/rules-recommended:29",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#empty-lines-in-component-instance-options",
@@ -41914,7 +41782,7 @@
       "searchText": "优先级 c 规则：推荐 组件/实例选项中的空行 good style-guide/rules-recommended"
     },
     {
-      "id": "style-guide/rules-recommended:31",
+      "id": "style-guide/rules-recommended:30",
       "docId": "style-guide/rules-recommended",
       "route": "/page/style-guide/rules-recommended",
       "href": "/page/style-guide/rules-recommended#empty-lines-in-component-instance-options",

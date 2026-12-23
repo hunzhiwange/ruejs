@@ -16,7 +16,7 @@
 
 ## 进入/离开过渡 (Enter / Leave Transitions) {#enter-leave-transitions}
 
-以下是对 `v-for` 列表应用进入/离开过渡的示例：
+以下是对 `.map()` 列表应用进入/离开过渡的示例：
 
 ```tsx
 import { useState } from '@rue-js/rue'

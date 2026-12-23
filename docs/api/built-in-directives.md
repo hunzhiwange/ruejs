@@ -1,6 +1,6 @@
 # 内置指令 {#built-in-directives}
 
-Rue 的内置视图指令统一使用 `v-` 前缀。`v-if`、`v-else-if`、`v-show`、`v-text`、`v-html` 和 `v-memo` 的值必须写成 JSX 表达式 `{...}`。要传入字符串常量，使用 `v-text={'Ready'}`。`v-else`、`v-once` 和 `v-pre` 不带值。`v-for` 保留原有的循环语法。
+Rue 的内置视图指令统一使用 `v-` 前缀。`v-if`、`v-else-if`、`v-show`、`v-text`、`v-html` 和 `v-memo` 的值必须写成 JSX 表达式 `{...}`。要传入字符串常量，使用 `v-text={'Ready'}`。`v-else`、`v-once` 和 `v-pre` 不带值。
 
 ```tsx
 <div v-if={ready.value}>Ready</div>
@@ -180,65 +180,6 @@ JSX 等价写法：
 <div v-else>Offline</div>
 ```
 
-## `v-for` {#v-for}
-
-遍历数组、对象或数字范围。表达式沿用 `item in source`、`(item, index) in source`、`(value, key) in object` 这类写法。
-
-::: tip
-`v-for` 的局部变量由 Rue 编译转换引入。如果你的 TypeScript 检查流程直接读取转换前源码，可能需要在示例文件中临时使用 `// @ts-nocheck`。
-:::
-
-```tsx
-import { ref } from '@rue-js/rue'
-
-const fruits = ref([
-  { id: 1, name: 'Apple' },
-  { id: 2, name: 'Banana' },
-  { id: 3, name: 'Cherry' },
-])
-
-const meta = {
-  framework: 'Rue',
-  renderer: 'Vapor',
-}
-
-const count = ref(3)
-
-export default function Demo() {
-  return (
-    <section>
-      <ul>
-        <li v-for="(item, index) in fruits.value" key={item.id}>
-          {index + 1}. {item.name}
-        </li>
-      </ul>
-
-      <span v-for="(value, key) in meta" key={key}>
-        {key}: {value}
-      </span>
-
-      <span v-for="step in count.value" key={step}>
-        Step {step}
-      </span>
-    </section>
-  )
-}
-```
-
-JSX 等价写法：
-
-```tsx
-<ul>
-  {fruits.value.map((item, index) => (
-    <li key={item.id}>
-      {index + 1}. {item.name}
-    </li>
-  ))}
-</ul>
-```
-
-完整交互示例见 [`v-for` 指令页面](/jsx/v-for)。
-
 ## `v-slot` {#v-slot}
 
 Rue 组件通常通过 JSX 子元素、render props 或显式的 `slot` 属性表达插槽内容。对于 TSX，优先使用组件约定，而不是 `v-slot`。
@@ -345,7 +286,7 @@ export default function Demo() {
 
 在 keyed 列表中，将 `key` 与 memo 放在同一个行根元素上。缓存按 `key` 随行保留：换位只移动原 DOM，依赖数组中的值通过 `Object.is` 逐项比较，未变化时跳过行内更新。`key` 不需要重复放入 memo 依赖数组；更换 `key` 会创建新行。
 
-`v-memo` 支持 `map` 列表及 `v-for` 列表。应将需要触发行内容更新的值（例如 `row.label`、`row.id === selectedId.value`）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。
+`v-memo` 支持 `map` 列表。应将需要触发行内容更新的值（例如 `row.label`、`row.id === selectedId.value`）放入依赖数组；空数组会固定该行内容，直到对应的 key 被移除。
 
 完整交互示例见 [`v-memo` 指令页面](/jsx/v-memo)。
 
@@ -367,7 +308,6 @@ Rue 使用编译后的 JSX/TSX 运行，通常不需要 `v-cloak`。如果应用
 | `v-if`      | `<div v-if={ok.value}>OK</div>`                    | `{ok.value ? <div>OK</div> : null}`                               |
 | `v-else-if` | `<div v-else-if={pending.value}>Pending</div>`     | 三元表达式的中间分支                                              |
 | `v-else`    | `<div v-else>Fallback</div>`                       | 三元表达式的兜底分支                                              |
-| `v-for`     | `<li v-for="item in items.value" key={item.id} />` | `items.value.map(item => <li key={item.id} />)`                   |
 | `v-slot`    | 使用 JSX children / render props                   | `<Panel><div slot="header" /></Panel>`                            |
 | `v-pre`     | `<div v-pre><span v-if={raw} /></div>`             | 不参与 Rue 指令改写                                               |
 | `v-once`    | `<span v-once>{msg.value}</span>`                  | 静态提升或缓存                                                    |

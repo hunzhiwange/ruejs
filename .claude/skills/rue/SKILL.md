@@ -11,7 +11,7 @@ Arguments:
 
 Use this skill whenever the user asks for Rue code, Rue examples, or framework comparisons. The goal is to keep generated code in Rue idioms instead of drifting into Vue 3 SFC syntax or React-only patterns.
 
-Rue also supports JSX directive attributes in TSX, including `v-if`, `v-else`, `v-for`, `v-pre`, `r-if`, `r-for`, and `r-pre`. When the user asks for directive examples, or when the surrounding file already uses this style, generate them as Rue JSX directives rather than rewriting everything to plain `.map()` and ternaries.
+Rue supports JSX directives such as `v-if`, `v-else`, and `v-pre`. Render lists using native JSX expressions.
 
 ## Core Mental Model
 
@@ -37,7 +37,7 @@ Default preference when generating code:
    - No `<template>` / `<script setup>` / `<style scoped>`
 
 - No Vue template-only syntax like `:class`, `@click`, or `{{ value }}`
-- Rue JSX directives such as `v-if`, `v-for`, `v-pre`, and `r-pre` are valid only as TSX directive attributes, not inside Vue templates
+- Use Rue JSX directives such as `v-if` and `v-pre` in TSX, not inside Vue templates
 
 2. **Do not default to React-only state patterns**
    - Do not force every example into `useState` + `useEffect`
@@ -56,7 +56,7 @@ Default preference when generating code:
    - Use `onClick`, `onInput`, `onChange`
 
 - By default, use ternary expressions, `&&`, and `.map()` for conditional rendering and lists
-- If the user asks for Rue directive syntax, or the file already uses directive style, generate `v-if`, `v-for`, `v-pre`, `r-pre`, `r-if`, and `r-for` directly in TSX
+- Use `v-if` and `v-pre` directly in TSX when demonstrating directives
 
 5. **Prefer explicit form bindings**
    - Use `value` + `onInput` or `checked` + `onChange`
@@ -81,7 +81,7 @@ Key differences:
 - Rue writes UI with JSX/TSX, not Vue templates
 - Rue components are function components, not SFCs
 - Rue uses JSX props like `className`, `onClick`, and `{expr}`
-- Rue can express loops and conditionals with normal JSX expressions, and also supports TSX directives like `v-if` and `v-for`
+- Render arrays with `.map()` and use stable keys for reorderable lists
 - Two-way binding is written manually with event handlers
 
 Vue-to-Rue translation example:
@@ -211,8 +211,7 @@ Rue supports directive-style TSX when the example is specifically about directiv
 Prefer these forms:
 
 - `v-if={condition}` and `v-else` for conditional directive examples
-- `v-for="item in list"` or `v-for="(item, index) in list"` for array and numeric iteration
-- `r-for="(value, key) in object"` for object iteration examples
+- Use `.map()` for arrays, `Object.entries(obj).map()` for objects, and `Array.from()` for ranges
 - `v-pre` and `r-pre` when showing raw directive text or skipping directive compilation in a subtree
 
 Directive example:
@@ -241,15 +240,19 @@ const DirectiveDemo: FC = () => {
       </div>
 
       <ul className="list rounded-box bg-base-100">
-        <li v-for="(item, index) in items.get()" key={item.id} className="list-row">
-          {index + 1}. {item.name}
-        </li>
+        {items.get().map((item, index) => (
+          <li key={item.id} className="list-row">
+            {index + 1}. {item.name}
+          </li>
+        ))}
       </ul>
 
       <div className="flex flex-wrap gap-2">
-        <span r-for="(value, key) in profileMeta" key={key} className="badge badge-outline">
-          {key}: {value}
-        </span>
+        {Object.entries(profileMeta).map(([key, value]) => (
+          <span key={key} className="badge badge-outline">
+            {key}: {value}
+          </span>
+        ))}
       </div>
 
       <div v-pre className="rounded-box border border-dashed border-base-300 p-4">
@@ -257,9 +260,11 @@ const DirectiveDemo: FC = () => {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <span v-for="step in count.value" key={step} className="badge badge-primary">
-          Step {step}
-        </span>
+        {Array.from({ length: count.value }, (_, index) => (
+          <span key={index} className="badge badge-primary">
+            Step {index + 1}
+          </span>
+        ))}
       </div>
     </div>
   )
@@ -272,7 +277,6 @@ Directive generation rules:
 
 - Keep directive syntax on TSX elements, not in Vue template blocks
 - Add `key` for repeated nodes when the example iterates arrays or objects
-- Prefer `r-for` for object iteration examples and `v-for` for arrays or numeric ranges
 - Use `v-pre` or `r-pre` only when the example needs to preserve directive-looking text or skip directive expansion in that subtree
 
 ### State
@@ -396,7 +400,7 @@ useApp(App).mount('#app')
 - Replacing simple `computed` values with manual effect bookkeeping
 - Wrapping Rue store instances, `computed` handles, `ref`s, or `reactive` objects inside `useState`, or wrapping `useState` state back into those containers
 - Assuming Rue lacks `#sym:useEffect` / `useRef` and rewriting existing React-like Rue code unnecessarily
-- Avoiding valid Rue JSX directives like `v-if`, `v-for`, `v-pre`, or `r-pre` when the user explicitly asks for directive examples
+- Avoiding valid Rue JSX directives like `v-if`, `v-pre`, or `r-pre` when the user explicitly asks for directive examples
 - Writing examples without `key` when rendering lists
 - Mixing Vue template syntax like `{{ value }}` into JSX
 

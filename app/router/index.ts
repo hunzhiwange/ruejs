@@ -135,10 +135,6 @@ const flatRoutes: RouteRecordRaw[] = [
     component: routeComponent(() => import('../pages/jsx/ListsAndKeys')),
   },
   {
-    path: '/jsx/v-for',
-    component: routeComponent(() => import('../pages/jsx/VFor')),
-  },
-  {
     path: '/jsx/template',
     component: routeComponent(() => import('../pages/jsx/TemplateDemo')),
   },

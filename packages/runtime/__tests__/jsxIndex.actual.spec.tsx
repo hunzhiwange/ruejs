@@ -39,12 +39,12 @@ describe('JSX index actual page', () => {
     await waitForContent(() => {
       const links = Array.from(container.querySelectorAll('a'))
       expect(container.textContent).toContain('React JSX 语法目录')
-      expect(links).toHaveLength(27)
+      expect(links).toHaveLength(26)
       expect(links[0]?.textContent).toContain('基础元素与自闭合标签')
       expect(links[0]?.getAttribute('href')).toBe('/jsx/basic-elements')
       expect(links[12]?.getAttribute('href')).toBe('/examples/form-inputs')
-      expect(links[14]?.getAttribute('href')).toBe('/jsx/v-for')
-      expect(links[26]?.getAttribute('href')).toBe('/jsx/refs')
+      expect(links[13]?.getAttribute('href')).toBe('/jsx/lists-and-keys')
+      expect(links[25]?.getAttribute('href')).toBe('/jsx/refs')
     })
 
     await click(container.querySelector('a[href="/jsx/basic-elements"]'))

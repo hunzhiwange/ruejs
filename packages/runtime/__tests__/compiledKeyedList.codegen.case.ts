@@ -159,14 +159,12 @@ describe('compiled keyed list codegen', () => {
     disposeOwner(owner)
   })
 
-  it.each(['map', 'block', 'for'])(
+  it.each(['map', 'block'])(
     'preserves keyed identity and v-memo dependencies with %s',
     async shape => {
       let input = source.replace('key={row.id}', `key={row.id} v-memo={[row.label, row.active]}`)
       if (shape === 'block')
         input = input.replace('row => (', 'row => { return (').replace('))}', '); })}')
-      if (shape === 'for')
-        input = `export const View = () => <tbody><tr v-for="row in rows.get()" key={row.id} v-memo={[row.label, row.active]} data-id={row.id}><td>{row.label}</td></tr></tbody>`
       const output = compile(input)
       expect(output).toContain('_$reconcileKeyed')
       const rows = signal<Row[]>([

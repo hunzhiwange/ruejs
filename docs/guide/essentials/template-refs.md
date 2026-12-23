@@ -142,7 +142,7 @@ export default Child
 
 另请参见：[为组件模板引用添加类型](/guide/guide/typescript/composition-api#typing-component-template-refs) <sup class="vt-badge ts" />
 
-## 列表中的引用 {#refs-inside-v-for}
+## 列表中的引用 {#refs-inside-list}
 
 当在列表渲染中使用 `ref` 时，相应的 ref 应该包含一个数组值，在挂载后会被填充元素：
 

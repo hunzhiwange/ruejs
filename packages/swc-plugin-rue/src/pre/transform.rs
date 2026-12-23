@@ -11,7 +11,6 @@ use swc_core::ecma::ast::*;
 use swc_core::ecma::visit::{VisitMut, VisitMutWith};
 use swc_core::plugin::proxies::PluginCommentsProxy;
 
-use super::for_directive;
 use super::helpers::{
     arrow_has_reactive_render_control, collect_module_sources, collect_param_idents,
     has_component_render_return_in_block, is_arrow_component_expr, is_fc_pat,
@@ -34,7 +33,6 @@ use super::template_directive;
 - 功能：
   1) 指令处理：
     - `v-show` → 改写为统一的 `style` 表达式，运行时 `_$compiledShowStyle` 决定隐藏显示
-    - `v-for` → 改写为标准 `map(...)` 表达式，继续走现有 TSX 列表编译路径
     - `v-if/v-else-if/v-else` → 连续兄弟 JSX 改写为一个条件表达式容器
   2) 组件 useSetup 注入：
      - 收集 return 之前的“安全声明与副作用”（常量/函数/已知 watcher 等），插入到返回 JSX 前
@@ -220,11 +218,9 @@ impl VisitMut for PreTransform {
         }
 
         el.visit_mut_children_with(self);
-        // 小写 <template v-if / v-for / slot> 预先改写为现有的 Template 组件，
-        // 以复用后续已有的条件、列表与 slot lowering 路径。
+        // 小写 <template v-if / slot> 预先改写为现有的 Template 组件，
+        // 以复用后续已有的条件与 slot lowering 路径。
         template_directive::transform_element(el);
-        // v-for → 标准 map 表达式容器
-        for_directive::transform_element(el);
         // v-if/v-else-if/v-else → 条件表达式容器
         if_directive::transform_element(el);
     }

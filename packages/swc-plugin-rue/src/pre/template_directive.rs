@@ -3,11 +3,11 @@ use swc_core::ecma::ast::*;
 /*
 template 指令预处理：
 - 小写 `<template>` 本身不是运行时组件，也不会生成真实 DOM。
-- 当它携带 `v-if/v-for/slot` 等结构性指令时，将标签名改成内建 `Template` 组件。
+- 当它携带 `v-if/slot` 等结构性指令时，将标签名改成内建 `Template` 组件。
 - 这样后续 Vapor 编译可以复用组件、slot、条件和列表的既有 lowering 逻辑，
   不需要为小写 template 单独维护一套渲染分支。
 */
-const TEMPLATE_DIRECTIVE_NAMES: &[&str] = &["slot", "v-if", "v-else-if", "v-else", "v-for"];
+const TEMPLATE_DIRECTIVE_NAMES: &[&str] = &["slot", "v-if", "v-else-if", "v-else"];
 
 fn is_lowercase_template_element(el: &JSXElement) -> bool {
     matches!(&el.opening.name, JSXElementName::Ident(id) if id.sym.as_ref() == "template")

@@ -152,5 +152,5 @@
 
 - **另请参阅**
   - [指南 - 条件渲染中的 `<Template>`](/guide/guide/essentials/conditional#v-if-on-template)
-  - [指南 - 列表渲染中的 `<Template>`](/guide/guide/essentials/list#v-for-on-template)
+  - [指南 - 列表渲染中的多个元素](/guide/guide/essentials/list#multiple-elements)
   - [指南 - 具名插槽](/guide/guide/components/slots#named-slots)

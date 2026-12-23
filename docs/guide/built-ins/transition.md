@@ -4,7 +4,7 @@ Rue 提供了两个内置组件来帮助处理响应状态变化的过渡和动�
 
 - `<Transition>` 用于在元素或组件进入和离开 DOM 时应用动画。本页将介绍此内容。
 
-- `<TransitionGroup>` 用于在 `v-for` 列表中插入、移除或移动元素或组件时应用动画。这将在 [下一章](/guide/guide/built-ins/transition-group) 中介绍。
+- `<TransitionGroup>` 用于在 `.map()` 列表中插入、移除或移动元素或组件时应用动画。这将在 [下一章](/guide/guide/built-ins/transition-group) 中介绍。
 
 除了这两个组件之外，我们还可以使用其他技术（如切换 CSS 类或通过样式绑定进行状态驱动动画）在 Rue 中应用动画。这些额外的技术在 [动画技术](/guide/guide/extras/animation) 章节中介绍。
 

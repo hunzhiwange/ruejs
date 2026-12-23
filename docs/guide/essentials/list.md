@@ -1,6 +1,6 @@
 # 列表渲染 {#list-rendering}
 
-## 渲染列表 {#v-for}
+## 渲染列表 {#list}
 
 我们可以使用 JavaScript 的数组 `map()` 方法来基于数组渲染列表。这是一种更灵活、更符合 JavaScript 习惯的方式：
 
@@ -95,7 +95,7 @@ items.forEach((item, index) => {
 </ul>
 ```
 
-## 遍历对象 {#v-for-with-an-object}
+## 遍历对象 {#list-with-an-object}
 
 你也可以使用 `Object.entries()` 或 `Object.values()` 来遍历对象的属性。遍历顺序将基于 `Object.values()` 的结果：
 
@@ -144,7 +144,7 @@ const ObjectList: FC = () => {
 </ul>
 ```
 
-## 使用范围 {#v-for-with-a-range}
+## 使用范围 {#list-with-a-range}
 
 你也可以使用 `Array.from()` 或简单的循环来基于范围渲染：
 
@@ -169,7 +169,7 @@ const range = (start: number, end: number) =>
 
 注意这里 `n` 从 1 开始而不是 0。
 
-## 渲染多个元素 {#v-for-on-template}
+## 渲染多个元素 {#multiple-elements}
 
 类似于条件渲染，你可以使用片段或数组返回多个元素：
 
@@ -184,7 +184,7 @@ const range = (start: number, end: number) =>
 </ul>
 ```
 
-## 条件列表渲染 {#v-for-with-v-if}
+## 条件列表渲染 {#list-with-v-if}
 
 在 JSX 中，条件和列表渲染的顺序完全由你控制。有两种常见的情况：
 
@@ -265,7 +265,7 @@ const ConditionalList: FC = () => {
 
 `key` 绑定期望原始值——即字符串和数字。不要使用对象作为列表渲染的键。
 
-## 与组件一起使用 {#v-for-with-a-component}
+## 与组件一起使用 {#list-with-a-component}
 
 > 本部分假设你了解 [组件](/guide/guide/essentials/component-basics)。如果你还不熟悉，可以跳过并在之后回来查看。
 

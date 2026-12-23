@@ -444,7 +444,7 @@ function View(props) {
   return <section>
     <input value={text.value} onInput={event => { text.value = event.target.value.trim(); }} />
     <button onClick={e => { e.stopPropagation(); props.save(text.value); }} v-show={props.canSave}>Save</button>
-    <ul><li v-for="(item, index) in props.items" v-show={item.visible}>{index}:{item.label}</li></ul>
+    <ul>{props.items.map((item, index) => <li v-show={item.visible}>{index}:{item.label}</li>)}</ul>
   </section>;
 }
 "#;
@@ -769,31 +769,29 @@ function View({ rows, selectedId, to, slotName, visible }) {
 }
 
 #[test]
-fn apply_pre_rewrites_template_for_condition_text_html_and_native_fields_together() {
+fn apply_pre_rewrites_template_map_condition_text_html_and_native_fields_together() {
     let src = r#"
 function View(props) {
   return <section>
-    <template v-for="(row, index) in props.rows">
+    {props.rows.map((row, index) => <Template>
       <article v-if={row.visible} v-text={row.title} />
       <article v-else v-html={row.html} />
       <input value={props.form[index].value} onInput={event => { props.form[index].value = parseFloat(event.target.value); }} />
-    </template>
+    </Template>)}
   </section>;
 }
 "#;
     let (program, cm) = parse_program(src);
     let out = normalize(&emit(apply_pre(program), cm));
 
-    assert!(out.contains("Array.isArray(__rue_v_for_source)"), "{out}");
-    assert!(out.contains("(props.rows).map"), "{out}");
-    assert!(out.contains("([row, index])"));
+    assert!(out.contains("props.rows.map"), "{out}");
+    assert!(out.contains("(row, index)"));
     assert!(out.contains("row.visible ?"));
     assert!(out.contains("<article/>{row.title}"));
     assert!(out.contains("dangerouslySetInnerHTML"));
     assert!(out.contains("__html"));
     assert!(out.contains("value={props.form[index].value}"));
     assert!(out.contains("onInput"));
-    assert!(!out.contains("v-for"));
     assert!(!out.contains("v-text"));
     assert!(!out.contains("v-html"));
 }
@@ -854,26 +852,25 @@ fn apply_pre_hardens_template_directives_field_and_event_combo() {
     let src = r#"
 function View(props) {
   return <section>
-    <template v-for="{ item, index } in props.entries">
+    {props.entries.map(({ item, index }) => <Template>
       <Field userName={item.user.name} onUserNameChange={value => { item.user.name = value; }} onTouch={() => props.touch(index)} />
       <span v-if={item.visible} v-text={item.title} />
       <span v-else-if={item.html} v-html={item.html} />
       <span v-else>Empty</span>
-    </template>
+    </Template>)}
   </section>;
 }
 "#;
     let (program, cm) = parse_program(src);
     let out = normalize(&emit(apply_pre(program), cm));
 
-    assert!(out.contains("(props.entries).map"), "{out}");
-    assert!(out.contains("([{ item, index }])"), "{out}");
+    assert!(out.contains("props.entries.map"), "{out}");
+    assert!(out.contains("({ item, index })"), "{out}");
     assert!(out.contains("userName={item.user.name}"), "{out}");
     assert!(out.contains("onUserNameChange"));
     assert!(out.contains("onTouch"));
     assert!(out.contains("item.visible ?"));
     assert!(out.contains("dangerouslySetInnerHTML"));
-    assert!(!out.contains("v-for"));
     assert!(!out.contains("v-text"));
     assert!(!out.contains("v-html"));
 }
@@ -950,7 +947,7 @@ function View(props) {
   return <>
     <input value={props.form.name} onInput={event => { props.form.name = event.target.value.trim(); }} onKeyUp={e => { if (e.key === "Enter") { e.preventDefault(); props.submit(props.form.name); } }} />
     <section>
-      <span v-for="(item, index) of props.items" v-show={props.ready} v-text={item.visible ? index : item.name} />
+      {props.items.map((item, index) => <span v-show={props.ready} v-text={item.visible ? index : item.name} />)}
     </section>
   </>;
 }
@@ -958,14 +955,13 @@ function View(props) {
     let (program, cm) = parse_program(src);
     let out = normalize(&emit(apply_pre(program), cm));
 
-    assert!(out.contains("(props.items).map"), "{out}");
-    assert!(out.contains("([item, index])"), "{out}");
+    assert!(out.contains("props.items.map"), "{out}");
+    assert!(out.contains("(item, index)"), "{out}");
     assert!(out.contains("value={props.form.name}"), "{out}");
     assert!(out.contains("onKeyUp"));
     assert!(out.contains("preventDefault"));
     assert!(out.contains("item.visible ? index : item.name"));
     assert!(out.contains("_$compiledShowStyle"));
-    assert!(!out.contains("v-for"));
     assert!(!out.contains("v-text"));
 }
 
@@ -974,12 +970,12 @@ fn apply_pre_hardens_nested_template_field_event_show_and_else_boundaries() {
     let src = r#"
 function View(props) {
   return <Panel>
-    <template v-for="(row, index) in props.rows">
+    {props.rows.map((row, index) => <Template>
       <Field title={row.title} onTitleChange={value => { row.title = value; }} onTouch={() => props.touch(row.id)} />
       <span v-if={row.visible} v-show={props.ready} v-text={row.label ?? index} />
       <span v-else-if={row.html} v-html={row.html} />
       <span v-else>{props.empty}</span>
-    </template>
+    </Template>)}
     <template slot="actions">
       <button onClick={e => { e.stopPropagation(); e.preventDefault(); props.cancel(); }}>Cancel</button>
     </template>
@@ -989,8 +985,8 @@ function View(props) {
     let (program, cm) = parse_program(src);
     let out = normalize(&emit(apply_pre(program), cm));
 
-    assert!(out.contains("(props.rows).map"), "{out}");
-    assert!(out.contains("([row, index])"), "{out}");
+    assert!(out.contains("props.rows.map"), "{out}");
+    assert!(out.contains("(row, index)"), "{out}");
     assert!(out.contains("title={row.title}"), "{out}");
     assert!(out.contains("onTitleChange"));
     assert!(out.contains("onTouch"));
@@ -998,7 +994,6 @@ function View(props) {
     assert!(out.contains("_$compiledShowStyle"));
     assert!(out.contains("dangerouslySetInnerHTML"));
     assert!(out.contains("preventDefault"));
-    assert!(!out.contains("v-for"));
     assert!(!out.contains("v-if"));
     assert!(!out.contains("v-text"));
     assert!(!out.contains("v-html"));
@@ -1108,29 +1103,28 @@ function View({ count, rows }) {
 }
 
 #[test]
-fn apply_pre_hardens_object_for_source_component_field_and_event_combo() {
+fn apply_pre_hardens_object_entries_component_field_and_event_combo() {
     let src = r#"
 function View(props) {
   return <Form>
-    <template v-for="(entry, name) in props.fields">
+    {Object.entries(props.fields).map(([name, entry]) => <Template>
       <Field value={entry.value} onValueChange={value => { entry.value = value; }} onBlur={() => props.touch(name)} />
       <button v-if={entry.dirty} onClick={e => { e.stopPropagation(); e.preventDefault(); props.save(name); }}>Save</button>
       <button v-else disabled>Clean</button>
-    </template>
+    </Template>)}
   </Form>;
 }
 "#;
     let (program, cm) = parse_program(src);
     let out = normalize(&emit(apply_pre(program), cm));
 
-    assert!(out.contains("Object.entries(__rue_v_for_source"), "{out}");
-    assert!(out.contains("([entry, name])"), "{out}");
+    assert!(out.contains("Object.entries(props.fields).map"), "{out}");
+    assert!(out.contains("([name, entry])"), "{out}");
     assert!(out.contains("value={entry.value}"), "{out}");
     assert!(out.contains("onValueChange"));
     assert!(out.contains("onBlur"));
     assert!(out.contains("entry.dirty ?"));
     assert!(out.contains("preventDefault"));
-    assert!(!out.contains("v-for"));
 }
 
 #[test]
@@ -1165,26 +1159,25 @@ fn apply_pre_hardens_pre_islands_inside_template_lists() {
     let src = r#"
 function View(props) {
   return <section>
-    <template v-for="row in props.rows">
+    {props.rows.map(row => <Template>
       <article v-pre v-if={row.skip} v-show={row.visible} v-html={row.raw}>{row.raw}</article>
       <article v-if={row.visible} v-text={row.title} />
       <article v-else>Hidden</article>
-    </template>
+    </Template>)}
   </section>;
 }
 "#;
     let (program, cm) = parse_program(src);
     let out = normalize(&emit(apply_pre(program), cm));
 
-    assert!(out.contains("(props.rows).map"), "{out}");
-    assert!(out.contains("([row])"), "{out}");
+    assert!(out.contains("props.rows.map"), "{out}");
+    assert!(out.contains("(row)=>"), "{out}");
     assert!(out.contains("v-pre"));
     assert!(out.contains("v-if=\"{row.skip}\""));
     assert!(out.contains("v-show=\"{row.visible}\""));
     assert!(out.contains("v-html"));
     assert!(out.contains("row.visible ?"));
     assert!(out.contains("{row.title}"));
-    assert!(!out.contains("v-for"));
 }
 
 #[test]
@@ -1286,15 +1279,15 @@ function View({ count, records, totals }) {
 }
 
 #[test]
-fn apply_pre_hardens_duplicate_show_for_field_if_and_pre_boundaries() {
+fn apply_pre_hardens_duplicate_show_map_field_if_and_pre_boundaries() {
     let src = r#"
 function View(props) {
   return <section>
     <input value={props.count} onInput={event => { props.count = parseFloat(event.target.value); }} v-show={props.visible} v-show={props.enabled} />
-    <template v-for="item in props.items">
+    {props.items.map(item => <Template>
       <span v-if={item.ready}>{item.label}</span>
       <span v-pre v-else>{item.raw}</span>
-    </template>
+    </Template>)}
     <button onClickCapture={() => props.save()}>Save</button>
   </section>;
 }
@@ -1307,8 +1300,8 @@ function View(props) {
     assert!(out.contains("_$compiledShowStyle"), "{out}");
     assert!(out.contains("props.enabled"), "{out}");
     assert!(out.contains("v-show={props.visible}"), "{out}");
-    assert!(out.contains("(props.items).map"), "{out}");
-    assert!(out.contains("([item])"), "{out}");
+    assert!(out.contains("props.items.map"), "{out}");
+    assert!(out.contains("(item)=>"), "{out}");
     assert!(out.contains("item.ready ?"), "{out}");
     assert!(out.contains("v-pre"), "{out}");
     assert!(out.contains("v-else"), "{out}");
@@ -1675,7 +1668,6 @@ fn rejects_removed_aliases_and_quoted_view_directives() {
         "r-text={msg}",
         "r-html={html}",
         "r-memo={[id]}",
-        "r-for=\"item in items\"",
         "v-if=\"visible.value\"",
         "v-else-if='ready'",
         "v-show='ok'",
