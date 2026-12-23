@@ -209,7 +209,7 @@ const HoverGallery: FC<HoverGalleryProps> = ({
           ) : (
             <>
               {' '}
-              {normalizedItems.map((rowArg0: any, rowIndex: number) => (
+              {normalizedItems.map((rowArg0: any) => (
                 <GalleryItem item={rowArg0} />
               ))}{' '}
             </>
@@ -225,7 +225,7 @@ const HoverGallery: FC<HoverGalleryProps> = ({
         ) : (
           <>
             {' '}
-            {normalizedItems.map((rowArg0: any, rowIndex: number) => (
+            {normalizedItems.map((rowArg0: any) => (
               <GalleryItem item={rowArg0} />
             ))}{' '}
           </>
@@ -238,13 +238,13 @@ const HoverGallery: FC<HoverGalleryProps> = ({
     <div className={mergeClassName('grid *:[grid-area:1/1]', wrapperClassName)}>
       {as === 'div' ? (
         <div {...rest} className={galleryClassName}>
-          {normalizedItems.map((rowArg0: any, rowIndex: number) => (
+          {normalizedItems.map((rowArg0: any) => (
             <GalleryItem item={rowArg0} />
           ))}
         </div>
       ) : (
         <figure {...rest} className={galleryClassName}>
-          {normalizedItems.map((rowArg0: any, rowIndex: number) => (
+          {normalizedItems.map((rowArg0: any) => (
             <GalleryItem item={rowArg0} />
           ))}
         </figure>

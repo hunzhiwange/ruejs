@@ -10,7 +10,6 @@ import type { MetadataFileRoute } from '../src/server/metadata-routes.js'
 import { TEXT_RSC_VARY_HEADER } from '../src/server/app-rsc-cache-busting.js'
 import {
   createElement,
-  createStreamFromMarkup,
   renderAppServerElementToStream,
   type TestServerComponent,
   type TestServerNode,

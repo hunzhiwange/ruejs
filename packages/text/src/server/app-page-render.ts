@@ -60,7 +60,7 @@ import {
 import type { TextRscRenderOptions } from './app-render-adapter.js'
 import type { AppRscFormState } from './app-rsc-form-state.js'
 import type { AppSsrPayloadDecoder } from './app-ssr-payload-reader-core.js'
-import { isRueRenderableHandle, type TextRenderable } from './renderable.js'
+import { type TextRenderable } from './renderable.js'
 import { readStreamAsText } from '../utils/text-stream.js'
 
 type AppPageBoundaryOnError = (

@@ -275,17 +275,11 @@ const isFooterItemConfig = (value: any): value is FooterItem => {
 }
 
 /** 渲染 Footer Item 的内部工具函数。 */
-const RenderFooterItem = ({
-  arg0: item,
-  arg1: index,
-}: {
-  arg0: FooterItem | any
-  arg1: number
-}) => {
+const RenderFooterItem = ({ arg0: item }: { arg0: FooterItem | any; arg1: number }) => {
   if (!hasRenderableContent(item)) return <></>
 
   if (isFooterItemConfig(item)) {
-    const { key, label, content, children, ...rest } = item
+    const { key: _key, label, content, children: _children, ...rest } = item
     return <Link {...rest} content={content ?? label} />
   }
 
@@ -550,75 +544,66 @@ const Root: FC<FooterProps> = ({
   bordered,
   ...rest
 }) => {
-  const CompiledRow101 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow101 = ({ rowArg0 }: { rowArg0: any }) => {
     const section = rowArg0
-    const index = rowArg1
 
-    const { key, ...sectionProps } = section
+    const { key: _key, ...sectionProps } = section
     return <Section {...sectionProps} />
   }
 
-  const CompiledRow8 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow8 = ({ rowArg0 }: { rowArg0: any }) => {
     const section = rowArg0
-    const index = rowArg1
 
-    const { key, ...sectionProps } = section
+    const { key: _key, ...sectionProps } = section
     return <Section {...sectionProps} />
   }
 
-  const CompiledRow7 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow7 = ({ rowArg0 }: { rowArg0: any }) => {
     const section = rowArg0
-    const index = rowArg1
 
-    const { key, ...sectionProps } = section
+    const { key: _key, ...sectionProps } = section
     return <Section {...sectionProps} />
   }
 
-  const CompiledRow6 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow6 = ({ rowArg0 }: { rowArg0: any }) => {
     const section = rowArg0
-    const index = rowArg1
 
-    const { key, ...sectionProps } = section
+    const { key: _key, ...sectionProps } = section
     return <Section {...sectionProps} />
   }
 
-  const CompiledRow5 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow5 = ({ rowArg0 }: { rowArg0: any }) => {
     const section = rowArg0
-    const index = rowArg1
 
-    const { key, ...sectionProps } = section
+    const { key: _key, ...sectionProps } = section
     return <Section {...sectionProps} />
   }
 
-  const CompiledRow4 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow4 = ({ rowArg0 }: { rowArg0: any }) => {
     const section = rowArg0
-    const index = rowArg1
 
-    const { key, ...sectionProps } = section
+    const { key: _key, ...sectionProps } = section
     return <Section {...sectionProps} />
   }
 
-  const CompiledRow3 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow3 = ({ rowArg0 }: { rowArg0: any }) => {
     const section = rowArg0
-    const index = rowArg1
 
-    const { key, ...sectionProps } = section
+    const { key: _key, ...sectionProps } = section
     return <Section {...sectionProps} />
   }
 
-  const CompiledRow2 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow2 = ({ rowArg0 }: { rowArg0: any }) => {
     const section = rowArg0
-    const index = rowArg1
 
-    const { key, ...sectionProps } = section
+    const { key: _key, ...sectionProps } = section
     return <Section {...sectionProps} />
   }
 
-  const CompiledRow1 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow1 = ({ rowArg0 }: { rowArg0: any }) => {
     const section = rowArg0
-    const index = rowArg1
 
-    const { key, ...sectionProps } = section
+    const { key: _key, ...sectionProps } = section
     return <Section {...sectionProps} />
   }
 
@@ -643,8 +628,8 @@ const Root: FC<FooterProps> = ({
       ) : (
         <>
           {hasRenderableContent(brand) ? <Brand content={brand} /> : null}
-          {(sections ?? []).map((rowArg0: any, rowArg1: number) => (
-            <CompiledRow1 rowArg0={rowArg0} rowArg1={rowArg1} />
+          {(sections ?? []).map((rowArg0: any) => (
+            <CompiledRow1 rowArg0={rowArg0} />
           ))}
         </>
       )}
@@ -666,8 +651,8 @@ const Root: FC<FooterProps> = ({
       ) : (
         <>
           {hasRenderableContent(brand) ? <Brand content={brand} /> : null}
-          {(sections ?? []).map((rowArg0: any, rowArg1: number) => (
-            <CompiledRow2 rowArg0={rowArg0} rowArg1={rowArg1} />
+          {(sections ?? []).map((rowArg0: any) => (
+            <CompiledRow2 rowArg0={rowArg0} />
           ))}
         </>
       )}
@@ -689,8 +674,8 @@ const Root: FC<FooterProps> = ({
       ) : (
         <>
           {hasRenderableContent(brand) ? <Brand content={brand} /> : null}
-          {(sections ?? []).map((rowArg0: any, rowArg1: number) => (
-            <CompiledRow3 rowArg0={rowArg0} rowArg1={rowArg1} />
+          {(sections ?? []).map((rowArg0: any) => (
+            <CompiledRow3 rowArg0={rowArg0} />
           ))}
         </>
       )}
@@ -712,8 +697,8 @@ const Root: FC<FooterProps> = ({
       ) : (
         <>
           {hasRenderableContent(brand) ? <Brand content={brand} /> : null}
-          {(sections ?? []).map((rowArg0: any, rowArg1: number) => (
-            <CompiledRow4 rowArg0={rowArg0} rowArg1={rowArg1} />
+          {(sections ?? []).map((rowArg0: any) => (
+            <CompiledRow4 rowArg0={rowArg0} />
           ))}
         </>
       )}
@@ -735,8 +720,8 @@ const Root: FC<FooterProps> = ({
       ) : (
         <>
           {hasRenderableContent(brand) ? <Brand content={brand} /> : null}
-          {(sections ?? []).map((rowArg0: any, rowArg1: number) => (
-            <CompiledRow5 rowArg0={rowArg0} rowArg1={rowArg1} />
+          {(sections ?? []).map((rowArg0: any) => (
+            <CompiledRow5 rowArg0={rowArg0} />
           ))}
         </>
       )}
@@ -758,8 +743,8 @@ const Root: FC<FooterProps> = ({
       ) : (
         <>
           {hasRenderableContent(brand) ? <Brand content={brand} /> : null}
-          {(sections ?? []).map((rowArg0: any, rowArg1: number) => (
-            <CompiledRow6 rowArg0={rowArg0} rowArg1={rowArg1} />
+          {(sections ?? []).map((rowArg0: any) => (
+            <CompiledRow6 rowArg0={rowArg0} />
           ))}
         </>
       )}
@@ -781,8 +766,8 @@ const Root: FC<FooterProps> = ({
       ) : (
         <>
           {hasRenderableContent(brand) ? <Brand content={brand} /> : null}
-          {(sections ?? []).map((rowArg0: any, rowArg1: number) => (
-            <CompiledRow7 rowArg0={rowArg0} rowArg1={rowArg1} />
+          {(sections ?? []).map((rowArg0: any) => (
+            <CompiledRow7 rowArg0={rowArg0} />
           ))}
         </>
       )}
@@ -804,8 +789,8 @@ const Root: FC<FooterProps> = ({
       ) : (
         <>
           {hasRenderableContent(brand) ? <Brand content={brand} /> : null}
-          {(sections ?? []).map((rowArg0: any, rowArg1: number) => (
-            <CompiledRow8 rowArg0={rowArg0} rowArg1={rowArg1} />
+          {(sections ?? []).map((rowArg0: any) => (
+            <CompiledRow8 rowArg0={rowArg0} />
           ))}
         </>
       )}
@@ -827,8 +812,8 @@ const Root: FC<FooterProps> = ({
       ) : (
         <>
           {hasRenderableContent(brand) ? <Brand content={brand} /> : null}
-          {(sections ?? []).map((rowArg0: any, rowArg1: number) => (
-            <CompiledRow101 rowArg0={rowArg0} rowArg1={rowArg1} />
+          {(sections ?? []).map((rowArg0: any) => (
+            <CompiledRow101 rowArg0={rowArg0} />
           ))}
         </>
       )}

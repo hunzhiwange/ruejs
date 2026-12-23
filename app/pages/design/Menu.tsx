@@ -148,33 +148,6 @@ const MenuDemo: FC = () => {
     toggle.setAttribute('aria-expanded', nextOpen ? 'true' : 'false')
   }
 
-  const menuData = [
-    {
-      label: 'Solutions',
-      children: ['Design', 'Development', 'Hosting', 'Domain register'],
-    },
-    {
-      label: 'Enterprise',
-      children: ['CRM software', 'Marketing management', 'Security', 'Consulting'],
-    },
-    {
-      label: 'Products',
-      children: [
-        'UI Kit',
-        'WordPress themes',
-        'WordPress plugins',
-        {
-          label: 'Open source',
-          children: ['Auth management system', 'VScode theme', 'Color picker app'],
-        },
-      ],
-    },
-    {
-      label: 'Company',
-      children: ['About us', 'Contact us', 'Privacy policy', 'Press kit'],
-    },
-  ]
-
   const menuItems = [
     { kind: 'title', children: 'Main' },
     {

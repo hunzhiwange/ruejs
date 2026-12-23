@@ -422,20 +422,6 @@ const resolveOrientation = (
 
 /** 判断组件类型是否匹配的内部工具函数。 */
 
-type RadioGroupInjectedProps = Pick<
-  RadioProps,
-  | '__rueRadioGroupValue'
-  | '__rueRadioGroupDisabled'
-  | '__rueRadioGroupControlled'
-  | '__rueRadioGroupOnChange'
-  | 'name'
-  | 'optionType'
-  | 'buttonStyle'
-  | 'size'
-  | 'color'
-  | 'block'
->
-
 /** Radio Root 的内部工具函数。 */
 const RadioRoot: FC<RadioProps> = ({
   color,

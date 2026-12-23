@@ -1,5 +1,5 @@
 import { mountTestApp } from '../../__tests__/app-lifecycle'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { render, setReactiveScheduling } from '@rue-js/rue'
 import Breadcrumbs from '..'
@@ -168,7 +168,7 @@ describe('Breadcrumbs', () => {
             params: any,
             routes: readonly any[],
             paths: string[],
-            href?: string,
+            _href?: string,
           ) => {
             const title = item.title ?? item.label
             const content = `${title}|${params.projectId}|${routes.length}|${paths.join('/')}`

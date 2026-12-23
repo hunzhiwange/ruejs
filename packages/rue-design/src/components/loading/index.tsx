@@ -297,7 +297,6 @@ const LoadingRoot: FC<LoadingProps> = (props, slots: Record<string, any> = {}) =
   const visible = ref(readCurrentSpinning(props))
   const delayReady = ref(!shouldDelay(readCurrentSpinning(props), readCurrentDelay(props)))
   let delayTimer: ReturnType<typeof setTimeout> | null = null
-  let delayTargetElement: HTMLElement | null = null
 
   const clearDelayTimer = () => {
     if (delayTimer != null) {

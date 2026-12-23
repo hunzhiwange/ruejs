@@ -363,7 +363,6 @@ const TOAST_ITEM_CLOSE_CLASS_MAP: Record<ToastItemVariant, Record<ToastItemType,
 }
 
 /** TOAST_USE_MESSAGE_DEFAULT_DURATION 内部常量。 */
-const TOAST_USE_MESSAGE_DEFAULT_DURATION = 3
 /** TOAST_USE_MESSAGE_DEFAULT_PLACEMENT 内部常量。 */
 const TOAST_USE_MESSAGE_DEFAULT_PLACEMENT: ToastPlacement = 'top'
 
@@ -551,8 +550,6 @@ const useToastMessage = (options: ToastUseMessageOptions = {}) => {
   const syncViewport = () => {
     const viewportElement = ensureViewportElement()
     if (!viewportElement) return
-    const currentOptions = ctx.options ?? {}
-    const currentRecords = ctx.records ?? []
 
     revision.value += 1
     if (viewportApp) return
@@ -1088,10 +1085,6 @@ const ToastItem: FC<ToastItemProps> = (
   componentProps['data-rue-toast-item'] = componentProps['data-rue-toast-item'] ?? 'true'
   componentProps['data-rue-toast-type'] = componentProps['data-rue-toast-type'] ?? type
   componentProps['data-rue-toast-item-root'] = componentProps['data-rue-toast-item-root'] ?? 'true'
-
-  const toastItemTestId = componentProps['data-testid']
-  const toastItemMarker = componentProps['data-rue-toast-item']
-  const toastItemType = componentProps['data-rue-toast-type']
 
   const clearAutoCloseTimer = (captureRemaining = false) => {
     if (itemCtx.closeTimer == null) return

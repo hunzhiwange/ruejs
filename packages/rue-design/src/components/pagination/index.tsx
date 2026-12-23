@@ -705,7 +705,7 @@ const Root: FC<PaginationProps> = ({
               title: labels.previousPage,
             }}
           />
-          {pagerItems.map((rowArg0: any, rowIndex: number) => (
+          {pagerItems.map((rowArg0: any) => (
             <CompiledRow1 rowArg0={rowArg0} />
           ))}
           <RenderItem

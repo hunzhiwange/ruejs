@@ -826,7 +826,7 @@ const RatingRoot: FC<RatingProps> = ({
               data-rating-hidden="true"
             />
           ) : null}
-          {buttonIndexes.get().map((rowArg0: any, rowIndex: number) => (
+          {buttonIndexes.get().map((rowArg0: any) => (
             <CompiledRow1 rowArg0={rowArg0} />
           ))}
         </>

@@ -129,7 +129,6 @@ export interface FilterProps {
 const FilterDivHost: FC<any> = ({ children, ...rest }) => <div {...rest}>{children}</div>
 const FilterFormHost: FC<any> = ({ children, ...rest }) => <form {...rest}>{children}</form>
 const FILTER_HOSTS = { div: FilterDivHost, form: FilterFormHost }
-const Component = FilterDivHost as any
 
 /** FilterItemProps 组件属性。 */
 export interface FilterItemProps extends FilterItemData {}
@@ -764,7 +763,7 @@ const Filter: FC<FilterProps> = ({
     >
       {readNormalizedItems().length > 0 ? (
         <>
-          {managedEntries.map((rowArg0: any, rowIndex: number) => (
+          {managedEntries.map((rowArg0: any) => (
             <CompiledRow101 rowArg0={rowArg0} />
           ))}
         </>
@@ -795,7 +794,7 @@ const Filter: FC<FilterProps> = ({
     >
       {readNormalizedItems().length > 0 ? (
         <>
-          {managedEntries.map((rowArg0: any, rowIndex: number) => (
+          {managedEntries.map((rowArg0: any) => (
             <CompiledRow103 rowArg0={rowArg0} />
           ))}
         </>

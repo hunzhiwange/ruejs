@@ -7,8 +7,6 @@ import { resolve } from 'node:path'
 import swc from '@swc/core'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import * as compiledRuntime from '../src/internal'
-import * as internalRuntime from '../src/internal'
 import * as runtimeRoot from '../src'
 import { _$mountCompiledSlotAt } from '../src/compiler-runtime/compact-component-abi'
 import {

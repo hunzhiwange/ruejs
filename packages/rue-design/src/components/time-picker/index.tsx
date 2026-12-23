@@ -70,10 +70,6 @@ interface ScrollSnapshot {
   }
 }
 
-type RuntimeGlobalRecord = typeof globalThis & {
-  __rue?: unknown
-}
-
 interface TimePickerRuntimeConfig {
   format: string
   use12Hours: boolean
@@ -1465,7 +1461,7 @@ const TimePickerRoot: FC<TimePickerProps> = (props, slots: Record<string, any> =
             {options.get().length ? (
               <>
                 {' '}
-                {options.get().map((rowArg0: any, rowIndex: number) => (
+                {options.get().map((rowArg0: any) => (
                   <CompiledRow2 rowArg0={rowArg0} />
                 ))}{' '}
               </>
@@ -1489,7 +1485,7 @@ const TimePickerRoot: FC<TimePickerProps> = (props, slots: Record<string, any> =
           className="grid gap-2 px-2 pt-2"
           style={{ gridTemplateColumns: `repeat(${visibleColumns.length}, minmax(0, 1fr))` }}
         >
-          {visibleColumns.map((rowArg0: any, rowIndex: number) => (
+          {visibleColumns.map((rowArg0: any) => (
             <CompiledRow1 rowArg0={rowArg0} />
           ))}
         </div>

@@ -1,6 +1,6 @@
 import { compileNodePlan } from '../../runtime/__tests__/node-plan-test-utils'
 import { createElement } from './rue-test-utils.js'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createOnUncaughtError } from '../src/server/app-browser-error.js'
 import {
   createDiscardedServerActionRefreshScheduler,

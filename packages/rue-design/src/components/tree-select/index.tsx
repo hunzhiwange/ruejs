@@ -1337,7 +1337,6 @@ const TreeSelectRoot: FC<TreeSelectProps> = ({
   const internalSearch = ref('')
   const loadingNodeKeys = ref<string[]>([])
   const treeBodyScrollTop = ref(0)
-  const staleTreeNodeCleanupVersion = ref(0)
 
   const searchConfig = isObjectRecord(showSearch)
     ? (showSearch as TreeSelectShowSearchConfig)
@@ -2082,7 +2081,7 @@ const TreeSelectRoot: FC<TreeSelectProps> = ({
         ) : null}
 
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 self-stretch py-1">
-          {visibleTagNodes.get().map((rowArg0: any, rowIndex: number) => (
+          {visibleTagNodes.get().map((rowArg0: any) => (
             <TreeSelectTag key={rowArg0.valueKey} {...readTagProps(rowArg0)} />
           ))}
 
@@ -2218,7 +2217,7 @@ const TreeSelectRoot: FC<TreeSelectProps> = ({
           {readVisibleNodes().length ? (
             <>
               {' '}
-              {readVisibleNodes().map((rowArg0: any, rowIndex: number) => (
+              {readVisibleNodes().map((rowArg0: any) => (
                 <TreeSelectNodeRow key={rowArg0.node.valueKey} {...readNodeRowProps(rowArg0)} />
               ))}{' '}
             </>

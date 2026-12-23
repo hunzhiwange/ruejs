@@ -587,9 +587,9 @@ export const _$reconcileKeyed = <T, K>(
           }
         }
         if (stablePrefix && hasContiguousRowsBefore(parent, before, previous)) {
-          const tailKeys = new Array<K>(items.length - previous.length)
+          const tailKeys: K[] = []
           for (let index = previous.length; index < items.length; index += 1) {
-            tailKeys[index - previous.length] = getKey(items[index], index)
+            tailKeys.push(getKey(items[index], index))
           }
           const uniqueTailKeys = new Set(tailKeys)
           if (

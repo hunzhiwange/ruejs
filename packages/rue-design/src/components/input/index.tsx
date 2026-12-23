@@ -373,9 +373,6 @@ const EyeClosedIcon: FC = () => {
   )
 }
 
-let passwordVisibilitySyncSeed = 0
-const passwordVisibilityIntent = /*#__PURE__*/ new Map<string, boolean>()
-
 /** Input Root 的内部工具函数。 */
 const InputRoot: FC<InputProps> = (
   {
@@ -390,7 +387,7 @@ const InputRoot: FC<InputProps> = (
     addonBefore,
     addonAfter,
     addonBeforeBare,
-    addonAfterBare,
+    addonAfterBare: _addonAfterBare,
     showCount,
     allowClear,
     rootClassName,

@@ -297,9 +297,6 @@ type ColorLike =
     }
 
 /** Rue 全局 runtime 标记，用于组件回调中恢复 active runtime。 */
-type RuntimeGlobalRecord = typeof globalThis & {
-  __rue?: unknown
-}
 
 /** DEFAULT_COLOR 内部常量。 */
 const DEFAULT_COLOR = '#1677ff'
@@ -1529,8 +1526,6 @@ const PresetsSection = ({
         : ensureColor(presetColor as ColorLike, disabledAlpha)
       if (!resolvedGradient && !resolvedColor) return <></>
       void renderVersion
-      const activeColor = getActiveColor()
-      const activeGradient = getActiveGradient()
       const previewValue = resolvedGradient ?? resolvedColor
       const isActive = computed(() =>
         resolvedGradient
@@ -1714,7 +1709,7 @@ const ColorPicker: FC<ColorPickerProps> = ({
   autoAdjustOverflow = true,
   destroyTooltipOnHide,
   destroyOnHidden,
-  panelRender,
+  panelRender: _panelRender,
   rootClassName,
   triggerClassName,
   popupClassName,

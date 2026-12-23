@@ -7,14 +7,6 @@ import SidebarPlayground from '../site/SidebarPlaygroundDesign'
 
 type TabMode = 'preview' | 'code'
 
-interface ExampleBlockProps {
-  title: string
-  summary?: string
-  tab: { value: TabMode }
-  preview: () => any
-  code: string
-}
-
 interface ApiRow {
   prop: string
   description: string

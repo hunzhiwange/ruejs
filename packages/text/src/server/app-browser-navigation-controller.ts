@@ -1,4 +1,3 @@
-import type { TextRenderable } from '../runtime/render-protocol.js'
 import {
   activateNavigationSnapshot,
   clearPendingPathname,

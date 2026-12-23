@@ -4,7 +4,7 @@ Stat 组件概述
 - 复合组件：保留 Item/Title/Value/Desc/Figure/Actions 组合能力。
 - 增强数值展示：补齐 formatter / precision / prefix / suffix / loading / timer。
 */
-import { Template, onUnmounted, ref, watch, type FC } from '@rue-js/rue'
+import { onUnmounted, ref, watch, type FC } from '@rue-js/rue'
 
 /** DEFAULT_DECIMAL_SEPARATOR 内部常量。 */
 const DEFAULT_DECIMAL_SEPARATOR = '.'

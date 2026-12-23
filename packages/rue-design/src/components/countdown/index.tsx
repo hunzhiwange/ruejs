@@ -238,7 +238,6 @@ const Countdown: FC<CountdownProps> = ({
   const remaining = ref(0)
   let timer: ReturnType<typeof setInterval> | null = null
   let finished = false
-  let rootElement: HTMLElement | null = null
 
   const stopTimer = () => {
     if (timer != null) {

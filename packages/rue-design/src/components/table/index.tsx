@@ -252,16 +252,6 @@ interface FilterClearOptions {
   closeDropdown?: boolean
 }
 
-interface FilterDropdownRenderProps {
-  setSelectedKeys: (selectedKeys: any[]) => void
-  selectedKeys: any[]
-  confirm: (options?: FilterConfirmOptions) => void
-  clearFilters?: (options?: FilterClearOptions) => void
-  filters?: FilterItem[]
-  close: () => void
-  visible: boolean
-}
-
 interface TableFilterDropdownProps {
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -1725,7 +1715,6 @@ const Table: FC<TableProps> = props => {
     const RenderFilterDropdownContent = ({
       arg0: leafKey,
       arg1: column,
-      arg2: visible,
       arg3: draftValues,
       arg4: menuItems,
     }: {

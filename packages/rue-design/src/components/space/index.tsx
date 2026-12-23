@@ -333,8 +333,8 @@ const SpaceRoot: FC<SpaceProps> = ({
   split,
   className,
   style,
-  itemClassName,
-  itemStyle,
+  itemClassName: _itemClassName,
+  itemStyle: _itemStyle,
   children,
   ...rest
 }) => {
@@ -465,12 +465,6 @@ const SpaceCompact: FC<SpaceCompactProps> = ({
 }) => {
   const Component = as
   const resolvedDirection = resolveDirection(orientation, direction, vertical)
-  const blockItemStyle = block
-    ? resolvedDirection === 'vertical'
-      ? { width: '100%' }
-      : { flex: '1 1 0%' }
-    : undefined
-  const compactShellStyle = resolveCompactShellStyle(size)
 
   provideContext(CompactContext, () => ({ direction: resolvedDirection, block, size }))
 

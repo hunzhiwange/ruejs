@@ -1,6 +1,5 @@
 /// <reference types="vite/client" />
 
-import { batch } from '@rue-js/rue'
 import {
   hydrateServerFrame,
   mountDocumentRoot,
@@ -64,12 +63,7 @@ import {
   type ServerActionRevalidationKind,
   type AppBrowserServerActionResult,
 } from './app-browser-action-result.js'
-import {
-  consumeInitialFormState,
-  createTextRueRootOptions,
-  readRueThenable,
-  runRueTransition,
-} from './app-browser-hydration.js'
+import { consumeInitialFormState, runRueTransition } from './app-browser-hydration.js'
 import {
   AppElementsWire,
   getMountedSlotIdsHeader,
@@ -94,18 +88,10 @@ import {
   type OperationLane,
 } from './app-browser-state.js'
 import { createPopstateRestoreHandler } from './app-browser-popstate.js'
-import { beginCurrentSsrAppElements, setCurrentSsrAppElements } from '../shims/slot.js'
 import type { RouteManifest } from '../routing/app-route-graph.js'
 import { stripBasePath } from '../utils/base-path.js'
-import { createOnUncaughtError } from './app-browser-error.js'
-import { normalizeAppClientReferences } from './app-client-reference-normalization.js'
 import { AppRscServerClientReferenceSymbol } from './app-rsc-client-reference-protocol-core.js'
-import {
-  devOnCaughtError,
-  devOnUncaughtError,
-  dismissOverlay,
-  installDevErrorOverlay,
-} from './dev-error-overlay.js'
+import { devOnUncaughtError, dismissOverlay, installDevErrorOverlay } from './dev-error-overlay.js'
 import { DANGEROUS_URL_BLOCK_MESSAGE, isDangerousScheme } from '../shims/url-safety.js'
 import { throwOnServerActionNotFound } from './server-action-not-found.js'
 import {
@@ -269,24 +255,12 @@ function parseEncodedJsonHeader<T>(value: string | null): T | null {
   }
 }
 
-function isRouterStatePromise(
-  value: AppRouterState | Promise<AppRouterState>,
-): value is Promise<AppRouterState> {
-  return value instanceof Promise
-}
-
 let latestClientParams: Record<string, string | string[]> = {}
 const visitedResponseCache = new Map<string, VisitedResponseCacheEntry>()
 // Sticky bit: stays true once BrowserRoot has committed at least once. Used by
 // the HMR handler to distinguish "still hydrating" (wait) from "was up, then
 // torn down by a render error" (full reload to recover).
 let browserRouterStateHasEverCommitted = false
-// Most recent navigation target that has been dispatched but not yet committed.
-// Read by the onUncaughtError handler so a render error tearing down the tree
-// can land the browser on the URL the user was actually navigating to, instead
-// of stranding them on the previous URL with a blank page. Cleared once the
-// commit effect runs (URL update succeeded) or the navigation is superseded.
-let pendingNavigationRecoveryHref: string | null = null
 let currentHistoryTraversalIndex: number | null =
   readHistoryStateTraversalIndex(window.history.state) ?? 0
 let textHistoryTraversalIndex: number = currentHistoryTraversalIndex
@@ -608,8 +582,6 @@ function createNavigationCommitEffect(options: {
       }
     }
 
-    // URL has been updated; the recovery hard-nav target is no longer needed.
-    pendingNavigationRecoveryHref = null
     commitClientNavigationState(navId)
   }
 }
@@ -628,29 +600,21 @@ async function renderNavigationPayload(
   operationLane: OperationLane = 'navigation',
   traversalIntent: HistoryTraversalIntent | null = null,
 ): Promise<NavigationPayloadOutcome> {
-  try {
-    return await browserNavigationController.renderNavigationPayload({
-      actionType,
-      createNavigationCommitEffect: options => {
-        pendingNavigationRecoveryHref = options.href
-        return createNavigationCommitEffect(options)
-      },
-      historyUpdateMode,
-      navigationSnapshot,
-      textElements: payload,
-      operationLane,
-      payloadOrigin,
-      params,
-      pendingRouterState,
-      previousTextUrl,
-      targetHistoryIndex: traversalIntent === null ? undefined : traversalIntent.targetHistoryIndex,
-      targetHref,
-      navId,
-    })
-  } catch (error) {
-    pendingNavigationRecoveryHref = null
-    throw error
-  }
+  return browserNavigationController.renderNavigationPayload({
+    actionType,
+    createNavigationCommitEffect,
+    historyUpdateMode,
+    navigationSnapshot,
+    textElements: payload,
+    operationLane,
+    payloadOrigin,
+    params,
+    pendingRouterState,
+    previousTextUrl,
+    targetHistoryIndex: traversalIntent === null ? undefined : traversalIntent.targetHistoryIndex,
+    targetHref,
+    navId,
+  })
 }
 
 async function commitSameUrlNavigatePayload(
@@ -835,19 +799,6 @@ function getRequestState(
   }
 }
 
-// Dev-only callback invoked when DevRecoveryBoundary catches. The replaced
-// subtree means NavigationCommitSignal's commit effect never fires, so the
-// URL update for the in-flight navigation would otherwise be lost. Force-drain
-// the queued pre-paint effect for this renderId so the URL still moves to the
-// navigation target, the dev overlay shows which URL is broken, and HMR's
-// rsc:update fetches the right payload after the bug is fixed.
-function handleDevRecoveryBoundaryCatch(resetKey: number): void {
-  // Rue root error routing already forwards the error to the dev overlay.
-  // Our job here is purely to drive the URL update for the in-flight
-  // navigation that this failed render belonged to.
-  browserNavigationController.drainPrePaintEffects(resetKey)
-}
-
 function hasAppRenderableEntries(elements: Readonly<Record<string, unknown>>): boolean {
   return Object.keys(elements).some(key => {
     const parsed = AppElementsWire.parseElementKey(key)
@@ -910,19 +861,6 @@ function decodeAppElementsFromEmbeddedTextChunks(chunks: readonly unknown[]): Ap
 
 function hasAppElementsRoute(elements: AppElements): boolean {
   return typeof elements[AppElementsWire.keys.route] === 'string'
-}
-
-function isUsableRouterState(value: unknown): value is AppRouterState {
-  if (!value || typeof value !== 'object') return false
-  const state = value as Partial<AppRouterState>
-  const elements = state.elements as AppElements | undefined
-  return (
-    typeof state.routeId === 'string' &&
-    !!elements &&
-    typeof elements === 'object' &&
-    hasAppElementsRoute(elements) &&
-    hasAppRenderableEntries(elements)
-  )
 }
 
 function resolvePrimaryRenderEntryId(state: AppRouterState): string {
@@ -1457,24 +1395,7 @@ async function bootstrapHydration(rscStream: ReadableStream<Uint8Array>): Promis
     window.location.href,
   )
 
-  // In dev we route uncaught errors into the dev overlay rather than the
-  // hard-nav recovery: the overlay is what the developer needs to see, and a
-  // recovery nav would wipe it. In prod we keep the recovery hard-nav so the
-  // user lands on a renderable URL with the actual error UI.
-  const onUncaughtError = import.meta.env.DEV
-    ? devOnUncaughtError
-    : createOnUncaughtError(() => pendingNavigationRecoveryHref)
-  const formState = consumeInitialFormState(getTextBrowserGlobal())
-  const rueRootOptions = import.meta.env.DEV
-    ? createTextRueRootOptions({
-        formState,
-        onCaughtError: devOnCaughtError,
-        onUncaughtError,
-      })
-    : createTextRueRootOptions({
-        formState,
-        onUncaughtError,
-      })
+  consumeInitialFormState(getTextBrowserGlobal())
   window.__TEXT_RSC_ROOT__ = await BrowserRoot({})
 
   const navigateRsc: NavigationRuntimeNavigate = async function navigateRsc(

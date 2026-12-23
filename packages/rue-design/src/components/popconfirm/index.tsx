@@ -496,7 +496,6 @@ const RenderButtonContent = ({
   arg2?: boolean
 }) => {
   const hasChildren = isRenderable(props?.children)
-  const loadingConfig = resolveButtonLoading(props?.loading)
   const shouldShowIcon = !!loading || !!props?.icon
 
   if (props?.iconPlacement === 'end') {

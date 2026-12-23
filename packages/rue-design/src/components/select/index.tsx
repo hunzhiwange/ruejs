@@ -1435,7 +1435,7 @@ const SelectRoot: FC<SelectProps> = (
               {String(group.label)}
             </div>
           ) : null}
-          {group.options.map((rowArg0: any, rowIndex: number) => (
+          {group.options.map((rowArg0: any) => (
             <CompiledRow102 rowArg0={rowArg0} />
           ))}
         </div>
@@ -1499,7 +1499,7 @@ const SelectRoot: FC<SelectProps> = (
             {getCompactSelectedOptions().length ? (
               <>
                 {' '}
-                {getCompactSelectedOptions().map((rowArg0: any, rowIndex: number) => (
+                {getCompactSelectedOptions().map((rowArg0: any) => (
                   <CompiledRow2 rowArg0={rowArg0} />
                 ))}{' '}
               </>
@@ -1552,7 +1552,7 @@ const SelectRoot: FC<SelectProps> = (
             aria-multiselectable="true"
             className="max-h-72 space-y-2 overflow-auto"
           >
-            {getCompactGroups().map((rowArg0: any, rowIndex: number) => (
+            {getCompactGroups().map((rowArg0: any) => (
               <CompiledRow101 rowArg0={rowArg0} />
             ))}
           </div>

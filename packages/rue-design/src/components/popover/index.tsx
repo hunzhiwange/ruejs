@@ -326,7 +326,7 @@ const Root: FC<PopoverProps> = (props, slots: Record<string, any> = {}) => {
     defaultOpen,
     disabled,
     arrow = true,
-    destroyOnHidden = false,
+    destroyOnHidden: _destroyOnHidden = false,
     mouseEnterDelay = 0.08,
     mouseLeaveDelay = 0.12,
     zIndex,
@@ -342,7 +342,6 @@ const Root: FC<PopoverProps> = (props, slots: Record<string, any> = {}) => {
     children,
     ...rest
   } = props
-  const Component = as as any
   const uncontrolledOpenRef = useRef(ref(defaultOpen ?? false))
   const currentOpenRef = useRef(ref(open ?? defaultOpen ?? false))
   const currentTriggersRef = useRef(ref(normalizeTrigger(trigger)))
@@ -351,8 +350,6 @@ const Root: FC<PopoverProps> = (props, slots: Record<string, any> = {}) => {
   const currentTriggers = currentTriggersRef.current!
   const isControlled = open !== undefined
   let rootElement: HTMLElement | null = null
-  let triggerElement: HTMLElement | null = null
-  let overlayElement: HTMLElement | null = null
   let openTimer: ReturnType<typeof setTimeout> | null = null
   let closeTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -599,9 +596,6 @@ const Root: FC<PopoverProps> = (props, slots: Record<string, any> = {}) => {
     <div
       className={triggerClass}
       style={triggerStyleValue}
-      ref={(element: HTMLElement | null) => {
-        triggerElement = element
-      }}
       aria-haspopup={hasOverlay ? 'dialog' : undefined}
       aria-expanded={hasOverlay ? String(currentOpen.value) : undefined}
       onClick={(event: any) => {
@@ -629,9 +623,6 @@ const Root: FC<PopoverProps> = (props, slots: Record<string, any> = {}) => {
       <div
         className={overlayClasses}
         style={overlayStyleValue}
-        ref={(element: HTMLElement | null) => {
-          overlayElement = element
-        }}
         aria-hidden={currentOpen.value ? 'false' : 'true'}
       >
         {showArrow ? <span className={arrowClassName} style={arrowStyleValue} /> : null}

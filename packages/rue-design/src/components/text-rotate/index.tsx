@@ -87,7 +87,6 @@ const mergeStyle = (base?: any, extra?: any) => {
 /** 渲染 Item 的内部工具函数。 */
 const RenderItem = ({
   arg0: item,
-  arg1: index,
   arg2: itemClassName,
   arg3: itemStyle,
 }: {
@@ -96,7 +95,6 @@ const RenderItem = ({
   arg2?: string
   arg3?: any
 }) => {
-  const key = item.key ?? index
   const content = item.text
   const mergedClassName = appendClassName(itemClassName ?? '', item.className).trim() || undefined
   const mergedStyle = mergeStyle(itemStyle, item.style)

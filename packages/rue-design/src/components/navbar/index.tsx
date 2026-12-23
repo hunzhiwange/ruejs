@@ -211,11 +211,10 @@ const SlotItem: FC<NavbarSlotItemProps> = ({ content }) => {
 
 /** PlacementItems 的内部工具函数。 */
 const PlacementItems: FC<NavbarPlacementItemsProps> = ({ items, placement }) => {
-  const CompiledRow1 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
+  const CompiledRow1 = ({ rowArg0 }: { rowArg0: any }) => {
     const item = rowArg0
-    const index = rowArg1
 
-    const { key, placement: _placement, content, children, ...rest } = item
+    const { key: _key, placement: _placement, content, children: _children, ...rest } = item
     return <Item {...rest} content={content} />
   }
 
@@ -223,8 +222,8 @@ const PlacementItems: FC<NavbarPlacementItemsProps> = ({ items, placement }) => 
     <>
       {(items ?? [])
         .filter(item => (item.placement ?? 'start') === placement)
-        .map((rowArg0: any, rowArg1: number) => (
-          <CompiledRow1 rowArg0={rowArg0} rowArg1={rowArg1} />
+        .map((rowArg0: any) => (
+          <CompiledRow1 rowArg0={rowArg0} />
         ))}
     </>
   )

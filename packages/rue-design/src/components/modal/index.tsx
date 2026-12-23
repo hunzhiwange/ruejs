@@ -956,13 +956,10 @@ const ModalApiItem: FC<{
     onCancel: apiOnCancel,
     onClose: apiOnClose,
     afterClose: _afterClose,
-    confirmLoading,
-    width,
     closable,
     maskClosable,
     okButtonProps,
     bodyClassName,
-    ...modalProps
   } = config.get()
 
   const closeAsOk = () => onDestroy(record.key, true)

@@ -433,7 +433,7 @@ const Card: FC<CardProps> = (
     normalizedTabItems.length > 0 ||
     slots.tabBarExtraContent != null
 
-  const handleTabChange = (key: string, event?: MouseEvent) => {
+  const handleTabChange = (key: string, _event?: MouseEvent) => {
     if (activeTabKey === undefined) {
       uncontrolledActiveKey.value = key
     }

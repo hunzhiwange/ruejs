@@ -543,7 +543,7 @@ const RadialProgress: FC<RadialProgressProps> = ({
         {stepsConfig ? (
           <>
             {' '}
-            {stepIndexes.map((rowArg0: any, rowIndex: number) => (
+            {stepIndexes.map((rowArg0: any) => (
               <CompiledRow1 rowArg0={rowArg0} />
             ))}{' '}
           </>

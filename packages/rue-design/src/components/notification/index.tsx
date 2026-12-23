@@ -277,7 +277,6 @@ const createCell = <T,>(value: T): MutableCell<T> => ({ value })
 /** DEFAULT_PLACEMENT 内部常量。 */
 const DEFAULT_PLACEMENT: NotificationPlacement = 'topRight'
 /** DEFAULT_DURATION 内部常量。 */
-const DEFAULT_DURATION = 4.5
 /** DEFAULT_TOP 内部常量。 */
 const DEFAULT_TOP = 24
 /** DEFAULT_BOTTOM 内部常量。 */
@@ -637,7 +636,6 @@ const NotificationItem: FC<NotificationItemProps> = (
     ...forwardedComponentProps
   }: Record<string, any> = { ...itemProps, ...rest }
   const rootElement = createCell<HTMLElement | null>(null)
-  const visible = isControlled ? !!open : currentOpenState.value
 
   const tone = resolveTone(type)
   const toneStyles = toneStyleMap[tone]
@@ -672,8 +670,6 @@ const NotificationItem: FC<NotificationItemProps> = (
     'data-rue-notification-item': notificationMarker,
     'data-rue-notification-type': notificationType,
   }
-
-  const notificationTestId = componentProps['data-testid']
 
   const clearAutoCloseTimer = (captureRemaining = false) => {
     if (closeTimerRef.value == null) return

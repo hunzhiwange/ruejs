@@ -2,7 +2,7 @@ import { installOutcomes, verifyOutcome } from './control-outcomes.mjs'
 import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 import { createStaticPreviewServer } from '@rue-js/server-renderer/static'
@@ -426,7 +426,7 @@ async function exercise(p, d) {
       await p.mouse.click(pos.x, pos.y)
     }
     await p.waitForFunction(
-      ({ i, expected, initial, multiple }) => {
+      ({ i, expected, multiple }) => {
         const el = controls[i]
         return multiple
           ? JSON.stringify([...el.selectedOptions].map(o => o.value)) === JSON.stringify(expected)

@@ -242,9 +242,6 @@ const Tabs: FC<TabsProps> = (
       : resolveInitialActiveKey(normalizedItems, defaultActiveKey ?? activeKey)
   })
   const getEffectiveActiveKey = () => currentActiveKey.get()
-  const currentActiveItem = computed(() =>
-    normalizedItems.find(item => item.key === currentActiveKey.get()),
-  )
 
   const commitChange = (key: string) => {
     if (key === getEffectiveActiveKey()) return

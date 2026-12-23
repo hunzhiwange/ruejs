@@ -223,11 +223,6 @@ interface ManagedCalendarCellContent {
   content: any
 }
 
-interface ManagedCalendarMount {
-  host: HTMLElement
-  anchor: Comment
-}
-
 interface CalendarRenderProfileState {
   enabled: boolean
   start: number
@@ -568,7 +563,7 @@ const RenderOptimizedDefaultCalendarView = ({
             <CalendarText value={String(row.week)} />
           </div>
         ) : null}
-        {row.cells.map((rowArg0: any, rowIndex: number) => (
+        {row.cells.map((rowArg0: any) => (
           <CompiledRow102 rowArg0={rowArg0} />
         ))}
       </div>
@@ -766,14 +761,14 @@ const RenderOptimizedDefaultCalendarView = ({
             </div>
 
             <div role="grid" className="space-y-2">
-              {readSnapshot().dateRows.map((rowArg0: any, rowIndex: number) => (
+              {readSnapshot().dateRows.map((rowArg0: any) => (
                 <CompiledRow101 rowArg0={rowArg0} />
               ))}
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-            {readSnapshot().monthOptions.map((rowArg0: any, rowIndex: number) => (
+            {readSnapshot().monthOptions.map((rowArg0: any) => (
               <CompiledRow1 rowArg0={rowArg0} />
             ))}
           </div>

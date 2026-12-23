@@ -797,14 +797,6 @@ const Submenu: FC<SubmenuProps> = ({ className, children }) => {
   return <ul className={className}>{children}</ul>
 }
 
-interface LegacyDropdownItemProps {
-  entryKey: MenuKey
-  itemEntry: MenuItemData
-  content: any
-  menuContext: MenuContextValue
-  keyPath: MenuKey[]
-}
-
 /** Item 的内部工具函数。 */
 const Item: FC<MenuItemProps & { __menuContext?: MenuContextValue | null }> = ({
   liClassName,
@@ -965,7 +957,6 @@ const RenderDataEntry: FC<{
   const entryKey = item.key ?? `${parentKeyPath.join('-') || 'root'}-${index}`
   const keyPath = [...parentKeyPath, entryKey]
   const content = item.label ?? item.children
-  const legacyContext = { ...menuContext, triggerSubMenuAction: 'click' as const }
   return item.kind === 'title' ? (
     <li className={appendClassName('menu-title', item.className)}>{String(item.label ?? '')}</li>
   ) : item.type === 'divider' ? (

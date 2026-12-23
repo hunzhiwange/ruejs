@@ -114,13 +114,6 @@ interface BadgeCountNodeProps extends Pick<
   indicatorItem?: boolean
 }
 
-interface BadgeIndicatorContainerProps {
-  className?: string
-  style?: Record<string, any>
-  indicatorNode?: any
-  children?: any
-}
-
 /** PRESET_VARIANTS 内部常量。 */
 const PRESET_VARIANTS: BadgeVariant[] = [
   'neutral',

@@ -62,7 +62,6 @@ describe('Grid', () => {
     const row = container.querySelector('[data-rue-grid-row]') as HTMLElement
     const col = container.querySelector('[data-rue-grid-col]') as HTMLElement
     const rowStyle = (row.getAttribute('style') ?? '').replace(/:\s+/g, ':')
-    const colStyle = (col.getAttribute('style') ?? '').replace(/:\s+/g, ':')
 
     expect(rowStyle).toContain('justify-content:space-between')
     expect(rowStyle).toContain('align-items:center')
@@ -166,7 +165,6 @@ describe('Grid', () => {
     await waitGridRender()
 
     const row = container.querySelector('[data-rue-grid-row]') as HTMLElement
-    let rowStyle = (row.getAttribute('style') ?? '').replace(/:\s+/g, ':')
     expect(row.style.marginLeft).toBe('-4px')
     expect(row.style.marginTop).toBe('-6px')
 
@@ -174,7 +172,6 @@ describe('Grid', () => {
     await waitGridRender()
     await waitGridRender()
 
-    rowStyle = (row.getAttribute('style') ?? '').replace(/:\s+/g, ':')
     expect(row.style.marginLeft).toBe('-12px')
     expect(row.style.marginTop).toBe('-16px')
   })

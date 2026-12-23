@@ -376,7 +376,7 @@ const Accordion: FC<AccordionProps> = ({
   const commitGroupChange = (
     item: NormalizedAccordionItem,
     shouldOpen: boolean,
-    source?: Element | null,
+    _source?: Element | null,
   ) => {
     const resolvedForce = item.force ?? force
     if (disabled || item.disabled || resolvedForce) return
@@ -406,7 +406,7 @@ const Accordion: FC<AccordionProps> = ({
     }
   }
 
-  const commitSingleChange = (shouldOpen: boolean, source?: Element | null) => {
+  const commitSingleChange = (shouldOpen: boolean, _source?: Element | null) => {
     if (disabled || force) return
     if (open === undefined) {
       if (uncontrolledSingleOpen.value !== shouldOpen) {

@@ -398,22 +398,6 @@ interface InternalFormInstance extends FormInstance {
   }
 }
 
-interface FormContextValue {
-  form: InternalFormInstance
-  layout: FormLayout
-  size?: FormSize
-  disabled?: boolean
-  colon: boolean
-  labelAlign: FormLabelAlign
-  labelWrap: boolean
-  labelCol?: FormColConfig
-  wrapperCol?: FormColConfig
-  requiredMark: FormRequiredMark
-  preserve?: boolean
-  validateTrigger: string[]
-  formName?: string
-}
-
 let formEntitySeed = 0
 
 const defaultValidateMessages: FormValidateMessages = {
@@ -1489,8 +1473,7 @@ export function createFormList(form: FormInstance, name: NamePath): FormListOper
   }
 }
 const FormList: FC<FormListProps> = props => {
-  const CompiledRow101 = ({ rowArg0, rowArg1 }: { rowArg0: any; rowArg1: any }) => {
-    const row = rowArg0
+  const CompiledRow101 = ({ rowArg1 }: { rowArg0: any; rowArg1: any }) => {
     const index = rowArg1
     return (
       <div data-rue-form-list-index={index}>

@@ -11,31 +11,6 @@ function assertCompatEntry(entry: string): void {
   }
 }
 
-function normalizeResolvedClientReferenceExport(exportName: string, value: unknown): unknown {
-  if (
-    typeof value === 'function' &&
-    APP_SSR_ERROR_BOUNDARY_EXPORT_NAMES.has(exportName) &&
-    !(value as { displayName?: unknown }).displayName
-  ) {
-    Object.defineProperty(value, 'displayName', {
-      configurable: true,
-      enumerable: false,
-      value: exportName,
-      writable: true,
-    })
-  }
-  return value
-}
-
-function isServerClientReferenceStub(value: unknown): boolean {
-  if (typeof value !== 'function') return false
-  try {
-    return Function.prototype.toString.call(value).includes('Unexpectedly client reference export')
-  } catch {
-    return false
-  }
-}
-
 const compatAppRscPluginRuntime: AppRscPluginRuntime = {
   loadBootstrapScriptContent(entry) {
     assertCompatEntry(entry)

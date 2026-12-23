@@ -944,7 +944,7 @@ const TransferManagedPanel: FC<TransferManagedPanelProps> = ({
       {' '}
       {visibleItems.get().length ? (
         <ul role="listbox" aria-multiselectable="true" className="space-y-2">
-          {visibleItems.get().map((rowArg0: any, rowIndex: number) => (
+          {visibleItems.get().map((rowArg0: any) => (
             <CompiledRow1 key={rowArg0.keyText} rowArg0={rowArg0} variant={panelVariant.get()} />
           ))}
         </ul>

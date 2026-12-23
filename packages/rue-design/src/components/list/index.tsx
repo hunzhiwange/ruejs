@@ -401,8 +401,7 @@ const resolvePagination = (
 }
 
 /** 渲染 Legacy Item 的内部工具函数。 */
-const RenderLegacyItem = ({ arg0: item, arg1: index }: { arg0: ListDataItem; arg1: number }) => {
-  const key = item.key ?? index
+const RenderLegacyItem = ({ arg0: item }: { arg0: ListDataItem; arg1: number }) => {
   const type =
     item.type ??
     (item.cols ||
@@ -457,14 +456,6 @@ const RenderSection = ({ arg0: content, arg1: className }: { arg0: any; arg1: st
   if (isEmptyNode(content)) return <></>
   return <li className={className}>{content}</li>
 }
-
-const ListDivHost: FC<any> = ({ children, ...rest }) => <div {...rest}>{children}</div>
-const ListParagraphHost: FC<any> = ({ children, ...rest }) => <p {...rest}>{children}</p>
-const ListSpanHost: FC<any> = ({ children, ...rest }) => <span {...rest}>{children}</span>
-const ListItemHost: FC<any> = ({ children, ...rest }) => <li {...rest}>{children}</li>
-const LIST_BLOCK_HOSTS = { div: ListDivHost, p: ListParagraphHost, span: ListSpanHost }
-const LIST_PAGER_HOSTS = { div: ListDivHost, li: ListItemHost }
-const Component = ListDivHost as any
 
 /** 渲染 Pager 的内部工具函数。 */
 const Pager = ({

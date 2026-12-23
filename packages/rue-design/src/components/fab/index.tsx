@@ -419,7 +419,6 @@ const Fab: FC<FabProps> = props => {
     const item = rowArg0
     const index = rowArg1
 
-    const key = item.key ?? `${placement}-${index}`
     if (flower) {
       const offset = getFlowerOffset(index, items.length)
       return (
@@ -483,7 +482,7 @@ const Fab: FC<FabProps> = props => {
     panelClassName,
     onOpenChange,
     className,
-    children,
+    children: _children,
     onClick,
     onMouseEnter,
     onMouseLeave,

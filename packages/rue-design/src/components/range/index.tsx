@@ -5,7 +5,7 @@ Range 组件概述
 - 语义回调通过 onValueChange / onValueCommit 暴露，原生 onInput / onChange 仍然继续透传。
 */
 import type { FC } from '@rue-js/rue'
-import { batch, computed, onScopeDispose, ref, toValue, useRef } from '@rue-js/rue'
+import { batch, computed, onScopeDispose, ref, useRef } from '@rue-js/rue'
 
 /** RangeColor 语义色类型。 */
 export type RangeColor =
@@ -660,7 +660,7 @@ const Range: FC<RangeProps> = ({
           className={appendClassName('relative h-10', marksClassName)}
           data-rue-range-marks="true"
         >
-          {normalizedMarks.get().map((rowArg0: any, rowIndex: number) => (
+          {normalizedMarks.get().map((rowArg0: any) => (
             <CompiledRow1 rowArg0={rowArg0} />
           ))}
         </div>

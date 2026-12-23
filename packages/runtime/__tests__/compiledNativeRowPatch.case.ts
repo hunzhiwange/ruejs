@@ -557,7 +557,7 @@ describe('compiled simple native row patch', () => {
     expect(listInsertCount()).toBe(1)
 
     const deletion = vi.spyOn(Range.prototype, 'deleteContents')
-    const remove = vi.spyOn(host.querySelector('ul')!, 'removeChild')
+    vi.spyOn(host.querySelector('ul')!, 'removeChild')
     createFragment.mockClear()
     insertBefore.mockClear()
     rows.set(

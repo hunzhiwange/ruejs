@@ -540,7 +540,7 @@ const Breadcrumbs: FC<BreadcrumbsProps> = ({
     return (
       <div className={cls}>
         <ul>
-          {renderableItems.map((rowArg0: any, rowIndex: number) => (
+          {renderableItems.map((rowArg0: any) => (
             <CompiledRow2 rowArg0={rowArg0} />
           ))}
         </ul>

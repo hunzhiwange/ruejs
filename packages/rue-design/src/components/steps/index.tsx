@@ -3,7 +3,7 @@ Steps 模块概述
 - 汇总步骤条组件的公开类型、渲染入口和局部工具逻辑。
 - 导出注释用于 API 文档生成，内部注释标明状态归一化、样式映射与 DOM 交互边界。
 */
-import { Component, type FC } from '@rue-js/rue'
+import { type FC } from '@rue-js/rue'
 
 /** StepsDirection 位置或方向类型。 */
 export type StepsDirection = 'vertical' | 'horizontal'

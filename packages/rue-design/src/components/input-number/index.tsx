@@ -7,7 +7,6 @@ InputNumber 组件概述
 import type { FC } from '@rue-js/rue'
 import { computed, ref } from '@rue-js/rue'
 import type {
-  InputAllowClearConfig,
   InputColor,
   InputProps,
   InputShowCountConfig,
@@ -1165,7 +1164,6 @@ const InputNumber: FC<InputNumberProps> = ({
   const currentMax = currentBounds?.max ?? Number.MAX_SAFE_INTEGER
   const currentStepValue = stepValue.get() ?? resolveStep(step)
   const clearable = !!allowClear
-  const clearConfig = allowClear && typeof allowClear === 'object' ? allowClear : undefined
   const usesShell = prefix !== undefined || suffix !== undefined || showControls || clearable
   const usesAddonGroup = addonBefore !== undefined || addonAfter !== undefined
   const addonControlClassName = usesAddonGroup ? 'join-item min-w-0 flex-1' : undefined

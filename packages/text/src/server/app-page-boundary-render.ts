@@ -1,4 +1,4 @@
-import { AppMeta, AppDiv } from './app-server-tree.js'
+import { AppMeta } from './app-server-tree.js'
 import { buildClientHookErrorMessage } from '../shims/client-hook-error.js'
 import { ErrorBoundary } from '../shims/error-boundary.js'
 import { LayoutSegmentProvider } from '../shims/layout-segment-context-core.js'

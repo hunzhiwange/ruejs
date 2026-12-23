@@ -441,7 +441,6 @@ const Segmented: FC<SegmentedProps<any>> = props => {
   const mergedOrientation = resolveOrientation(orientation, vertical)
 
   const activeValue = computed(() => uncontrolledValueRef.value)
-  const activeSerializedValue = serializeValue(activeValue.get())
   const mergedName = name ?? generatedNameRef.value
 
   const setRootRef = (element: HTMLDivElement | null) => {

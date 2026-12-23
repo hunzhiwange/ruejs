@@ -16,10 +16,6 @@ import {
   RedirectBoundary,
   UnauthorizedBoundary,
 } from '../shims/error-boundary.js'
-import {
-  APP_SLOT_PLACEHOLDER_SENTINEL_TYPE,
-  createAppSlotPlaceholderSentinelProps,
-} from './app-slot-placeholder-protocol.js'
 import { AppRouterScrollTarget } from '../shims/app-router-scroll.js'
 import type { AppRouteSemanticIds } from '../routing/app-route-graph.js'
 import { LayoutSegmentProvider } from '../shims/layout-segment-context-core.js'

@@ -387,7 +387,7 @@ export const renderEffect = (
         const callbacks = renderTriggeredCallbacks.get(cursor)
         if (callbacks) {
           untrack(() => {
-            for (const callback of [...callbacks]) callback(event)
+            for (const callback of Array.from(callbacks)) callback(event)
           })
           break
         }

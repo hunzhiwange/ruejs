@@ -26,7 +26,7 @@
  * type-check without forcing the caller to supply generic parameters.
  */
 // oxlint-disable typescript/no-explicit-any -- match Text.js's permissive _app.tsx generics
-import { type TextCompatComponentType, type TextCompatNode } from './component-adapter.js'
+import { type TextCompatComponentType } from './component-adapter.js'
 
 export type AppProps<P = any> = {
   Component: TextCompatComponentType<P> & {

@@ -585,14 +585,6 @@ const normalizeClientRuntimeMode = value => {
 
 const clientRuntimeMode = normalizeClientRuntimeMode(process.env.APP_STATIC_CLIENT_RUNTIME)
 
-const normalizeRouteSet = values => {
-  if (!Array.isArray(values)) {
-    return new Set()
-  }
-
-  return new Set(values.map(normalizeRoute).filter(Boolean))
-}
-
 const resolveRouteClientModes = (appHtml, route, appClientRoutes) => {
   if (clientRuntimeMode === 'always') return ['app']
   if (clientRuntimeMode === 'never') return []

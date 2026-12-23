@@ -5,7 +5,7 @@ Descriptions 组件概述
 - 视觉保持 Rue 当前偏柔和的卡片式信息呈现，不直接复刻特定组件库的表格外观。
 */
 import type { FC } from '@rue-js/rue'
-import { computed, onMounted, onUnmounted, ref, useRef, watch } from '@rue-js/rue'
+import { computed, onMounted, onUnmounted, ref, useRef } from '@rue-js/rue'
 
 /** DescriptionsSize 尺寸类型。 */
 export type DescriptionsSize = 'small' | 'default' | 'middle' | 'large' | 'sm' | 'md' | 'lg'
@@ -176,13 +176,9 @@ interface DescriptionsSizeConfig {
 }
 
 /** RUE_SLOT_KEY 内部常量。 */
-const RUE_SLOT_KEY = '__rue_slots'
 /** RUE_PROXY_ATTR 内部常量。 */
-const RUE_PROXY_ATTR = 'data-rue-descriptions-proxy'
 /** RUE_PROXY_LABEL_ATTR 内部常量。 */
-const RUE_PROXY_LABEL_ATTR = 'data-rue-descriptions-proxy-label'
 /** RUE_PROXY_CONTENT_ATTR 内部常量。 */
-const RUE_PROXY_CONTENT_ATTR = 'data-rue-descriptions-proxy-content'
 /** BREAKPOINT_SEQUENCE 内部常量。 */
 const BREAKPOINT_SEQUENCE: DescriptionsBreakpoint[] = ['xs', 'sm', 'md', 'lg', 'xl', 'xxl']
 /** BREAKPOINT_MIN_WIDTH 内部常量。 */
@@ -195,23 +191,16 @@ const BREAKPOINT_MIN_WIDTH: Record<DescriptionsBreakpoint, number> = {
   xxl: 1600,
 }
 const viewportSubscribers = /*#__PURE__*/ new Set<() => void>()
-const descriptionsProxyMetaMap = /*#__PURE__*/ new WeakMap<HTMLElement, DescriptionsItemProps>()
 
 /** Descriptions Item 的内部工具函数。 */
 const DescriptionsItem: FC<DescriptionsItemProps> = ({
-  key,
   label,
   children,
   content,
-  span,
   className,
   style,
-  labelClassName,
   labelStyle,
-  contentClassName,
   contentStyle,
-  classNames,
-  styles,
 }) => {
   return (
     <div className={joinClassName('flex gap-3', className)} style={style}>
@@ -774,7 +763,6 @@ const Descriptions: FC<DescriptionsProps> = (
 ) => {
   const viewportWidth = ref(getViewportWidth())
   const unsubscribeRef = ref<(() => void) | null>(null)
-  const tableBodyRef = useRef<HTMLTableSectionElement | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const headerSizeConfig = resolveSizeConfig(size)
   const headerTitleClassName =

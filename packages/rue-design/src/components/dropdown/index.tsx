@@ -4,16 +4,7 @@ Dropdown 组件概述
 - 同时补齐更接近成熟组件库的增强 API：menu/items、trigger、open/defaultOpen、popupRender。
 - 视觉仍沿用 Rue 当前的 dropdown 基底，只做交互与组织能力增强。
 */
-import {
-  computed,
-  onMounted,
-  onUnmounted,
-  ref,
-  Teleport,
-  useRef,
-  watch,
-  type FC,
-} from '@rue-js/rue'
+import { computed, onMounted, onUnmounted, ref, Teleport, watch, type FC } from '@rue-js/rue'
 import Menu from '../menu/index'
 import type { MenuClickInfo, MenuDataEntry, MenuProps } from '../menu/index'
 
@@ -118,16 +109,6 @@ interface DropdownTriggerProps {
   style?: string | Record<string, any>
   children?: any
   [key: string]: any
-}
-
-interface OverlaySlotProps {
-  className?: string
-  style?: string
-  arrow?: boolean
-  arrowClassName?: string
-  onClick?: (event: MouseEvent) => void
-  setRef?: (element: HTMLElement | null) => void
-  children?: any
 }
 
 interface EnhancedTriggerProps {
@@ -865,7 +846,6 @@ const Dropdown: FC<DropdownProps> = (
       requestOpenChange(false, 'menu')
     }
   }
-  const overlayPatchedStyle = mergeStyles(overlayStyle, styles?.overlay, contextOverlayStyle)
   const RenderOverlaySourceNode = () => {
     if ((menuConfig.get()?.items?.length ?? 0) > 0) {
       return (

@@ -608,7 +608,7 @@ const Collapse: FC<CollapseProps> = ({
     const commitChange = (
       item: NormalizedCollapseItem,
       nextOpen: boolean,
-      source?: Element | null,
+      _source?: Element | null,
     ) => {
       const nextOpenKeys = buildNextOpenKeys(getCurrentOpenKeys(), item.key, nextOpen, accordion)
       const itemOpen = nextOpenKeys.some(key => key === item.key)
@@ -629,7 +629,7 @@ const Collapse: FC<CollapseProps> = ({
 
     return (
       <div className={resolveGroupClassName(resolvedBordered, ghost, className)}>
-        {normalizedItems.map((rowArg0: any, rowIndex: number) => (
+        {normalizedItems.map((rowArg0: any) => (
           <CompiledRow1
             key={rowArg0.key}
             rowArg0={rowArg0}
@@ -735,7 +735,6 @@ const Collapse: FC<CollapseProps> = ({
         if (!isTitleTriggerTarget(event.currentTarget as HTMLDivElement, event.target)) return
 
         event.preventDefault()
-        const root = event.currentTarget as HTMLDivElement
         interactiveOpen.value = !interactiveOpen.value
       }}
       onChange={(event: Event) => {

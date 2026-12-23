@@ -8,7 +8,8 @@ const bridge = globalThis as typeof globalThis & {
   __rue_s__?: (source: object, trigger?: boolean) => void
 }
 const notify = (subscribers?: Set<Subscription>) => {
-  for (const subscriber of [...(subscribers ?? [])]) subscriber()
+  if (!subscribers) return
+  for (const subscriber of Array.from(subscribers)) subscriber()
 }
 const track = (subscribers: Set<Subscription>) => {
   if (!activeSubscriber) return

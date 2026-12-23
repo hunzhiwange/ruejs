@@ -5,7 +5,7 @@ FileInput 组件概述
 - 组件仍聚焦“文件选择与列表编排”，真正的上传请求继续由业务侧处理。
 */
 import type { FC } from '@rue-js/rue'
-import { onMounted, onUpdated, ref, useRef, useSetup, watch } from '@rue-js/rue'
+import { ref, useRef, useSetup, watch } from '@rue-js/rue'
 
 /** FileInputVariant 视觉或语义变体类型。 */
 export type FileInputVariant =
