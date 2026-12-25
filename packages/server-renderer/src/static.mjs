@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { createReadStream } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
@@ -209,11 +210,110 @@ const resolveStaticContentType = file => {
   return defaultPreviewContentTypes[path.extname(file).toLowerCase()] || 'application/octet-stream'
 }
 
+const staticRenderDomStorage = new AsyncLocalStorage()
+const originalStaticGlobalDescriptors = new Map()
+const installedStaticGlobalProxyKeys = new Set()
+let activeStaticRenderDomCount = 0
+
+const readOriginalStaticGlobal = key => {
+  const descriptor = originalStaticGlobalDescriptors.get(key)
+  if (!descriptor) {
+    return undefined
+  }
+
+  if ('get' in descriptor) {
+    return typeof descriptor.get === 'function' ? descriptor.get.call(globalThis) : undefined
+  }
+
+  return descriptor.value
+}
+
+const writeOriginalStaticGlobal = (key, value) => {
+  const descriptor = originalStaticGlobalDescriptors.get(key)
+  if (descriptor && 'set' in descriptor) {
+    if (typeof descriptor.set === 'function') {
+      descriptor.set.call(globalThis, value)
+    }
+    return
+  }
+
+  if (descriptor && descriptor.writable === false) {
+    return
+  }
+
+  originalStaticGlobalDescriptors.set(key, {
+    value,
+    configurable: descriptor ? descriptor.configurable : true,
+    enumerable: descriptor ? descriptor.enumerable : true,
+    writable: true,
+  })
+}
+
+const getOriginalStaticGlobal = key => {
+  if (installedStaticGlobalProxyKeys.has(key)) {
+    return readOriginalStaticGlobal(key)
+  }
+
+  return globalThis[key]
+}
+
+const ensureStaticGlobalProxy = key => {
+  if (installedStaticGlobalProxyKeys.has(key)) {
+    return
+  }
+
+  const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, key) || null
+  if (originalDescriptor && originalDescriptor.configurable === false) {
+    return
+  }
+
+  originalStaticGlobalDescriptors.set(key, originalDescriptor)
+  Object.defineProperty(globalThis, key, {
+    configurable: true,
+    enumerable: originalDescriptor ? originalDescriptor.enumerable : true,
+    get() {
+      const store = staticRenderDomStorage.getStore()
+      if (store && store.globals.has(key)) {
+        return store.globals.get(key)
+      }
+      return readOriginalStaticGlobal(key)
+    },
+    set(value) {
+      const store = staticRenderDomStorage.getStore()
+      if (store) {
+        store.globals.set(key, value)
+        return
+      }
+      writeOriginalStaticGlobal(key, value)
+    },
+  })
+  installedStaticGlobalProxyKeys.add(key)
+}
+
+const defineStaticStoreGlobal = (store, key, value) => {
+  ensureStaticGlobalProxy(key)
+  store.globals.set(key, value)
+}
+
+const restoreAllStaticGlobalProxies = () => {
+  for (const key of Array.from(installedStaticGlobalProxyKeys).reverse()) {
+    const descriptor = originalStaticGlobalDescriptors.get(key) || null
+    if (descriptor) {
+      Object.defineProperty(globalThis, key, descriptor)
+    } else {
+      Reflect.deleteProperty(globalThis, key)
+    }
+  }
+  installedStaticGlobalProxyKeys.clear()
+  originalStaticGlobalDescriptors.clear()
+}
+
 const createStaticAssetFetch = (outDir, baseUrl) => {
+  const nativeFetchValue = getOriginalStaticGlobal('fetch')
   const nativeFetch =
-    typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null
-  const NativeHeaders = globalThis.Headers
-  const NativeResponse = globalThis.Response
+    typeof nativeFetchValue === 'function' ? nativeFetchValue.bind(globalThis) : null
+  const NativeHeaders = getOriginalStaticGlobal('Headers')
+  const NativeResponse = getOriginalStaticGlobal('Response')
 
   return async (input, init) => {
     const file = resolveStaticAssetFile(outDir, input, baseUrl)
@@ -236,29 +336,6 @@ const createStaticAssetFetch = (outDir, baseUrl) => {
     }
 
     throw new TypeError('No native fetch is available for non-static assets.')
-  }
-}
-
-const defineStaticGlobal = (snapshots, key, value) => {
-  if (!snapshots.has(key)) {
-    snapshots.set(key, Object.getOwnPropertyDescriptor(globalThis, key) || null)
-  }
-
-  Object.defineProperty(globalThis, key, {
-    value,
-    configurable: true,
-    enumerable: true,
-    writable: true,
-  })
-}
-
-const restoreStaticGlobals = snapshots => {
-  for (const [key, descriptor] of Array.from(snapshots.entries()).reverse()) {
-    if (descriptor) {
-      Object.defineProperty(globalThis, key, descriptor)
-    } else {
-      Reflect.deleteProperty(globalThis, key)
-    }
   }
 }
 
@@ -322,13 +399,27 @@ const installStaticScrollShim = window => {
   }
 }
 
-const installStaticRenderGlobals = (window, snapshots, options = {}) => {
+const installStaticRenderGlobals = (window, store, options = {}) => {
   const timeoutHandles = new Set()
   const intervalHandles = new Set()
-  const nativeSetTimeout = globalThis.setTimeout?.bind(globalThis)
-  const nativeClearTimeout = globalThis.clearTimeout?.bind(globalThis)
-  const nativeSetInterval = globalThis.setInterval?.bind(globalThis)
-  const nativeClearInterval = globalThis.clearInterval?.bind(globalThis)
+  const nativeSetTimeoutValue = getOriginalStaticGlobal('setTimeout')
+  const nativeClearTimeoutValue = getOriginalStaticGlobal('clearTimeout')
+  const nativeSetIntervalValue = getOriginalStaticGlobal('setInterval')
+  const nativeClearIntervalValue = getOriginalStaticGlobal('clearInterval')
+  const nativeSetTimeout =
+    typeof nativeSetTimeoutValue === 'function' ? nativeSetTimeoutValue.bind(globalThis) : undefined
+  const nativeClearTimeout =
+    typeof nativeClearTimeoutValue === 'function'
+      ? nativeClearTimeoutValue.bind(globalThis)
+      : undefined
+  const nativeSetInterval =
+    typeof nativeSetIntervalValue === 'function'
+      ? nativeSetIntervalValue.bind(globalThis)
+      : undefined
+  const nativeClearInterval =
+    typeof nativeClearIntervalValue === 'function'
+      ? nativeClearIntervalValue.bind(globalThis)
+      : undefined
   const setTimeout =
     typeof nativeSetTimeout === 'function'
       ? (callback, delay, ...args) => {
@@ -414,7 +505,7 @@ const installStaticRenderGlobals = (window, snapshots, options = {}) => {
 
   for (const [key, value] of Object.entries(globals)) {
     if (value !== undefined) {
-      defineStaticGlobal(snapshots, key, value)
+      defineStaticStoreGlobal(store, key, value)
     }
   }
 
@@ -425,7 +516,7 @@ const installStaticRenderGlobals = (window, snapshots, options = {}) => {
       writable: true,
     })
   }
-  defineStaticGlobal(snapshots, 'matchMedia', window.matchMedia.bind(window))
+  defineStaticStoreGlobal(store, 'matchMedia', window.matchMedia.bind(window))
 
   if (typeof window.requestIdleCallback !== 'function') {
     Object.defineProperty(window, 'requestIdleCallback', {
@@ -440,13 +531,13 @@ const installStaticRenderGlobals = (window, snapshots, options = {}) => {
       writable: true,
     })
   }
-  defineStaticGlobal(snapshots, 'requestIdleCallback', window.requestIdleCallback.bind(window))
-  defineStaticGlobal(snapshots, 'cancelIdleCallback', window.cancelIdleCallback.bind(window))
+  defineStaticStoreGlobal(store, 'requestIdleCallback', window.requestIdleCallback.bind(window))
+  defineStaticStoreGlobal(store, 'cancelIdleCallback', window.cancelIdleCallback.bind(window))
 
   if (options.installObserverShims !== false) {
-    if (typeof globalThis.ResizeObserver !== 'function') {
-      defineStaticGlobal(
-        snapshots,
+    if (typeof getOriginalStaticGlobal('ResizeObserver') !== 'function') {
+      defineStaticStoreGlobal(
+        store,
         'ResizeObserver',
         class ResizeObserver {
           observe() {}
@@ -456,9 +547,9 @@ const installStaticRenderGlobals = (window, snapshots, options = {}) => {
       )
     }
 
-    if (typeof globalThis.IntersectionObserver !== 'function') {
-      defineStaticGlobal(
-        snapshots,
+    if (typeof getOriginalStaticGlobal('IntersectionObserver') !== 'function') {
+      defineStaticStoreGlobal(
+        store,
         'IntersectionObserver',
         class IntersectionObserver {
           observe() {}
@@ -480,7 +571,7 @@ const installStaticRenderGlobals = (window, snapshots, options = {}) => {
 
   if (options.extraGlobals && typeof options.extraGlobals === 'object') {
     for (const [key, value] of Object.entries(options.extraGlobals)) {
-      defineStaticGlobal(snapshots, key, value)
+      defineStaticStoreGlobal(store, key, value)
     }
   }
 
@@ -671,21 +762,36 @@ export const runWithStaticRenderDom = async (route, callback, options = {}) => {
     pretendToBeVisual: true,
     url: createStaticRenderUrl(normalizedRoute, options.baseUrl),
   })
-  const snapshots = new Map()
+  const store = {
+    dom,
+    globals: new Map(),
+  }
   let cleanupTimers = () => {}
 
+  activeStaticRenderDomCount += 1
   try {
-    cleanupTimers = installStaticRenderGlobals(dom.window, snapshots, options)
-    return await callback({
-      dom,
-      window: dom.window,
-      document: dom.window.document,
-      route: normalizedRoute,
-    })
+    cleanupTimers = installStaticRenderGlobals(dom.window, store, options)
+    return await staticRenderDomStorage.run(store, () =>
+      callback({
+        dom,
+        window: dom.window,
+        document: dom.window.document,
+        route: normalizedRoute,
+      }),
+    )
   } finally {
-    cleanupTimers()
-    restoreStaticGlobals(snapshots)
-    dom.window.close()
+    try {
+      cleanupTimers()
+    } finally {
+      try {
+        dom.window.close()
+      } finally {
+        activeStaticRenderDomCount -= 1
+        if (activeStaticRenderDomCount === 0) {
+          restoreAllStaticGlobalProxies()
+        }
+      }
+    }
   }
 }
 
