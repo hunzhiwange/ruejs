@@ -455,7 +455,28 @@ fn serialize_attr(tag: &str, attr: &JSXAttr, out: &mut String) -> Option<bool> {
     Some(false)
 }
 
+fn is_table_structure_parent(tag: &str) -> bool {
+    matches!(tag, "table" | "thead" | "tbody" | "tfoot" | "tr" | "colgroup")
+}
+
+fn is_valid_table_child_tag(parent_tag: &str, child_tag: &str) -> bool {
+    match parent_tag {
+        "table" => {
+            matches!(child_tag, "caption" | "colgroup" | "tbody" | "tfoot" | "thead" | "template")
+        }
+        "thead" | "tbody" | "tfoot" => matches!(child_tag, "tr" | "template"),
+        "tr" => matches!(child_tag, "td" | "th" | "template"),
+        "colgroup" => matches!(child_tag, "col" | "template"),
+        _ => true,
+    }
+}
+
+fn is_html_ascii_whitespace_only(text: &str) -> bool {
+    text.bytes().all(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0c))
+}
+
 fn serialize_children(
+    parent_tag: &str,
     children: &[JSXElementChild],
     out: &mut String,
     text_holes: &mut Vec<TextHolePlan>,
@@ -466,6 +487,7 @@ fn serialize_children(
     let mut child_node_index = 0;
     let mut previous_is_text = false;
     serialize_children_at(
+        parent_tag,
         children,
         out,
         text_holes,
@@ -478,6 +500,7 @@ fn serialize_children(
 }
 
 fn serialize_children_at(
+    parent_tag: &str,
     children: &[JSXElementChild],
     out: &mut String,
     text_holes: &mut Vec<TextHolePlan>,
@@ -494,6 +517,11 @@ fn serialize_children_at(
                 if let Some(content) =
                     crate::text::compute_jsx_text_content(children, index, &normalized)
                 {
+                    if is_table_structure_parent(parent_tag)
+                        && !is_html_ascii_whitespace_only(&content)
+                    {
+                        return None;
+                    }
                     out.push_str(&escape_text(&content)?);
                     if !*previous_is_text {
                         *child_node_index += 1;
@@ -502,6 +530,12 @@ fn serialize_children_at(
                 }
             }
             JSXElementChild::JSXElement(element) => {
+                if is_table_structure_parent(parent_tag)
+                    && let Some(child_tag) = html_tag_name(&element.opening.name)
+                    && !is_valid_table_child_tag(parent_tag, child_tag)
+                {
+                    return None;
+                }
                 path.push(*child_node_index);
                 let out_len = out.len();
                 let hole_len = text_holes.len();
@@ -539,6 +573,7 @@ fn serialize_children_at(
             }
             JSXElementChild::JSXFragment(fragment) => {
                 serialize_children_at(
+                    parent_tag,
                     &fragment.children,
                     out,
                     text_holes,
@@ -562,6 +597,11 @@ fn serialize_children_at(
                 };
                 let content = value.value.as_str()?;
                 if !content.is_empty() {
+                    if is_table_structure_parent(parent_tag)
+                        && !is_html_ascii_whitespace_only(content)
+                    {
+                        return None;
+                    }
                     *has_static_expr_text = true;
                     out.push_str(&escape_text(content)?);
                     if !*previous_is_text {
@@ -677,8 +717,10 @@ fn serialize_element(
     if !path.is_empty() && crate::element_expr::extract_reactive_jsx_key_expr(element).is_some() {
         return None;
     }
-    if matches!(tag, "body" | "head" | "html" | "iframe" | "noscript" | "math")
-        || crate::custom_element::is_custom_element_tag(tag)
+    if matches!(
+        tag,
+        "body" | "head" | "html" | "iframe" | "noscript" | "math" | "textarea" | "listing"
+    ) || crate::custom_element::is_custom_element_tag(tag)
     {
         return None;
     }
@@ -702,6 +744,7 @@ fn serialize_element(
     let children_start = out.len();
     let holes_start = text_holes.len();
     serialize_children(
+        tag,
         &element.children,
         out,
         text_holes,
@@ -709,6 +752,12 @@ fn serialize_element(
         has_static_expr_text,
         path,
     )?;
+    if matches!(tag, "pre" | "textarea" | "listing") {
+        let inner = &out[children_start..];
+        if inner.starts_with(['\n', '\r']) || inner.contains('\r') {
+            return None;
+        }
+    }
     // Only one literal JSX expression in an ordinary text container: no parser
     // coalescing, foster parenting, raw text, fragments, or whitespace ambiguity.
     if matches!(
