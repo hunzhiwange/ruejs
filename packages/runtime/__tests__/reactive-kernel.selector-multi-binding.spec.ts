@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  createOwner,
+  createSelector,
+  disposeOwner,
+  signal,
+  withOwnerContext,
+} from '../src/runtime-core/compiled'
+import { nextTick } from '../src/runtime-core/reactive.browser'
+import {
+  _$selectorCleanupRegistry,
+  createSelectorSubscriptions,
+  type SelectorKeyCleanup,
+} from '../src/runtime-core/reactive-kernel/selector'
+
+const untrack = <T>(callback: () => T): T => callback()
+
+describe('selector subscribeKeyUnique multi-binding retention and notification', () => {
+  it('notifies all callbacks registered via subscribeKeyUnique for the same row key', async () => {
+    const selected = signal(1)
+    const owner = createOwner()
+    let isSelected!: ReturnType<typeof createSelector<number>>
+    withOwnerContext(owner, () => {
+      isSelected = createSelector(() => selected.get())
+    })
+
+    const classStates: boolean[] = []
+    const ariaStates: boolean[] = []
+    const badgeStates: boolean[] = []
+    const otherRowStates: boolean[] = []
+
+    const disposeClass = isSelected.subscribeKeyUnique(1, () => {
+      classStates.push(isSelected(1))
+    })
+    const disposeAria = isSelected.subscribeKeyUnique(1, () => {
+      ariaStates.push(isSelected(1))
+    })
+    const disposeBadge = isSelected.subscribeKeyUnique(1, () => {
+      badgeStates.push(isSelected(1))
+    })
+    const disposeOther = isSelected.subscribeKeyUnique(2, () => {
+      otherRowStates.push(isSelected(2))
+    })
+
+    expect(classStates).toEqual([true])
+    expect(ariaStates).toEqual([true])
+    expect(badgeStates).toEqual([true])
+    expect(otherRowStates).toEqual([false])
+
+    // Switch selection away from key 1 to key 2
+    selected.set(2)
+    await nextTick()
+    expect(classStates).toEqual([true, false])
+    expect(ariaStates).toEqual([true, false])
+    expect(badgeStates).toEqual([true, false])
+    expect(otherRowStates).toEqual([false, true])
+
+    // Switch selection back to key 1
+    selected.set(1)
+    await nextTick()
+    expect(classStates).toEqual([true, false, true])
+    expect(ariaStates).toEqual([true, false, true])
+    expect(badgeStates).toEqual([true, false, true])
+    expect(otherRowStates).toEqual([false, true, false])
+
+    // Switch to an unsubscribed key 3
+    selected.set(3)
+    await nextTick()
+    expect(classStates).toEqual([true, false, true, false])
+    expect(ariaStates).toEqual([true, false, true, false])
+    expect(badgeStates).toEqual([true, false, true, false])
+    expect(otherRowStates).toEqual([false, true, false])
+
+    disposeClass()
+    disposeAria()
+    disposeBadge()
+    disposeOther()
+    disposeOwner(owner)
+  })
+
+  it('disposes individual callback without dropping sibling bindings on the same key and supports batch registry clear', () => {
+    const subscriptions = createSelectorSubscriptions<number>(untrack)
+    let firstRuns = 0
+    let secondRuns = 0
+    let thirdRuns = 0
+    let singleRowRuns = 0
+
+    const disposeFirst = subscriptions.subscribeKeyUnique(1, () => {
+      firstRuns += 1
+    }) as SelectorKeyCleanup
+    const disposeSecond = subscriptions.subscribeKeyUnique(1, () => {
+      secondRuns += 1
+    }) as SelectorKeyCleanup
+    const disposeThird = subscriptions.subscribeKeyUnique(1, () => {
+      thirdRuns += 1
+    }) as SelectorKeyCleanup
+    const disposeSingle = subscriptions.subscribeKeyUnique(2, () => {
+      singleRowRuns += 1
+    }) as SelectorKeyCleanup
+
+    expect(firstRuns).toBe(1)
+    expect(secondRuns).toBe(1)
+    expect(thirdRuns).toBe(1)
+    expect(singleRowRuns).toBe(1)
+
+    // Dispose first callback; second and third must stay active
+    disposeFirst()
+    disposeFirst()
+    subscriptions.notify(1, 2)
+    expect(firstRuns).toBe(1)
+    expect(secondRuns).toBe(2)
+    expect(thirdRuns).toBe(2)
+    expect(singleRowRuns).toBe(2)
+
+    // Dispose second callback; third must still receive updates
+    disposeSecond()
+    subscriptions.notify(2, 1)
+    expect(firstRuns).toBe(1)
+    expect(secondRuns).toBe(2)
+    expect(thirdRuns).toBe(3)
+    expect(singleRowRuns).toBe(3)
+
+    // Identical previous/next keys notify each subscriber only once
+    subscriptions.notify(1, 1)
+    expect(thirdRuns).toBe(4)
+
+    // Disposing the last remaining callback removes the key entry cleanly
+    disposeThird()
+    subscriptions.notify(1, 3)
+    expect(thirdRuns).toBe(4)
+
+    // Re-subscribe multiple callbacks on key 1 and verify batch cleanup registry clears all keys
+    let batchMultiA = 0
+    let batchMultiB = 0
+    const disposeMultiA = subscriptions.subscribeKeyUnique(1, () => {
+      batchMultiA += 1
+    }) as SelectorKeyCleanup
+    const disposeMultiB = subscriptions.subscribeKeyUnique(1, () => {
+      batchMultiB += 1
+    }) as SelectorKeyCleanup
+
+    const registry = disposeMultiB[_$selectorCleanupRegistry]
+    expect(registry).toBeDefined()
+    expect(disposeSingle[_$selectorCleanupRegistry]).toBe(registry)
+    expect(disposeMultiA[_$selectorCleanupRegistry]).toBe(registry)
+    expect(disposeFirst[_$selectorCleanupRegistry]).toBe(registry)
+
+    registry!.clear()
+    subscriptions.notify(1, 2)
+    expect(batchMultiA).toBe(1)
+    expect(batchMultiB).toBe(1)
+    expect(singleRowRuns).toBe(3)
+
+    // Safe to call individual cleanups after batch clear
+    disposeMultiA()
+    disposeMultiB()
+    disposeSingle()
+  })
+
+  it('rolls back a throwing subscribeKeyUnique binding without dropping existing sibling callbacks', () => {
+    const subscriptions = createSelectorSubscriptions<number>(untrack)
+    let siblingRuns = 0
+    let throwingSingleRuns = 0
+    let throwingSiblingRuns = 0
+
+    // Single binding throwing on initial run rolls back cleanly
+    expect(() =>
+      subscriptions.subscribeKeyUnique(10, () => {
+        throwingSingleRuns += 1
+        throw new Error('single setup failed')
+      }),
+    ).toThrow('single setup failed')
+    subscriptions.notify(10, 11)
+    expect(throwingSingleRuns).toBe(1)
+
+    // Existing sibling callback survives when a second binding on the same key throws
+    const disposeSibling = subscriptions.subscribeKeyUnique(1, () => {
+      siblingRuns += 1
+    })
+    expect(() =>
+      subscriptions.subscribeKeyUnique(1, () => {
+        throwingSiblingRuns += 1
+        throw new Error('sibling setup failed')
+      }),
+    ).toThrow('sibling setup failed')
+
+    expect(siblingRuns).toBe(1)
+    expect(throwingSiblingRuns).toBe(1)
+
+    subscriptions.notify(1, 2)
+    expect(siblingRuns).toBe(2)
+    expect(throwingSiblingRuns).toBe(1)
+
+    disposeSibling()
+    subscriptions.notify(2, 1)
+    expect(siblingRuns).toBe(2)
+  })
+})
