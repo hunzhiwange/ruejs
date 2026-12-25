@@ -114,7 +114,7 @@ export const _$compiledValueFactory = <Props extends object>(
       throw error
     }
 
-    if (blocks.length === 0 && roots.length === 0 && nodes.length === 0) {
+    if (rangeFirst === null || rangeLast === null) {
       const empty = createComment('rue:empty-slot')
       insertBefore(target.parent, empty, target.before)
       nodes.push(empty)
