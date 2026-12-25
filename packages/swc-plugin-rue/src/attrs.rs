@@ -272,14 +272,15 @@ fn try_emit_static_expr_attr(
             return true;
         }
     } else if let Some(attr_value) = get_static_stringified_expr(inner) {
+        let attr_name = crate::vapor::template::normalized_attr_name(name);
         push_expr_stmt(
             stmts,
             call_ident(
                 "_$setAttribute",
                 vec![
                     Expr::Ident(target.clone()),
-                    string_expr(name),
-                    normalized_static_attr_expr(name, attr_value),
+                    string_expr(attr_name),
+                    normalized_static_attr_expr(attr_name, attr_value),
                 ],
             ),
         );
@@ -425,7 +426,9 @@ fn attr_binding_kind(name: &str) -> CompiledDomBinding {
         name if crate::vapor::template::is_boolean_attr(name) => {
             CompiledDomBinding::BooleanProperty(boolean_property_name(name).to_string())
         }
-        _ => CompiledDomBinding::Attribute(name.to_string()),
+        _ => CompiledDomBinding::Attribute(
+            crate::vapor::template::normalized_attr_name(name).to_string(),
+        ),
     }
 }
 
@@ -911,12 +914,13 @@ fn emit_compiled_ref(
 }
 
 fn emit_direct_attribute(stmts: &mut Vec<Stmt>, target: &Ident, name: &str, value: Expr) {
+    let attr_name = crate::vapor::template::normalized_attr_name(name);
     push_expr_stmt(
         stmts,
         compiled_call_member(
             Expr::Ident(target.clone()),
             "setAttribute",
-            vec![string_expr(name), value],
+            vec![string_expr(attr_name), value],
         ),
     );
 }
@@ -1505,11 +1509,12 @@ pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpenin
                         stmts.push(Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(call) }));
                     } else {
                         // 其它静态属性：按字符串直接设置
+                        let attr_name = crate::vapor::template::normalized_attr_name(&name);
                         let call = call_ident(
                             "_$setAttribute",
                             vec![
                                 Expr::Ident(target.clone()),
-                                string_expr(&name),
+                                string_expr(attr_name),
                                 Expr::Lit(Lit::Str(Str {
                                     span: DUMMY_SP,
                                     value: s.value.clone(),
@@ -1916,9 +1921,14 @@ pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpenin
                                 ctxt: SyntaxContext::empty(),
                             });
                             // 动态属性统一用适配器设置，避免直接使用原生 DOM API
+                            let attr_name = crate::vapor::template::normalized_attr_name(&name);
                             let set_attr = call_ident(
                                 "_$setAttribute",
-                                vec![Expr::Ident(target.clone()), string_expr(&name), to_string],
+                                vec![
+                                    Expr::Ident(target.clone()),
+                                    string_expr(attr_name),
+                                    to_string,
+                                ],
                             );
                             // 用 watch 包裹以实现响应式属性更新
                             let arrow = Expr::Arrow(ArrowExpr {

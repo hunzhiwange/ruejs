@@ -312,7 +312,7 @@ fn normalize_html_pattern(value: &str) -> String {
     normalized
 }
 
-fn normalized_attr_name(name: &str) -> &str {
+pub(crate) fn normalized_attr_name(name: &str) -> &str {
     match name {
         "className" => "class",
         "htmlFor" => "for",

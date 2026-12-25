@@ -21,7 +21,7 @@ pub(crate) fn build(vt: &mut VaporTransform, element: &JSXElement) -> Option<Exp
     if builtin == "Fragment"
         && let Some(reference) = crate::element_component::dynamic_attr_expr(element, "ref")
     {
-        let parent = vt.next_slot_ident();
+        let parent = ident("__rue_parent_context");
         let mut stmts = Vec::new();
         crate::element_fragment::emit_fragment_children(vt, &parent, &element.children, &mut stmts);
         let render = Expr::Arrow(ArrowExpr {
