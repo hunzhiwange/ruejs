@@ -1,5 +1,6 @@
 import { commitFragment } from '../fragment-updates'
 import { _$compiledRoot, type BlockRecord } from '../block'
+import { dispatchComponentError, withComponentErrorScope } from '../component-errors'
 import {
   renderEffect as effect,
   getCurrentOwner,
@@ -37,6 +38,7 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
     appendChild(parent, anchor)
     let block: CompiledBlock | undefined
     let generation = 0
+    let showingFallback = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const cancelTimer = () => {
       if (timer !== undefined) clearTimeout(timer)
@@ -45,6 +47,7 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
     onOwnerCleanup(() => {
       generation++
       cancelTimer()
+      showingFallback = false
       block?.dispose()
       block = undefined
     })
@@ -71,6 +74,7 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
           if (props.suspensible) parentBoundary?.register(dependency)
           throw dependency
         }
+        showingFallback = false
         block?.dispose()
         block = next
         if (block) moveCompiledBlock(block, targetBefore(anchor))
@@ -83,6 +87,7 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
         const fallback = () => {
           if (generation !== current) return
           timer = undefined
+          showingFallback = true
           block?.dispose()
           block = mountSlot(props.fallback, targetBefore(anchor), owner)
           commitFragment(anchor)
@@ -99,8 +104,16 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
             if (generation !== current) return
             cancelTimer()
             generation++
+            if (showingFallback) {
+              showingFallback = false
+              block?.dispose()
+              block = undefined
+              commitFragment(anchor)
+            }
             if (props.onReject) runWithOwner(owner, () => props.onReject!(reason))
-            else
+            else if (
+              !withComponentErrorScope(() => dispatchComponentError(reason, owner, 'suspense'))
+            )
               queueMicrotask(() => {
                 throw reason
               })

@@ -422,6 +422,7 @@ const normalizeUseComponentSource = <P = any>(
     loading: resolvedOptions?.loadingComponent ?? resolvedOptions?.loading,
     error: resolvedOptions?.errorComponent ?? resolvedOptions?.error,
     hasCustomLoading: !!(resolvedOptions?.loadingComponent ?? resolvedOptions?.loading),
+    hasCustomError: !!(resolvedOptions?.errorComponent ?? resolvedOptions?.error),
     delay:
       resolvedOptions?.delay ?? (resolvedOptions?.loadingComponent && !hasLoadingAlias ? 200 : 0),
     timeout: resolvedOptions?.timeout ?? Number.POSITIVE_INFINITY,
@@ -538,14 +539,59 @@ export function useComponent<P = any>(
         state[key] = value
         for (const notify of Array.from(listeners)) notify()
       }
+      type PendingSettlement = {
+        promise: Promise<void>
+        resolve: () => void
+        reject: (error: unknown) => void
+        settled: boolean
+        suspenseRegistered: boolean
+      }
+      const ensureSettlement = (): PendingSettlement => {
+        const existing = (slot as any).settlement as PendingSettlement | null
+        if (existing && !existing.settled) {
+          return existing
+        }
+        let resolve!: () => void
+        let reject!: (error: unknown) => void
+        const promise = new Promise<void>((res, rej) => {
+          resolve = res
+          reject = rej
+        })
+        promise.catch(() => {})
+        const settlement: PendingSettlement = {
+          promise,
+          resolve: () => {
+            if (settlement.settled) return
+            settlement.settled = true
+            if ((slot as any).settlement === settlement) {
+              ;(slot as any).settlement = null
+            }
+            resolve()
+          },
+          reject: (error: unknown) => {
+            if (settlement.settled) return
+            settlement.settled = true
+            if ((slot as any).settlement === settlement) {
+              ;(slot as any).settlement = null
+            }
+            reject(error)
+          },
+          settled: false,
+          suspenseRegistered: false,
+        }
+        ;(slot as any).settlement = settlement
+        return settlement
+      }
       /** 启动加载流程 */
       const start = () => {
-        let pending: Promise<unknown>
+        const settlement = ensureSettlement()
+        const pending = settlement.promise
         const nextAttempt = ((slot as any)?.attempts ?? 0) + 1
         const loadId = ((slot as any)?.requestId ?? 0) + 1
 
         ;(slot as any).attempts = nextAttempt
         ;(slot as any).requestId = loadId
+        ;(slot as any).promise = pending
         publish('component', null)
         publish('error', null)
         publish('loading', !!(slot as any).hasCustomLoading && (slot as any).delay <= 0)
@@ -581,10 +627,13 @@ export function useComponent<P = any>(
           ;(slot as any).requestId = loadId + 1
           clearPendingState()
           publish('error', loadError)
-          if (listeners.size) {
-            handleError(loadError)
+          if ((slot as any).hasCustomError) {
+            settlement.resolve()
           } else {
-            ;(slot as any).started = false
+            settlement.reject(loadError)
+          }
+          if (!settlement.suspenseRegistered && listeners.size && !(slot as any).hasCustomError) {
+            handleError(loadError)
           }
         }
 
@@ -641,16 +690,18 @@ export function useComponent<P = any>(
           }
 
           // 执行动态导入：兼容两种返回格式（模块对象或组件函数）
-          pending = loader()
+          Promise.resolve(loader())
             .then((m: any) => {
               if ((slot as any).requestId !== loadId) {
                 return
               }
+              clearPendingState()
               publish(
                 'component',
                 m && (m as any).default ? ((m as any).default as FC<P>) : (m as FC<P>),
               )
               publish('error', null)
+              settlement.resolve()
             })
             .catch((e: any) => {
               handleLoadError(e)
@@ -675,10 +726,8 @@ export function useComponent<P = any>(
         } catch (e: any) {
           // 同步错误（如 loader 内部抛错）
           handleLoadError(e)
-          pending = Promise.resolve()
         }
-        ;(slot as any).promise = pending
-        return pending
+        return (slot as any).promise as Promise<unknown> | null
       }
 
       /** 加载占位组件 */
@@ -701,6 +750,7 @@ export function useComponent<P = any>(
         Loading,
         ErrorComp,
         hasCustomLoading: normalized.hasCustomLoading,
+        hasCustomError: normalized.hasCustomError,
         delay: normalized.delay,
         timeout: normalized.timeout,
         suspensible: normalized.suspensible,
@@ -708,6 +758,7 @@ export function useComponent<P = any>(
         hydrate: normalized.hydrate,
         hydrationCleanups: new Set<() => void>(),
         promise: null as Promise<unknown> | null,
+        settlement: null as PendingSettlement | null,
         delayTimer: null as ReturnType<typeof setTimeout> | null,
         timeoutTimer: null as ReturnType<typeof setTimeout> | null,
         requestId: 0,
@@ -717,7 +768,7 @@ export function useComponent<P = any>(
       asyncComponentCache.set(loader as any, slot)
     }
 
-    const { state, start, Loading, ErrorComp, hasCustomLoading, suspensible } = slot
+    const { state, start, Loading, ErrorComp, hasCustomLoading, hasCustomError, suspensible } = slot
     const listeners = slot.listeners as Set<() => void>
 
     const startOnce = () => {
@@ -753,12 +804,13 @@ export function useComponent<P = any>(
       }
       const pending = (slot as any).promise as Promise<unknown> | null
       if (pending) {
-        return pending.then(() => {
+        const renderSettled = () => {
           const loadError = state.error
           if (loadError) return _$createComponent(ErrorComp as any, { error: loadError })
           const loaded = state.component
           return loaded ? _$createComponent(loaded as any, props) : null
-        }) as unknown as ReturnType<FC<P>>
+        }
+        return pending.then(renderSettled, renderSettled) as unknown as ReturnType<FC<P>>
       }
       return null
     }
@@ -783,7 +835,6 @@ export function useComponent<P = any>(
       listeners.add(notify)
       onOwnerCleanup(() => {
         listeners.delete(notify)
-        if (!listeners.size && state.error) slot.started = false
       })
       let hydrationCleanup: (() => void) | undefined
 
@@ -800,7 +851,13 @@ export function useComponent<P = any>(
       const registerSuspenseDependency = (thenable: Promise<unknown>) => {
         if ((slot as any).promise !== thenable || state.component || state.error) return
         registerServerPendingDependency(thenable)
-        ;(getCurrentSuspenseBoundary() ?? findSuspenseBoundary())?.register(thenable)
+        const boundary = getCurrentSuspenseBoundary() ?? findSuspenseBoundary()
+        if (boundary) {
+          if ((slot as any).settlement?.promise === thenable) {
+            ;(slot as any).settlement.suspenseRegistered = true
+          }
+          boundary.register(thenable)
+        }
       }
 
       // Loader settlement may precede the reactive render flush. Interaction
@@ -845,6 +902,14 @@ export function useComponent<P = any>(
         if ((resume || snapshot) && !currentError && !currentComponent) return
         if (!currentError && !currentComponent && pending && suspensible) {
           registerSuspenseDependency(pending)
+        } else if (currentError && !hasCustomError && suspensible) {
+          const boundary = getCurrentSuspenseBoundary() ?? findSuspenseBoundary()
+          if (boundary) {
+            const rejected = Promise.reject(currentError)
+            rejected.catch(() => {})
+            boundary.register(rejected)
+            return
+          }
         }
 
         mounted?.dispose()
