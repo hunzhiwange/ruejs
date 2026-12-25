@@ -5,6 +5,6 @@ export declare function compileNodePlan(
   dependencies?: Record<string, string>,
   sharedRuntime?: Record<string, unknown> | null,
 ): Record<string, any> & {
-  code: any
-  modules: any
+  code: string
+  modules: string[]
 }
