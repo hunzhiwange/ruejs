@@ -104,14 +104,14 @@ struct PropsReads {
     components: Vec<Span>,
     emit_names: HashSet<Id>,
     scopes: Vec<HashSet<String>>,
-    component_props: Vec<Ident>,
+    component_props: Vec<Option<Ident>>,
     snapshot_only: bool,
 }
 
 struct BodyDestructureRewriter<'a> {
     props: Ident,
     bindings: &'a HashMap<String, (String, Option<Expr>)>,
-    rest: Option<(String, Vec<String>)>,
+    rest: &'a HashMap<String, Vec<String>>,
     shadowed: HashSet<String>,
     is_root_block: bool,
 }
@@ -132,12 +132,8 @@ impl BodyDestructureRewriter<'_> {
                 read
             });
         }
-        if self.rest.as_ref().is_some_and(|(rest, _)| rest == name) {
-            let keys = self
-                .rest
-                .as_ref()
-                .unwrap()
-                .1
+        if let Some(omitted_keys) = self.rest.get(name) {
+            let keys = omitted_keys
                 .iter()
                 .map(|key| {
                     Some(ExprOrSpread {
@@ -167,23 +163,17 @@ impl VisitMut for BodyDestructureRewriter<'_> {
             return;
         }
         let previous = self.shadowed.clone();
-        for stmt in &block.stmts {
-            match stmt {
-                Stmt::Decl(Decl::Var(var)) => {
-                    for declarator in &var.decls {
-                        collect_pat_names(&declarator.name, &mut self.shadowed);
-                    }
-                }
-                Stmt::Decl(Decl::Fn(function)) => {
-                    self.shadowed.insert(function.ident.sym.to_string());
-                }
-                Stmt::Decl(Decl::Class(class)) => {
-                    self.shadowed.insert(class.ident.sym.to_string());
-                }
-                _ => {}
-            }
-        }
+        collect_stmt_decl_names(block.stmts.iter(), &mut self.shadowed);
         block.visit_mut_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_fn_expr(&mut self, fn_expr: &mut FnExpr) {
+        let previous = self.shadowed.clone();
+        if let Some(ident) = &fn_expr.ident {
+            self.shadowed.insert(ident.sym.to_string());
+        }
+        fn_expr.function.visit_mut_with(self);
         self.shadowed = previous;
     }
 
@@ -202,6 +192,74 @@ impl VisitMut for BodyDestructureRewriter<'_> {
             collect_pat_names(parameter, &mut self.shadowed);
         }
         arrow.visit_mut_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_setter_prop(&mut self, setter: &mut SetterProp) {
+        let previous = self.shadowed.clone();
+        collect_pat_names(setter.param.as_ref(), &mut self.shadowed);
+        setter.visit_mut_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_constructor(&mut self, constructor: &mut Constructor) {
+        let previous = self.shadowed.clone();
+        collect_constructor_param_names(&constructor.params, &mut self.shadowed);
+        constructor.visit_mut_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_for_stmt(&mut self, stmt: &mut ForStmt) {
+        let previous = self.shadowed.clone();
+        if let Some(VarDeclOrExpr::VarDecl(var)) = &stmt.init {
+            for declarator in &var.decls {
+                collect_pat_names(&declarator.name, &mut self.shadowed);
+            }
+        }
+        stmt.visit_mut_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_for_of_stmt(&mut self, stmt: &mut ForOfStmt) {
+        stmt.right.visit_mut_with(self);
+        let previous = self.shadowed.clone();
+        if let ForHead::VarDecl(var) = &stmt.left {
+            for declarator in &var.decls {
+                collect_pat_names(&declarator.name, &mut self.shadowed);
+            }
+        }
+        stmt.left.visit_mut_with(self);
+        stmt.body.visit_mut_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_for_in_stmt(&mut self, stmt: &mut ForInStmt) {
+        stmt.right.visit_mut_with(self);
+        let previous = self.shadowed.clone();
+        if let ForHead::VarDecl(var) = &stmt.left {
+            for declarator in &var.decls {
+                collect_pat_names(&declarator.name, &mut self.shadowed);
+            }
+        }
+        stmt.left.visit_mut_with(self);
+        stmt.body.visit_mut_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_catch_clause(&mut self, clause: &mut CatchClause) {
+        let previous = self.shadowed.clone();
+        if let Some(param) = &clause.param {
+            collect_pat_names(param, &mut self.shadowed);
+        }
+        clause.visit_mut_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_mut_switch_stmt(&mut self, stmt: &mut SwitchStmt) {
+        stmt.discriminant.visit_mut_with(self);
+        let previous = self.shadowed.clone();
+        collect_stmt_decl_names(stmt.cases.iter().flat_map(|c| c.cons.iter()), &mut self.shadowed);
+        stmt.cases.visit_mut_with(self);
         self.shadowed = previous;
     }
 
@@ -231,6 +289,24 @@ impl VisitMut for BodyDestructureRewriter<'_> {
     }
 }
 
+fn collect_array_pat_names(array: &ArrayPat, names: &mut HashSet<String>) {
+    for pat in array.elems.iter().flatten() {
+        collect_pat_names(pat, names);
+    }
+}
+
+fn collect_object_pat_names(object: &ObjectPat, names: &mut HashSet<String>) {
+    for prop in &object.props {
+        match prop {
+            ObjectPatProp::Assign(assign) => {
+                names.insert(assign.key.sym.to_string());
+            }
+            ObjectPatProp::KeyValue(prop) => collect_pat_names(prop.value.as_ref(), names),
+            ObjectPatProp::Rest(rest) => collect_pat_names(rest.arg.as_ref(), names),
+        }
+    }
+}
+
 fn collect_pat_names(pat: &Pat, names: &mut HashSet<String>) {
     match pat {
         Pat::Ident(binding) => {
@@ -238,34 +314,258 @@ fn collect_pat_names(pat: &Pat, names: &mut HashSet<String>) {
         }
         Pat::Assign(assign) => collect_pat_names(assign.left.as_ref(), names),
         Pat::Rest(rest) => collect_pat_names(rest.arg.as_ref(), names),
-        Pat::Array(array) => {
-            for pat in array.elems.iter().flatten() {
-                collect_pat_names(pat, names);
-            }
-        }
-        Pat::Object(object) => {
-            for prop in &object.props {
-                match prop {
-                    ObjectPatProp::Assign(assign) => {
-                        names.insert(assign.key.sym.to_string());
-                    }
-                    ObjectPatProp::KeyValue(prop) => collect_pat_names(prop.value.as_ref(), names),
-                    ObjectPatProp::Rest(rest) => collect_pat_names(rest.arg.as_ref(), names),
-                }
-            }
-        }
+        Pat::Array(array) => collect_array_pat_names(array, names),
+        Pat::Object(object) => collect_object_pat_names(object, names),
         _ => {}
     }
 }
 
+fn collect_stmt_decl_names<'a>(
+    stmts: impl IntoIterator<Item = &'a Stmt>,
+    names: &mut HashSet<String>,
+) {
+    for stmt in stmts {
+        match stmt {
+            Stmt::Decl(Decl::Var(var)) => {
+                for declarator in &var.decls {
+                    collect_pat_names(&declarator.name, names);
+                }
+            }
+            Stmt::Decl(Decl::Fn(function)) => {
+                names.insert(function.ident.sym.to_string());
+            }
+            Stmt::Decl(Decl::Class(class)) => {
+                names.insert(class.ident.sym.to_string());
+            }
+            _ => {}
+        }
+    }
+}
+
+fn collect_constructor_param_names(params: &[ParamOrTsParamProp], names: &mut HashSet<String>) {
+    for param in params {
+        match param {
+            ParamOrTsParamProp::Param(param) => collect_pat_names(&param.pat, names),
+            ParamOrTsParamProp::TsParamProp(prop) => match &prop.param {
+                TsParamPropParam::Ident(binding) => {
+                    names.insert(binding.id.sym.to_string());
+                }
+                TsParamPropParam::Assign(assign) => collect_pat_names(assign.left.as_ref(), names),
+            },
+        }
+    }
+}
+
+fn block_declares_name(block: &BlockStmt, target: &str) -> bool {
+    let mut names = HashSet::new();
+    collect_stmt_decl_names(block.stmts.iter(), &mut names);
+    names.contains(target)
+}
+
+struct AssignedInBlockCollector {
+    assigned: HashSet<String>,
+    shadowed: HashSet<String>,
+    is_root_block: bool,
+}
+
+impl AssignedInBlockCollector {
+    fn record_if_unshadowed(&mut self, name: &str) {
+        if !self.shadowed.contains(name) {
+            self.assigned.insert(name.to_string());
+        }
+    }
+
+    fn record_pat_if_unshadowed(&mut self, pat: &Pat) {
+        let mut names = HashSet::new();
+        collect_pat_names(pat, &mut names);
+        for name in names {
+            if !self.shadowed.contains(&name) {
+                self.assigned.insert(name);
+            }
+        }
+    }
+}
+
+impl Visit for AssignedInBlockCollector {
+    fn visit_block_stmt(&mut self, block: &BlockStmt) {
+        if self.is_root_block {
+            self.is_root_block = false;
+            block.visit_children_with(self);
+            self.is_root_block = true;
+            return;
+        }
+        let previous = self.shadowed.clone();
+        collect_stmt_decl_names(block.stmts.iter(), &mut self.shadowed);
+        block.visit_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_fn_expr(&mut self, fn_expr: &FnExpr) {
+        let previous = self.shadowed.clone();
+        if let Some(ident) = &fn_expr.ident {
+            self.shadowed.insert(ident.sym.to_string());
+        }
+        fn_expr.function.visit_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_function(&mut self, function: &Function) {
+        let previous = self.shadowed.clone();
+        for parameter in &function.params {
+            collect_pat_names(&parameter.pat, &mut self.shadowed);
+        }
+        function.visit_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_arrow_expr(&mut self, arrow: &ArrowExpr) {
+        let previous = self.shadowed.clone();
+        for parameter in &arrow.params {
+            collect_pat_names(parameter, &mut self.shadowed);
+        }
+        arrow.visit_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_setter_prop(&mut self, setter: &SetterProp) {
+        let previous = self.shadowed.clone();
+        collect_pat_names(setter.param.as_ref(), &mut self.shadowed);
+        setter.visit_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_constructor(&mut self, constructor: &Constructor) {
+        let previous = self.shadowed.clone();
+        collect_constructor_param_names(&constructor.params, &mut self.shadowed);
+        constructor.visit_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_for_stmt(&mut self, stmt: &ForStmt) {
+        let previous = self.shadowed.clone();
+        if let Some(VarDeclOrExpr::VarDecl(var)) = &stmt.init {
+            for declarator in &var.decls {
+                collect_pat_names(&declarator.name, &mut self.shadowed);
+            }
+        }
+        stmt.visit_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_for_of_stmt(&mut self, stmt: &ForOfStmt) {
+        stmt.right.visit_with(self);
+        let previous = self.shadowed.clone();
+        match &stmt.left {
+            ForHead::VarDecl(var) => {
+                for declarator in &var.decls {
+                    collect_pat_names(&declarator.name, &mut self.shadowed);
+                }
+            }
+            ForHead::UsingDecl(using_decl) => {
+                for declarator in &using_decl.decls {
+                    collect_pat_names(&declarator.name, &mut self.shadowed);
+                }
+            }
+            ForHead::Pat(pat) => self.record_pat_if_unshadowed(pat.as_ref()),
+        }
+        stmt.left.visit_with(self);
+        stmt.body.visit_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_for_in_stmt(&mut self, stmt: &ForInStmt) {
+        stmt.right.visit_with(self);
+        let previous = self.shadowed.clone();
+        match &stmt.left {
+            ForHead::VarDecl(var) => {
+                for declarator in &var.decls {
+                    collect_pat_names(&declarator.name, &mut self.shadowed);
+                }
+            }
+            ForHead::UsingDecl(using_decl) => {
+                for declarator in &using_decl.decls {
+                    collect_pat_names(&declarator.name, &mut self.shadowed);
+                }
+            }
+            ForHead::Pat(pat) => self.record_pat_if_unshadowed(pat.as_ref()),
+        }
+        stmt.left.visit_with(self);
+        stmt.body.visit_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_catch_clause(&mut self, clause: &CatchClause) {
+        let previous = self.shadowed.clone();
+        if let Some(param) = &clause.param {
+            collect_pat_names(param, &mut self.shadowed);
+        }
+        clause.visit_children_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_switch_stmt(&mut self, stmt: &SwitchStmt) {
+        stmt.discriminant.visit_with(self);
+        let previous = self.shadowed.clone();
+        collect_stmt_decl_names(stmt.cases.iter().flat_map(|c| c.cons.iter()), &mut self.shadowed);
+        stmt.cases.visit_with(self);
+        self.shadowed = previous;
+    }
+
+    fn visit_assign_expr(&mut self, assign: &AssignExpr) {
+        match &assign.left {
+            AssignTarget::Simple(SimpleAssignTarget::Ident(ident)) => {
+                self.record_if_unshadowed(ident.id.sym.as_ref());
+            }
+            AssignTarget::Pat(AssignTargetPat::Array(array)) => {
+                let mut names = HashSet::new();
+                collect_array_pat_names(array, &mut names);
+                for name in names {
+                    self.record_if_unshadowed(&name);
+                }
+            }
+            AssignTarget::Pat(AssignTargetPat::Object(object)) => {
+                let mut names = HashSet::new();
+                collect_object_pat_names(object, &mut names);
+                for name in names {
+                    self.record_if_unshadowed(&name);
+                }
+            }
+            _ => {}
+        }
+        assign.visit_children_with(self);
+    }
+
+    fn visit_update_expr(&mut self, update: &UpdateExpr) {
+        if let Expr::Ident(ident) = crate::utils::unwrap_expr(update.arg.as_ref()) {
+            self.record_if_unshadowed(ident.sym.as_ref());
+        }
+        update.visit_children_with(self);
+    }
+}
+
+fn collect_assigned_names_in_block(block: &BlockStmt) -> HashSet<String> {
+    let mut collector = AssignedInBlockCollector {
+        assigned: HashSet::new(),
+        shadowed: HashSet::new(),
+        is_root_block: true,
+    };
+    block.visit_with(&mut collector);
+    collector.assigned
+}
+
 pub(crate) fn lower_body_props_destructure(body: &mut BlockStmt, props: &Ident) {
+    if block_declares_name(body, props.sym.as_ref()) {
+        return;
+    }
+    let assigned = collect_assigned_names_in_block(body);
+    let empty_rest = HashMap::new();
     let resolve_default =
         |mut value: Option<Expr>, bindings: &HashMap<String, (String, Option<Expr>)>| {
             if let Some(expr) = &mut value {
                 expr.visit_mut_with(&mut BodyDestructureRewriter {
                     props: props.clone(),
                     bindings,
-                    rest: None,
+                    rest: &empty_rest,
                     shadowed: HashSet::new(),
                     is_root_block: false,
                 });
@@ -273,10 +573,13 @@ pub(crate) fn lower_body_props_destructure(body: &mut BlockStmt, props: &Ident) 
             value
         };
     let mut bindings = HashMap::new();
-    let mut rest = None;
+    let mut rest = HashMap::new();
     let mut removed = false;
     for stmt in &mut body.stmts {
         let Stmt::Decl(Decl::Var(var)) = stmt else { continue };
+        if var.kind != VarDeclKind::Const {
+            continue;
+        }
         var.decls.retain(|decl| {
             let Pat::Object(object) = &decl.name else { return true };
             let Some(init) = decl.init.as_deref() else { return true };
@@ -292,25 +595,65 @@ pub(crate) fn lower_body_props_destructure(body: &mut BlockStmt, props: &Ident) 
                 return true;
             }
             let mut keys = Vec::new();
+            let mut decl_bindings = Vec::new();
+            let mut decl_rest = None;
+            let mut resolved_bindings = bindings.clone();
             for prop in &object.props {
                 match prop {
                     ObjectPatProp::Assign(assign) => {
                         let key = assign.key.sym.to_string();
+                        if assigned.contains(&key) {
+                            return true;
+                        }
                         keys.push(key.clone());
-                        bindings.insert(key.clone(), (key, resolve_default(assign.value.as_deref().cloned(), &bindings)));
+                        let entry = (
+                            key.clone(),
+                            resolve_default(assign.value.as_deref().cloned(), &resolved_bindings),
+                        );
+                        resolved_bindings.insert(key.clone(), entry.clone());
+                        decl_bindings.push((key, entry));
                     }
                     ObjectPatProp::KeyValue(prop) => {
-                        let key = match &prop.key { PropName::Ident(id) => id.sym.to_string(), PropName::Str(s) => s.value.to_string_lossy().into_owned(), _ => return true };
-                        let (name, default) = match prop.value.as_ref() {
-                            Pat::Ident(id) => (id.id.sym.to_string(), None),
-                            Pat::Assign(assign) => match assign.left.as_ref() { Pat::Ident(id) => (id.id.sym.to_string(), Some(assign.right.as_ref().clone())), _ => return true },
+                        let key = match &prop.key {
+                            PropName::Ident(id) => id.sym.to_string(),
+                            PropName::Str(s) => s.value.to_string_lossy().into_owned(),
                             _ => return true,
                         };
+                        let (name, default) = match prop.value.as_ref() {
+                            Pat::Ident(id) => (id.id.sym.to_string(), None),
+                            Pat::Assign(assign) => match assign.left.as_ref() {
+                                Pat::Ident(id) => {
+                                    (id.id.sym.to_string(), Some(assign.right.as_ref().clone()))
+                                }
+                                _ => return true,
+                            },
+                            _ => return true,
+                        };
+                        if assigned.contains(&name) {
+                            return true;
+                        }
                         keys.push(key.clone());
-                        bindings.insert(name, (key, resolve_default(default, &bindings)));
+                        let entry = (key, resolve_default(default, &resolved_bindings));
+                        resolved_bindings.insert(name.clone(), entry.clone());
+                        decl_bindings.push((name, entry));
                     }
-                    ObjectPatProp::Rest(prop) => if let Pat::Ident(id) = prop.arg.as_ref() { rest = Some((id.id.sym.to_string(), keys.clone())); },
+                    ObjectPatProp::Rest(prop) => {
+                        let Pat::Ident(id) = prop.arg.as_ref() else {
+                            return true;
+                        };
+                        let rest_name = id.id.sym.to_string();
+                        if assigned.contains(&rest_name) {
+                            return true;
+                        }
+                        decl_rest = Some((rest_name, keys.clone()));
+                    }
                 }
+            }
+            for (name, entry) in decl_bindings {
+                bindings.insert(name, entry);
+            }
+            if let Some((rest_name, omitted_keys)) = decl_rest {
+                rest.insert(rest_name, omitted_keys);
             }
             removed = true;
             false
@@ -321,13 +664,28 @@ pub(crate) fn lower_body_props_destructure(body: &mut BlockStmt, props: &Ident) 
         body.visit_mut_with(&mut BodyDestructureRewriter {
             props: props.clone(),
             bindings: &bindings,
-            rest,
+            rest: &rest,
             shadowed: HashSet::new(),
             is_root_block: true,
         });
     }
 }
 impl PropsReads {
+    fn active_component_props(&self) -> Option<&Ident> {
+        self.component_props.last().and_then(Option::as_ref)
+    }
+
+    fn pat_shadows_active_props<'a>(&self, pats: impl IntoIterator<Item = &'a Pat>) -> bool {
+        let Some(active) = self.active_component_props() else {
+            return false;
+        };
+        let mut names = HashSet::new();
+        for pat in pats {
+            collect_pat_names(pat, &mut names);
+        }
+        names.contains(active.sym.as_ref())
+    }
+
     fn is_props(&self, expr: &Expr) -> bool {
         matches!(crate::utils::unwrap_expr(expr), Expr::Ident(id)
             if matches!(provenance::reactive_kind(&self.scopes, id.sym.as_ref()), Some(ReactiveKind::PropsValue | ReactiveKind::SlotsValue)))
@@ -357,31 +715,58 @@ impl VisitMut for PropsReads {
         self.scopes.pop();
     }
     fn visit_mut_catch_clause(&mut self, clause: &mut CatchClause) {
+        let shadows_props = self.pat_shadows_active_props(clause.param.iter());
+        if shadows_props {
+            self.component_props.push(None);
+        }
         self.scopes.push(provenance::collect_parameter_scope(clause.param.iter()));
         clause.visit_mut_children_with(self);
         self.scopes.pop();
+        if shadows_props {
+            self.component_props.pop();
+        }
     }
     fn visit_mut_for_of_stmt(&mut self, stmt: &mut ForOfStmt) {
         stmt.right.visit_mut_with(self);
         let patterns = match &stmt.left {
             ForHead::VarDecl(var) => var.decls.iter().map(|d| &d.name).collect::<Vec<_>>(),
+            ForHead::UsingDecl(using_decl) => {
+                using_decl.decls.iter().map(|d| &d.name).collect::<Vec<_>>()
+            }
             _ => vec![],
         };
+        let shadows_props = self.pat_shadows_active_props(patterns.iter().copied());
+        if shadows_props {
+            self.component_props.push(None);
+        }
         self.scopes.push(provenance::collect_parameter_scope(patterns));
         stmt.left.visit_mut_with(self);
         stmt.body.visit_mut_with(self);
         self.scopes.pop();
+        if shadows_props {
+            self.component_props.pop();
+        }
     }
     fn visit_mut_for_in_stmt(&mut self, stmt: &mut ForInStmt) {
         stmt.right.visit_mut_with(self);
         let patterns = match &stmt.left {
             ForHead::VarDecl(var) => var.decls.iter().map(|d| &d.name).collect::<Vec<_>>(),
+            ForHead::UsingDecl(using_decl) => {
+                using_decl.decls.iter().map(|d| &d.name).collect::<Vec<_>>()
+            }
             _ => vec![],
         };
+        let shadows_props = self.pat_shadows_active_props(patterns.iter().copied());
+        if shadows_props {
+            self.component_props.push(None);
+        }
         self.scopes.push(provenance::collect_parameter_scope(patterns));
         stmt.left.visit_mut_with(self);
         stmt.body.visit_mut_with(self);
         self.scopes.pop();
+        if shadows_props {
+            self.component_props.pop();
+        }
     }
     fn visit_mut_for_stmt(&mut self, stmt: &mut ForStmt) {
         let patterns = match &stmt.init {
@@ -390,29 +775,111 @@ impl VisitMut for PropsReads {
             }
             _ => vec![],
         };
+        let shadows_props = self.pat_shadows_active_props(patterns.iter().copied());
+        if shadows_props {
+            self.component_props.push(None);
+        }
         self.scopes.push(provenance::collect_parameter_scope(patterns));
         stmt.visit_mut_children_with(self);
         self.scopes.pop();
+        if shadows_props {
+            self.component_props.pop();
+        }
+    }
+    fn visit_mut_fn_expr(&mut self, fn_expr: &mut FnExpr) {
+        let Some(ident) = fn_expr.ident.clone() else {
+            fn_expr.function.visit_mut_with(self);
+            return;
+        };
+        let shadows_props =
+            self.active_component_props().is_some_and(|active| active.sym == ident.sym);
+        if shadows_props {
+            self.component_props.push(None);
+        }
+        let binding_pat = Pat::Ident(BindingIdent { id: ident, type_ann: None });
+        self.scopes.push(provenance::collect_parameter_scope(std::iter::once(&binding_pat)));
+        fn_expr.function.visit_mut_with(self);
+        self.scopes.pop();
+        if shadows_props {
+            self.component_props.pop();
+        }
+    }
+    fn visit_mut_setter_prop(&mut self, setter: &mut SetterProp) {
+        let shadows_props = self.pat_shadows_active_props(std::iter::once(setter.param.as_ref()));
+        if shadows_props {
+            self.component_props.push(None);
+        }
+        self.scopes
+            .push(provenance::collect_parameter_scope(std::iter::once(setter.param.as_ref())));
+        setter.visit_mut_children_with(self);
+        self.scopes.pop();
+        if shadows_props {
+            self.component_props.pop();
+        }
+    }
+    fn visit_mut_constructor(&mut self, constructor: &mut Constructor) {
+        let mut names = HashSet::new();
+        collect_constructor_param_names(&constructor.params, &mut names);
+        let shadows_props =
+            self.active_component_props().is_some_and(|active| names.contains(active.sym.as_ref()));
+        if shadows_props {
+            self.component_props.push(None);
+        }
+        let pats: Vec<Pat> = names
+            .into_iter()
+            .map(|name| Pat::Ident(BindingIdent { id: crate::emit::ident(&name), type_ann: None }))
+            .collect();
+        self.scopes.push(provenance::collect_parameter_scope(pats.iter()));
+        constructor.visit_mut_children_with(self);
+        self.scopes.pop();
+        if shadows_props {
+            self.component_props.pop();
+        }
+    }
+    fn visit_mut_switch_stmt(&mut self, stmt: &mut SwitchStmt) {
+        stmt.discriminant.visit_mut_with(self);
+        let mut decl_names = HashSet::new();
+        collect_stmt_decl_names(stmt.cases.iter().flat_map(|c| c.cons.iter()), &mut decl_names);
+        let shadows_props = self
+            .active_component_props()
+            .is_some_and(|active| decl_names.contains(active.sym.as_ref()));
+        if shadows_props {
+            self.component_props.push(None);
+        }
+        self.scopes.push(provenance::collect_stmt_scope(
+            stmt.cases.iter().flat_map(|c| c.cons.iter()),
+            &self.scopes,
+        ));
+        stmt.cases.visit_mut_with(self);
+        self.scopes.pop();
+        if shadows_props {
+            self.component_props.pop();
+        }
     }
     fn visit_mut_function(&mut self, function: &mut Function) {
-        let component_props = if self.components.contains(&function.span)
+        let is_component = self.components.contains(&function.span);
+        let component_props = if is_component
             && let Some(Pat::Ident(props)) = function.params.first().map(|param| &param.pat)
         {
             Some(props.id.clone())
         } else {
             None
         };
-        if let Some(props) = &component_props
-            && let Some(body) = &mut function.body
-        {
-            lower_body_props_destructure(body, props);
-        }
-        if let Some(props) = component_props {
-            self.component_props.push(props);
-        }
+        let pushed_component_props = if let Some(props) = &component_props {
+            if let Some(body) = &mut function.body {
+                lower_body_props_destructure(body, props);
+            }
+            self.component_props.push(Some(props.clone()));
+            true
+        } else if self.pat_shadows_active_props(function.params.iter().map(|p| &p.pat)) {
+            self.component_props.push(None);
+            true
+        } else {
+            false
+        };
         self.parameters(function.span, function.params.iter().map(|p| &p.pat));
         function.visit_mut_children_with(self);
-        if self.components.contains(&function.span) {
+        if is_component {
             let mut used = std::collections::HashSet::new();
             struct Names<'a>(&'a mut std::collections::HashSet<String>);
             impl Visit for Names<'_> {
@@ -435,29 +902,33 @@ impl VisitMut for PropsReads {
             }
         }
         self.scopes.pop();
-        if self.components.contains(&function.span) && !self.component_props.is_empty() {
+        if pushed_component_props {
             self.component_props.pop();
         }
     }
     fn visit_mut_arrow_expr(&mut self, arrow: &mut ArrowExpr) {
-        let component_props = if self.components.contains(&arrow.span)
-            && let Some(Pat::Ident(props)) = arrow.params.first()
+        let is_component = self.components.contains(&arrow.span);
+        let component_props = if is_component && let Some(Pat::Ident(props)) = arrow.params.first()
         {
             Some(props.id.clone())
         } else {
             None
         };
-        if let Some(props) = &component_props
-            && let BlockStmtOrExpr::BlockStmt(body) = arrow.body.as_mut()
-        {
-            lower_body_props_destructure(body, props);
-        }
-        if let Some(props) = component_props {
-            self.component_props.push(props);
-        }
+        let pushed_component_props = if let Some(props) = &component_props {
+            if let BlockStmtOrExpr::BlockStmt(body) = arrow.body.as_mut() {
+                lower_body_props_destructure(body, props);
+            }
+            self.component_props.push(Some(props.clone()));
+            true
+        } else if self.pat_shadows_active_props(arrow.params.iter()) {
+            self.component_props.push(None);
+            true
+        } else {
+            false
+        };
         self.parameters(arrow.span, arrow.params.iter());
         arrow.visit_mut_children_with(self);
-        if self.components.contains(&arrow.span) {
+        if is_component {
             let mut used = std::collections::HashSet::new();
             struct Names<'a>(&'a mut std::collections::HashSet<String>);
             impl Visit for Names<'_> {
@@ -479,17 +950,28 @@ impl VisitMut for PropsReads {
             }
         }
         self.scopes.pop();
-        if self.components.contains(&arrow.span) && !self.component_props.is_empty() {
+        if pushed_component_props {
             self.component_props.pop();
         }
     }
     fn visit_mut_block_stmt(&mut self, block: &mut BlockStmt) {
-        if let Some(props) = self.component_props.last().cloned() {
-            lower_body_props_destructure(block, &props);
-        }
+        let shadows_props = if let Some(props) = self.active_component_props().cloned() {
+            if block_declares_name(block, props.sym.as_ref()) {
+                self.component_props.push(None);
+                true
+            } else {
+                lower_body_props_destructure(block, &props);
+                false
+            }
+        } else {
+            false
+        };
         self.scopes.push(provenance::collect_stmt_scope(block.stmts.iter(), &self.scopes));
         block.visit_mut_children_with(self);
         self.scopes.pop();
+        if shadows_props {
+            self.component_props.pop();
+        }
     }
     fn visit_mut_prop(&mut self, prop: &mut Prop) {
         if let Prop::Shorthand(id) = prop
