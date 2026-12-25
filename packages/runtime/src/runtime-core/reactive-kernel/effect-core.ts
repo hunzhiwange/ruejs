@@ -126,6 +126,7 @@ export interface ReactiveEffectRuntimeStorage {
   warn?: (message: string) => void
   watcherCleanups: Map<number, EffectCleanup[]>
   watcherHandlerEffectIds: number[]
+  scalarComputeds?: Map<ReactiveNodeId, readonly [handle: object, effectId: number]>
 }
 export function createReactiveEffectRuntimeStorage(
   options: ReactiveEffectRuntimeOptions = {},
@@ -253,6 +254,7 @@ export function effectDisposeEffect(storage: ReactiveEffectRuntimeStorage, id: n
   if (record === undefined) return false
 
   storage.effects.delete(id)
+  storage.scalarComputeds?.delete(record[EffectField.Node])
   schedulerCore.schedulerCancel(storage.scheduler, id)
   storage.scopeOps?.unregister(record[EffectField.ScopeDisposer], record[EffectField.ScopeId])
   graphCore.graphRemoveNode(storage.graph, record[EffectField.Node])
@@ -337,7 +339,11 @@ export function effectRunWatcherHandler<T>(
   })
 }
 export function effectUntrack<T>(storage: ReactiveEffectRuntimeStorage, callback: () => T): T {
-  return stateCore.stateRunUntracked(storage.state, callback)
+  const untrackScalar = (globalThis as typeof globalThis & { __rue_su__?: <R>(fn: () => R) => R })
+    .__rue_su__
+  return stateCore.stateRunUntracked(storage.state, () =>
+    untrackScalar ? untrackScalar(callback) : callback(),
+  )
 }
 export function effectBatch<T>(storage: ReactiveEffectRuntimeStorage, callback: () => T): T {
   return schedulerCore.schedulerBatch(storage.scheduler, callback)
@@ -383,17 +389,77 @@ export function effectTriggerDependencies(
 ): void {
   dispatchTrigger(storage, nodes, event)
 }
+type PendingScalarComputed = readonly [
+  node: ReactiveNodeId,
+  handle: object,
+  effectId: number,
+  prevVersion: number | undefined,
+]
+
+function collectScalarComputed(
+  storage: ReactiveEffectRuntimeStorage,
+  node: ReactiveNodeId,
+  pending: PendingScalarComputed[],
+  seen: Set<ReactiveNodeId>,
+): void {
+  const entry = storage.scalarComputeds?.get(node)
+  if (entry === undefined || seen.has(node)) return
+  seen.add(node)
+  pending.push([node, entry[0], entry[1], graphCore.graphValueVersionOf(storage.graph, node)])
+}
+
+function flushScalarComputeds(
+  storage: ReactiveEffectRuntimeStorage,
+  pending: readonly PendingScalarComputed[],
+): void {
+  const scalarBridge = globalThis as typeof globalThis & {
+    __rue_s__?: (source: object, trigger?: boolean) => boolean
+    __rue_s_has__?: (source: object) => boolean
+    __rue_su__?: <T>(callback: () => T) => T
+  }
+  for (const [node, handle, effectId, prevVersion] of pending) {
+    if (!storage.scalarComputeds?.has(node)) continue
+    if (!scalarBridge.__rue_s_has__?.(handle)) {
+      storage.scalarComputeds.delete(node)
+      continue
+    }
+    let shouldNotify = false
+    try {
+      if (graphCore.graphNodeNeedsUpdate(storage.graph, node)) {
+        const untrackScalar = scalarBridge.__rue_su__
+        if (untrackScalar) untrackScalar(() => effectRunEffect(storage, effectId))
+        else effectRunEffect(storage, effectId)
+      }
+      shouldNotify = graphCore.graphValueVersionOf(storage.graph, node) !== prevVersion
+    } catch {
+      shouldNotify = true
+    }
+    if (shouldNotify) {
+      scalarBridge.__rue_s__?.(handle, true)
+    }
+  }
+}
+
 function triggerDependencies(
   storage: ReactiveEffectRuntimeStorage,
   nodes: Iterable<ReactiveNodeId>,
   event?: ReactiveTriggerEvent,
 ): void {
+  const scalarComputeds = storage.scalarComputeds
+  const hasScalarComputeds = scalarComputeds !== undefined && scalarComputeds.size > 0
+  const pending: PendingScalarComputed[] | undefined = hasScalarComputeds ? [] : undefined
+  const seen: Set<ReactiveNodeId> | undefined = hasScalarComputeds ? new Set() : undefined
+  const onComputed = hasScalarComputeds
+    ? (computedNode: ReactiveNodeId) =>
+        collectScalarComputed(storage, computedNode, pending!, seen!)
+    : undefined
   const effectIds = new Set<number>()
   for (const node of nodes) {
-    for (const effectId of graphCore.graphTriggerDependency(storage.graph, node))
+    for (const effectId of graphCore.graphTriggerDependency(storage.graph, node, onComputed))
       effectIds.add(effectId)
   }
   effectScheduleEffects(storage, [...effectIds], event)
+  if (pending !== undefined && pending.length > 0) flushScalarComputeds(storage, pending)
 }
 let dispatchTrack = (_storage: ReactiveEffectRuntimeStorage, _node: ReactiveNodeId): boolean =>
   false
@@ -407,7 +473,19 @@ export function effectInvalidateComputed(
   node: ReactiveNodeId,
   event?: ReactiveTriggerEvent,
 ): void {
-  effectScheduleEffects(storage, graphCore.graphInvalidateComputed(storage.graph, node), event)
+  const scalarComputeds = storage.scalarComputeds
+  if (scalarComputeds === undefined || scalarComputeds.size === 0) {
+    effectScheduleEffects(storage, graphCore.graphInvalidateComputed(storage.graph, node), event)
+    return
+  }
+  const pending: PendingScalarComputed[] = []
+  const seen = new Set<ReactiveNodeId>()
+  collectScalarComputed(storage, node, pending, seen)
+  const effectIds = graphCore.graphInvalidateComputed(storage.graph, node, computedNode =>
+    collectScalarComputed(storage, computedNode, pending, seen),
+  )
+  effectScheduleEffects(storage, effectIds, event)
+  if (pending.length > 0) flushScalarComputeds(storage, pending)
 }
 export function effectRemoveReactiveNode(
   storage: ReactiveEffectRuntimeStorage,
@@ -460,7 +538,11 @@ export function effectRunComputed(
   if (binding === undefined || !binding.beginEvaluation()) return
 
   try {
-    const value = effectRunEffectBody(storage, record)
+    const untrackScalar = (globalThis as typeof globalThis & { __rue_su__?: <R>(fn: () => R) => R })
+      .__rue_su__
+    const value = untrackScalar
+      ? untrackScalar(() => effectRunEffectBody(storage, record))
+      : effectRunEffectBody(storage, record)
     graphCore.graphCommitComputed(storage.graph, record[EffectField.Node], binding.commit(value))
   } catch (error) {
     binding.abort()

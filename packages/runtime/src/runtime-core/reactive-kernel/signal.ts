@@ -1,6 +1,6 @@
 import type { ReactiveNodeId } from './graph.js'
 import type { ReactiveRuntimeServices as ReactiveEffectRuntime } from './runtime-services.js'
-import { SignalBase, type SignalOptions } from './signal-base.js'
+import { SignalBase, scalarBridge, type SignalOptions } from './signal-base.js'
 export type { EqualityComparator, SignalOptions } from './signal-base.js'
 
 /** Stable, signal-owned path cursor. Resolve once for allocation-free path reads. */
@@ -305,6 +305,7 @@ export class SignalHandle<T> extends SignalBase<T> {
         oldValue: before.get(token.path),
         newValue: currentAtPath,
       })
+      scalarBridge.__rue_s__?.(this, true)
     }
   }
 
@@ -320,7 +321,7 @@ export class SignalHandle<T> extends SignalBase<T> {
   }
 
   #notifyPath(token: PathNode, oldValue: unknown, newValue: unknown): void {
-    if (!this.disposed)
+    if (!this.disposed) {
       this.runtime.triggerDependencies(this.#affectedNodes(token), {
         key: token.key,
         newValue,
@@ -329,6 +330,8 @@ export class SignalHandle<T> extends SignalBase<T> {
         target: this,
         type: 'set',
       })
+      scalarBridge.__rue_s__?.(this, true)
+    }
   }
 
   dispose(): void {
@@ -361,6 +364,7 @@ export class SignalHandle<T> extends SignalBase<T> {
         type: 'set',
       },
     )
+    scalarBridge.__rue_s__?.(this, true)
   }
   #affectedNodes(
     changed = this.#pathRoot,

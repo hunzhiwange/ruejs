@@ -218,7 +218,11 @@ export function graphConnect(
   graphLink(graph, dependency, subscriber)
   return true
 }
-export function graphPropagate(graph: GraphStorage, dependency: ReactiveNodeId): number[] {
+export function graphPropagate(
+  graph: GraphStorage,
+  dependency: ReactiveNodeId,
+  onComputed?: (nodeId: ReactiveNodeId) => void,
+): number[] {
   if (!graphContains(graph, dependency)) return []
   const queue = graph.propagationQueue
   queue[0] = dependency
@@ -234,8 +238,10 @@ export function graphPropagate(graph: GraphStorage, dependency: ReactiveNodeId):
       const subscriber = edge[LinkField.Sub]
       if ((subscriber[NodeField.Flags] & PENDING) !== 0) continue
       subscriber[NodeField.Flags] |= PENDING
-      if ((subscriber[NodeField.Flags] & COMPUTED) !== 0) queue[length++] = subscriber[0]
-      else if (
+      if ((subscriber[NodeField.Flags] & COMPUTED) !== 0) {
+        queue[length++] = subscriber[0]
+        onComputed?.(subscriber[0])
+      } else if (
         (subscriber[NodeField.Flags] & EFFECT) !== 0 &&
         (subscriber[NodeField.Flags] & WATCHING) !== 0
       ) {
@@ -246,11 +252,15 @@ export function graphPropagate(graph: GraphStorage, dependency: ReactiveNodeId):
   }
   return effects
 }
-export function graphTriggerDependency(graph: GraphStorage, id: ReactiveNodeId): number[] {
+export function graphTriggerDependency(
+  graph: GraphStorage,
+  id: ReactiveNodeId,
+  onComputed?: (nodeId: ReactiveNodeId) => void,
+): number[] {
   const node = graphNode(graph, id)
   if (node === undefined) return []
   node[NodeField.Version] = nextCycle(node[NodeField.Version])
-  return graphPropagate(graph, id)
+  return graphPropagate(graph, id, onComputed)
 }
 export function graphBindComputedNode(
   graph: GraphStorage,
@@ -263,11 +273,15 @@ export function graphBindComputedNode(
   node[NodeField.Flags] = (node[NodeField.Flags] & ~EFFECT) | COMPUTED | MUTABLE | DIRTY
   return true
 }
-export function graphInvalidateComputed(graph: GraphStorage, id: ReactiveNodeId): number[] {
+export function graphInvalidateComputed(
+  graph: GraphStorage,
+  id: ReactiveNodeId,
+  onComputed?: (nodeId: ReactiveNodeId) => void,
+): number[] {
   const node = graphNode(graph, id)
   if (node === undefined) return []
   node[NodeField.Flags] |= DIRTY
-  return graphPropagate(graph, id)
+  return graphPropagate(graph, id, onComputed)
 }
 export function graphNodeNeedsUpdate(graph: GraphStorage, id: ReactiveNodeId): boolean {
   const node = graphNode(graph, id)

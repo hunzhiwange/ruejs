@@ -1,6 +1,7 @@
 import type { ReactiveRuntimeServices as ReactiveEffectRuntime } from './runtime-services.js'
 import { type ComputedEffectBinding, type EffectHandle } from './effect.js'
 import { SignalHandle } from './signal.js'
+import { scalarBridge } from './signal-base.js'
 
 export type ComputedGetter<T> = () => T
 export type ComputedSetter<T> = (value: T) => void
@@ -53,8 +54,14 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
       return super.get()
     } catch (error) {
       this.runtime.trackDependency(this.node)
+      if (scalarBridge.__rue_s__?.(this)) this.onScalarTracked()
       throw error
     }
+  }
+
+  protected override onScalarTracked(): void {
+    this.kernel.scalarComputeds ??= new Map()
+    this.kernel.scalarComputeds.set(this.node, [this, this.#effect.id])
   }
 
   override get value(): T {
@@ -75,6 +82,7 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
   }
 
   override dispose(): void {
+    this.kernel.scalarComputeds?.delete(this.node)
     this.#effect.dispose()
     super.dispose()
   }
@@ -104,7 +112,11 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
   }
 
   protected override beforeRead(): void {
-    if (!this.#evaluating) this.runtime.runEffect(this.#effect.id)
+    if (!this.#evaluating) {
+      const untrackScalar = scalarBridge.__rue_su__
+      if (untrackScalar) untrackScalar(() => this.runtime.runEffect(this.#effect.id))
+      else this.runtime.runEffect(this.#effect.id)
+    }
   }
 
   protected override shouldTrackValueRead(): boolean {

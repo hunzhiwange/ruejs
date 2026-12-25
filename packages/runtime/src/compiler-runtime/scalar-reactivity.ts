@@ -5,24 +5,38 @@ import { signal as kernelSignal, type SignalOptions } from '../runtime-core/comp
 let activeSubscriber: Subscription | undefined
 const bridged = new WeakMap<object, Set<Subscription>>()
 const bridge = globalThis as typeof globalThis & {
-  __rue_s__?: (source: object, trigger?: boolean) => void
+  __rue_s__?: (source: object, trigger?: boolean) => boolean
+  __rue_s_has__?: (source: object) => boolean
+  __rue_su__?: <T>(callback: () => T) => T
 }
 const notify = (subscribers?: Set<Subscription>) => {
   if (!subscribers) return
   for (const subscriber of Array.from(subscribers)) subscriber()
 }
 const track = (subscribers: Set<Subscription>) => {
-  if (!activeSubscriber) return
+  if (!activeSubscriber) return false
   subscribers.add(activeSubscriber)
   activeSubscriber.dependencies.add(subscribers)
+  return true
 }
 bridge.__rue_s__ = (source, trigger) => {
   if (trigger) {
     notify(bridged.get(source))
-  } else {
-    let subscribers = bridged.get(source)
-    if (!subscribers) bridged.set(source, (subscribers = new Set()))
-    track(subscribers)
+    return false
+  }
+  if (!activeSubscriber) return false
+  let subscribers = bridged.get(source)
+  if (!subscribers) bridged.set(source, (subscribers = new Set()))
+  return track(subscribers)
+}
+bridge.__rue_s_has__ = source => (bridged.get(source)?.size ?? 0) > 0
+bridge.__rue_su__ = <T>(callback: () => T): T => {
+  const saved = activeSubscriber
+  activeSubscriber = undefined
+  try {
+    return callback()
+  } finally {
+    activeSubscriber = saved
   }
 }
 const runScalarSubscriber = (subscriber: Subscription, callback: () => void): void => {

@@ -3,8 +3,10 @@ import * as effects from './effect-core.js'
 import { graphCreateDependencyNode } from './graph-core.js'
 import type { ReactiveEffectRuntimeStorage } from './effect-core.js'
 
-const scalarBridge = globalThis as typeof globalThis & {
-  __rue_s__?: (source: object, trigger?: boolean) => void
+export const scalarBridge = globalThis as typeof globalThis & {
+  __rue_s__?: (source: object, trigger?: boolean) => boolean
+  __rue_s_has__?: (source: object) => boolean
+  __rue_su__?: <T>(callback: () => T) => T
 }
 
 export type EqualityComparator<T> = (previous: T, next: T) => boolean
@@ -46,9 +48,11 @@ export class SignalBase<T> {
 
   get(): T {
     effects.effectTrackDependency(this.kernel, this.node)
-    scalarBridge.__rue_s__?.(this)
+    if (scalarBridge.__rue_s__?.(this)) this.onScalarTracked()
     return this._value
   }
+
+  protected onScalarTracked(): void {}
 
   peek(): T {
     return this._value
@@ -85,7 +89,6 @@ export class SignalBase<T> {
   }
 
   protected notify(oldValue: T, newValue: T): void {
-    scalarBridge.__rue_s__?.(this, true)
     effects.effectTriggerDependency(this.kernel, this.node, {
       key: 'value',
       newValue,
@@ -94,6 +97,7 @@ export class SignalBase<T> {
       target: this,
       type: 'set',
     })
+    scalarBridge.__rue_s__?.(this, true)
   }
 }
 
@@ -111,7 +115,6 @@ export const createRootSignal = <T>(
   const equals = options?.equals ?? Object.is
   const notify = (oldValue: T, newValue: T) => {
     if (!disposed) {
-      scalarBridge.__rue_s__?.(handle, true)
       effects.effectTriggerDependency(runtime, node, {
         key: 'value',
         oldValue,
@@ -120,6 +123,7 @@ export const createRootSignal = <T>(
         target: handle,
         type: 'set',
       })
+      scalarBridge.__rue_s__?.(handle, true)
     }
   }
   const handle: RootSignalHandle<T> = {
