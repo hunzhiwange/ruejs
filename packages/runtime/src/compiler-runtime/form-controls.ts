@@ -5,6 +5,8 @@ type FormControlNodeLike = {
 const RUE_PENDING_SELECT_VALUE = Symbol('rue.pendingSelectValue')
 const RUE_CONTROLLED_MULTI_SELECT_TOGGLE = Symbol('rue.controlledMultiSelectToggle')
 const RUE_CONTROLLED_TEXT_VALUE = Symbol('rue.controlledTextValue')
+const RUE_LAST_CONTROLLED_TEXT_VALUE = Symbol('rue.lastControlledTextValue')
+const RUE_PENDING_COMPOSITION_SYNC = Symbol('rue.pendingCompositionSync')
 const RUE_TEXT_CONTROL_COMPOSING_KEY = '__rue_is_composing__'
 const NON_TEXT_INPUT_TYPES = new Set([
   'button',
@@ -78,11 +80,34 @@ const rememberTrackedTextControl = (event: Event) => {
   }
 }
 
+const scheduleControlledTextValueSync = (target: TextControl) => {
+  const record = target as unknown as Record<PropertyKey, unknown> & { value?: unknown }
+  if (record[RUE_CONTROLLED_TEXT_VALUE] !== true) return
+  if (record[RUE_PENDING_COMPOSITION_SYNC] === true) return
+  record[RUE_PENDING_COMPOSITION_SYNC] = true
+  queueMicrotask(() => {
+    record[RUE_PENDING_COMPOSITION_SYNC] = false
+    if (
+      record[RUE_CONTROLLED_TEXT_VALUE] !== true ||
+      record[RUE_TEXT_CONTROL_COMPOSING_KEY] === true
+    ) {
+      return
+    }
+    const expected = record[RUE_LAST_CONTROLLED_TEXT_VALUE]
+    if (typeof expected === 'string' && String(record.value ?? '') !== expected) {
+      record.value = expected
+    }
+  })
+}
+
 const setTrackedTextControlComposing = (event: Event, composing: boolean) => {
   if (!isTextControlElement(event.target)) return
   textControlRestoreSuppressedByPointer = false
   trackedTextControl = event.target
   ;(event.target as unknown as Record<string, unknown>)[RUE_TEXT_CONTROL_COMPOSING_KEY] = composing
+  if (!composing) {
+    scheduleControlledTextValueSync(event.target)
+  }
 }
 
 const updateTextControlRestoreSuppressionFromPointer = (event: Event) => {
@@ -364,12 +389,13 @@ export const setFormControlValue = (element: any, value: unknown) => {
     return
   }
   if (element.value !== undefined) {
+    const nextValue = value == null ? '' : value
     if (tag === 'INPUT' || tag === 'TEXTAREA') {
       ensureTextControlTracking()
       element[RUE_CONTROLLED_TEXT_VALUE] = true
+      element[RUE_LAST_CONTROLLED_TEXT_VALUE] = String(nextValue)
       if (element[RUE_TEXT_CONTROL_COMPOSING_KEY] === true) return
     }
-    const nextValue = value == null ? '' : value
     if (String(element.value ?? '') !== String(nextValue)) element.value = nextValue
   } else {
     element.setAttribute('value', String(value))

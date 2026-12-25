@@ -10,18 +10,88 @@ import { installFormControlMutationSync } from '../compiler-runtime/dom.browser'
 export type DOMProps = Record<string, unknown> | null | undefined
 
 export type DOMEventOperations = {
-  addEventListener?: (element: Element, event: string, listener: EventListener) => void
-  removeEventListener?: (element: Element, event: string, listener: EventListener) => void
+  addEventListener?: (
+    element: Element,
+    event: string,
+    listener: EventListener,
+    options?: boolean | AddEventListenerOptions,
+  ) => void
+  removeEventListener?: (
+    element: Element,
+    event: string,
+    listener: EventListener,
+    options?: boolean | EventListenerOptions,
+  ) => void
 }
 
 const isEventPropName = (name: string) =>
   name.length > 2 && name.startsWith('on') && /[A-Z]/.test(name[2] ?? '')
 
-const toEventName = (name: string) => {
-  const event = name.slice(2).toLowerCase()
+const parseEventProp = (name: string): { name: string; capture: boolean } => {
+  const raw = name.slice(2)
+  let base = raw
+  let capture = false
+  if (
+    raw !== 'GotPointerCapture' &&
+    raw !== 'LostPointerCapture' &&
+    raw.length > 7 &&
+    raw.endsWith('Capture')
+  ) {
+    base = raw.slice(0, -7)
+    capture = true
+  }
+  const event = base.toLowerCase()
   // JSX focus handlers are expected to observe focus changes from descendants.
   // Native focus/blur do not bubble, while focusin/focusout preserve that semantic.
-  return event === 'focus' ? 'focusin' : event === 'blur' ? 'focusout' : event
+  // Capture listeners observe the native focus/blur events directly in capture phase.
+  if (!capture) {
+    if (event === 'focus') return { name: 'focusin', capture: false }
+    if (event === 'blur') return { name: 'focusout', capture: false }
+  }
+  return { name: event, capture }
+}
+
+const applyEnumeratedBooleanProp = (element: Element, name: string, value: unknown): boolean => {
+  if (name === 'contentEditable' || name === 'contenteditable') {
+    if (value == null) {
+      if ('contentEditable' in element) (element as HTMLElement).contentEditable = 'inherit'
+      element.removeAttribute('contenteditable')
+    } else if (typeof value === 'boolean') {
+      const next = value ? 'true' : 'false'
+      if ('contentEditable' in element) (element as HTMLElement).contentEditable = next
+      if (element.getAttribute('contenteditable') !== next) {
+        element.setAttribute('contenteditable', next)
+      }
+    } else {
+      const next = String(value)
+      if (next === 'inherit') {
+        if ('contentEditable' in element) (element as HTMLElement).contentEditable = 'inherit'
+        element.removeAttribute('contenteditable')
+      } else if (next === '') {
+        element.setAttribute('contenteditable', '')
+      } else {
+        if ('contentEditable' in element) (element as HTMLElement).contentEditable = next
+        if (element.getAttribute('contenteditable') !== next) {
+          element.setAttribute('contenteditable', next)
+        }
+      }
+    }
+    return true
+  }
+
+  if (name === 'draggable' || name === 'spellcheck' || name === 'spellCheck') {
+    const attribute = name === 'spellCheck' ? 'spellcheck' : name
+    if (value == null) element.removeAttribute(attribute)
+    else {
+      element.setAttribute(
+        attribute,
+        typeof value === 'boolean' ? (value ? 'true' : 'false') : String(value),
+      )
+    }
+    return true
+  }
+
+  return false
 }
 
 const normalizeAttributeName = (name: string) =>
@@ -182,6 +252,7 @@ export const setDOMDisabled = (element: Element, value: boolean): void => {
 export const setDOMProperty = (element: Element, name: string, value: unknown): void => {
   installFormControlMutationSync(syncFormControlAfterMutation)
   if (setFormControlProperty(element, name, value)) return
+  if (!isCustomElement(element) && applyEnumeratedBooleanProp(element, name, value)) return
 
   const target = element as unknown as Record<string, unknown>
   if (
@@ -207,6 +278,10 @@ export const setDOMProperty = (element: Element, name: string, value: unknown): 
 
   if (value == null || value === false) {
     const current = target[name]
+    if (typeof current === 'number') {
+      element.removeAttribute(normalizeAttributeName(name))
+      return
+    }
     target[name] =
       typeof current === 'boolean' ? false : typeof current === 'string' ? '' : undefined
   } else {
@@ -219,22 +294,42 @@ const addEvent = (
   element: Element,
   event: string,
   listener: EventListener,
-) =>
-  (
+  capture: boolean,
+) => {
+  if (capture) {
+    if (operations.addEventListener && operations.addEventListener.length >= 4) {
+      operations.addEventListener(element, event, listener, { capture: true })
+    } else {
+      element.addEventListener(event, listener, { capture: true })
+    }
+    return
+  }
+  ;(
     operations.addEventListener ??
     ((target, name, handler) => target.addEventListener(name, handler))
   )(element, event, listener)
+}
 
 const removeEvent = (
   operations: DOMEventOperations,
   element: Element,
   event: string,
   listener: EventListener,
-) =>
-  (
+  capture: boolean,
+) => {
+  if (capture) {
+    if (operations.removeEventListener && operations.removeEventListener.length >= 4) {
+      operations.removeEventListener(element, event, listener, { capture: true })
+    } else {
+      element.removeEventListener(event, listener, { capture: true })
+    }
+    return
+  }
+  ;(
     operations.removeEventListener ??
     ((target, name, handler) => target.removeEventListener(name, handler))
   )(element, event, listener)
+}
 
 export const cleanupDOMPropLifecycle = (
   element: Element,
@@ -247,7 +342,8 @@ export const cleanupDOMPropLifecycle = (
     return
   }
   if (isEventPropName(key) && typeof value === 'function') {
-    removeEvent(operations, element, toEventName(key), value as EventListener)
+    const parsed = parseEventProp(key)
+    removeEvent(operations, element, parsed.name, value as EventListener, parsed.capture)
   }
 }
 
@@ -274,12 +370,12 @@ export const patchDOMProp = (
   }
 
   if (isEventPropName(key)) {
-    const event = toEventName(key)
+    const parsed = parseEventProp(key)
     if (typeof previous === 'function' && previous !== value) {
-      removeEvent(operations, element, event, previous as EventListener)
+      removeEvent(operations, element, parsed.name, previous as EventListener, parsed.capture)
     }
     if (typeof value === 'function' && previous !== value) {
-      addEvent(operations, element, event, value as EventListener)
+      addEvent(operations, element, parsed.name, value as EventListener, parsed.capture)
     }
     return false
   }
@@ -315,6 +411,8 @@ export const patchDOMProp = (
     if (value == null || value === false) element.removeAttribute('tabindex')
     return false
   }
+
+  if (!isCustomElement(element) && applyEnumeratedBooleanProp(element, key, value)) return false
 
   if (shouldUseDOMProperty(element, key, value) || shouldUseDOMProperty(element, key, previous)) {
     setDOMProperty(element, key, value)
