@@ -524,6 +524,75 @@ fn tuple_index_expr(base: Expr, index: usize) -> Expr {
     })
 }
 
+fn array_slice_expr(base: Expr, index: usize) -> Expr {
+    Expr::Call(CallExpr {
+        span: DUMMY_SP,
+        ctxt: SyntaxContext::empty(),
+        callee: Callee::Expr(Box::new(Expr::Member(MemberExpr {
+            span: DUMMY_SP,
+            obj: Box::new(member_base_expr(base)),
+            prop: MemberProp::Ident(ident_name("slice")),
+        }))),
+        args: vec![ExprOrSpread {
+            spread: None,
+            expr: Box::new(Expr::Lit(Lit::Num(Number {
+                span: DUMMY_SP,
+                value: index as f64,
+                raw: None,
+            }))),
+        }],
+        type_args: None,
+    })
+}
+
+fn js_num_key_string(value: f64) -> String {
+    if value == 0.0 { "0".to_string() } else { value.to_string() }
+}
+
+fn static_object_pat_prop_key(key: &PropName) -> Option<String> {
+    match key {
+        PropName::Ident(id) => Some(id.sym.to_string()),
+        PropName::Str(s) => Some(s.value.to_string_lossy().into_owned()),
+        PropName::Num(n) => Some(js_num_key_string(n.value)),
+        PropName::BigInt(bigint) => Some(bigint.value.to_string()),
+        PropName::Computed(computed) => match utils::unwrap_expr(computed.expr.as_ref()) {
+            Expr::Lit(Lit::Str(s)) => Some(s.value.to_string_lossy().into_owned()),
+            Expr::Lit(Lit::Num(n)) => Some(js_num_key_string(n.value)),
+            Expr::Lit(Lit::BigInt(bigint)) => Some(bigint.value.to_string()),
+            _ => None,
+        },
+    }
+}
+
+fn push_omitted_prop_key(
+    key: &PropName,
+    out: &std::collections::HashMap<String, Expr>,
+    seen_static_keys: &mut std::collections::HashSet<String>,
+    omitted_keys: &mut Vec<Expr>,
+) {
+    if let Some(static_key) = static_object_pat_prop_key(key) {
+        if seen_static_keys.insert(static_key.clone()) {
+            omitted_keys.push(string_expr(&static_key));
+        }
+    } else if let PropName::Computed(computed) = key {
+        let mut expr = computed.expr.as_ref().clone();
+        rewrite_alias_exprs_in_expr(&mut expr, out);
+        omitted_keys.push(call_ident("String", vec![expr]));
+    }
+}
+
+fn omitted_props_expr(source_expr: Expr, omitted_keys: &[Expr]) -> Expr {
+    let keys = Expr::Array(ArrayLit {
+        span: DUMMY_SP,
+        elems: omitted_keys
+            .iter()
+            .cloned()
+            .map(|expr| Some(ExprOrSpread { spread: None, expr: Box::new(expr) }))
+            .collect(),
+    });
+    call_ident("_$compiledOmitProps", vec![source_expr, keys])
+}
+
 fn prop_access_expr(base: Expr, key: &PropName) -> Expr {
     let base = member_base_expr(base);
     match key {
@@ -576,22 +645,31 @@ fn collect_alias_exprs_from_pat(
         Pat::Array(arr) => {
             for (index, elem) in arr.elems.iter().enumerate() {
                 if let Some(elem) = elem {
-                    collect_alias_exprs_from_pat(
-                        elem,
-                        tuple_index_expr(source_expr.clone(), index),
-                        out,
-                    );
+                    if let Pat::Rest(rest) = elem {
+                        collect_alias_exprs_from_pat(
+                            &rest.arg,
+                            array_slice_expr(source_expr.clone(), index),
+                            out,
+                        );
+                    } else {
+                        collect_alias_exprs_from_pat(
+                            elem,
+                            tuple_index_expr(source_expr.clone(), index),
+                            out,
+                        );
+                    }
                 }
             }
         }
         Pat::Object(obj) => {
+            let mut seen_static_keys = std::collections::HashSet::new();
+            let mut omitted_keys = Vec::new();
             for prop in &obj.props {
                 match prop {
                     ObjectPatProp::Assign(assign) => {
-                        let mut read = prop_access_expr(
-                            source_expr.clone(),
-                            &PropName::Ident(assign.key.clone().into()),
-                        );
+                        let key = PropName::Ident(assign.key.clone().into());
+                        push_omitted_prop_key(&key, out, &mut seen_static_keys, &mut omitted_keys);
+                        let mut read = prop_access_expr(source_expr.clone(), &key);
                         if let Some(default) = &assign.value {
                             let mut fallback = *default.clone();
                             rewrite_alias_exprs_in_expr(&mut fallback, out);
@@ -600,6 +678,12 @@ fn collect_alias_exprs_from_pat(
                         out.insert(assign.key.sym.to_string(), read);
                     }
                     ObjectPatProp::KeyValue(kv) => {
+                        push_omitted_prop_key(
+                            &kv.key,
+                            out,
+                            &mut seen_static_keys,
+                            &mut omitted_keys,
+                        );
                         collect_alias_exprs_from_pat(
                             &kv.value,
                             prop_access_expr(source_expr.clone(), &kv.key),
@@ -607,7 +691,11 @@ fn collect_alias_exprs_from_pat(
                         );
                     }
                     ObjectPatProp::Rest(rest) => {
-                        collect_alias_exprs_from_pat(&rest.arg, source_expr.clone(), out);
+                        collect_alias_exprs_from_pat(
+                            &rest.arg,
+                            omitted_props_expr(source_expr.clone(), &omitted_keys),
+                            out,
+                        );
                     }
                 }
             }

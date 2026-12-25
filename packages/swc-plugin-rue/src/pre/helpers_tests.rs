@@ -669,7 +669,7 @@ fn collects_reactive_prop_aliases_for_arrays_assignment_and_rest_params() {
     );
     assert_eq!(
         normalize(&emit_expr(alias_exprs.get("rest").expect("rest").clone())),
-        normalize("__rue_props[2];"),
+        normalize("__rue_props.slice(2);"),
     );
 
     let object_pat = parse_arrow_param("({ 0: zero, ['x-y']: dashed, ...rest }) => zero");
@@ -689,6 +689,19 @@ fn collects_reactive_prop_aliases_for_arrays_assignment_and_rest_params() {
         normalize("__rue_props['x-y'];"),
     );
     assert!(!object_aliases.contains_key("rest"));
+
+    let nested_object_pat =
+        parse_arrow_param("({ meta: { id, 'data-secret': secret, 0: zero, ...metaRest } }) => id");
+    let mut nested_aliases = HashMap::new();
+    collect_reactive_prop_alias_exprs_from_pat(
+        &nested_object_pat,
+        parse_expr("__rue_props", false),
+        &mut nested_aliases,
+    );
+    assert_eq!(
+        compact(&emit_expr(nested_aliases.get("metaRest").expect("metaRest").clone())),
+        "_$compiledOmitProps(__rue_props.meta,[\"id\",\"data-secret\",\"0\"]);",
+    );
 }
 
 #[test]

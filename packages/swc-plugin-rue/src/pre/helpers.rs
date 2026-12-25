@@ -272,6 +272,85 @@ fn tuple_index_expr(base: Expr, index: usize) -> Expr {
     })
 }
 
+fn member_base_expr(base: Expr) -> Expr {
+    match base {
+        Expr::Paren(_) => base,
+        Expr::Bin(_) | Expr::Cond(_) | Expr::Assign(_) | Expr::Seq(_) => {
+            Expr::Paren(ParenExpr { span: DUMMY_SP, expr: Box::new(base) })
+        }
+        _ => base,
+    }
+}
+
+fn array_slice_expr(base: Expr, index: usize) -> Expr {
+    Expr::Call(CallExpr {
+        span: DUMMY_SP,
+        ctxt: SyntaxContext::empty(),
+        callee: Callee::Expr(Box::new(Expr::Member(MemberExpr {
+            span: DUMMY_SP,
+            obj: Box::new(member_base_expr(base)),
+            prop: MemberProp::Ident(crate::emit::ident_name("slice")),
+        }))),
+        args: vec![ExprOrSpread {
+            spread: None,
+            expr: Box::new(Expr::Lit(Lit::Num(Number {
+                span: DUMMY_SP,
+                value: index as f64,
+                raw: None,
+            }))),
+        }],
+        type_args: None,
+    })
+}
+
+fn js_num_key_string(value: f64) -> String {
+    if value == 0.0 { "0".to_string() } else { value.to_string() }
+}
+
+fn static_object_pat_prop_key(key: &PropName) -> Option<String> {
+    match key {
+        PropName::Ident(id) => Some(id.sym.to_string()),
+        PropName::Str(s) => Some(s.value.to_string_lossy().into_owned()),
+        PropName::Num(n) => Some(js_num_key_string(n.value)),
+        PropName::BigInt(bigint) => Some(bigint.value.to_string()),
+        PropName::Computed(computed) => match crate::utils::unwrap_expr(computed.expr.as_ref()) {
+            Expr::Lit(Lit::Str(s)) => Some(s.value.to_string_lossy().into_owned()),
+            Expr::Lit(Lit::Num(n)) => Some(js_num_key_string(n.value)),
+            Expr::Lit(Lit::BigInt(bigint)) => Some(bigint.value.to_string()),
+            _ => None,
+        },
+    }
+}
+
+fn push_omitted_prop_key(
+    key: &PropName,
+    out: &HashMap<String, Expr>,
+    seen_static_keys: &mut HashSet<String>,
+    omitted_keys: &mut Vec<Expr>,
+) {
+    if let Some(static_key) = static_object_pat_prop_key(key) {
+        if seen_static_keys.insert(static_key.clone()) {
+            omitted_keys.push(crate::emit::string_expr(&static_key));
+        }
+    } else if let PropName::Computed(computed) = key {
+        let mut expr = computed.expr.as_ref().clone();
+        expr.visit_mut_with(&mut ReactivePropsDestructureRewriter::new(out));
+        omitted_keys.push(crate::emit::call_ident("String", vec![expr]));
+    }
+}
+
+fn omitted_props_expr(source_expr: Expr, omitted_keys: &[Expr]) -> Expr {
+    let keys = Expr::Array(ArrayLit {
+        span: DUMMY_SP,
+        elems: omitted_keys
+            .iter()
+            .cloned()
+            .map(|expr| Some(ExprOrSpread { spread: None, expr: Box::new(expr) }))
+            .collect(),
+    });
+    crate::emit::call_ident("_$compiledOmitProps", vec![source_expr, keys])
+}
+
 fn undefined_expr() -> Expr {
     Expr::Unary(UnaryExpr {
         span: DUMMY_SP,
@@ -299,6 +378,15 @@ fn collect_reactive_prop_alias_exprs_from_pat(
     source_expr: Expr,
     out: &mut HashMap<String, Expr>,
 ) {
+    collect_reactive_prop_alias_exprs_from_pat_inner(pat, source_expr, out, true);
+}
+
+fn collect_reactive_prop_alias_exprs_from_pat_inner(
+    pat: &Pat,
+    source_expr: Expr,
+    out: &mut HashMap<String, Expr>,
+    is_top_level: bool,
+) {
     match pat {
         Pat::Ident(binding) => {
             out.insert(binding.id.sym.to_string(), source_expr);
@@ -306,19 +394,37 @@ fn collect_reactive_prop_alias_exprs_from_pat(
         Pat::Array(arr) => {
             for (index, elem) in arr.elems.iter().enumerate() {
                 if let Some(elem) = elem {
-                    collect_reactive_prop_alias_exprs_from_pat(
-                        elem,
-                        tuple_index_expr(source_expr.clone(), index),
-                        out,
-                    );
+                    if let Pat::Rest(rest) = elem {
+                        collect_reactive_prop_alias_exprs_from_pat_inner(
+                            rest.arg.as_ref(),
+                            array_slice_expr(source_expr.clone(), index),
+                            out,
+                            false,
+                        );
+                    } else {
+                        collect_reactive_prop_alias_exprs_from_pat_inner(
+                            elem,
+                            tuple_index_expr(source_expr.clone(), index),
+                            out,
+                            false,
+                        );
+                    }
                 }
             }
         }
         Pat::Object(obj) => {
+            let mut seen_static_keys = HashSet::new();
+            let mut omitted_keys = Vec::new();
             for prop in &obj.props {
                 match prop {
                     ObjectPatProp::Assign(assign) => {
                         let key_prop = PropName::Ident(assign.key.clone().into());
+                        push_omitted_prop_key(
+                            &key_prop,
+                            out,
+                            &mut seen_static_keys,
+                            &mut omitted_keys,
+                        );
                         let next_expr = prop_access_expr(source_expr.clone(), &key_prop);
                         let mapped_expr = assign
                             .value
@@ -334,28 +440,48 @@ fn collect_reactive_prop_alias_exprs_from_pat(
                         out.insert(assign.key.sym.to_string(), mapped_expr);
                     }
                     ObjectPatProp::KeyValue(kv) => {
-                        collect_reactive_prop_alias_exprs_from_pat(
+                        push_omitted_prop_key(
+                            &kv.key,
+                            out,
+                            &mut seen_static_keys,
+                            &mut omitted_keys,
+                        );
+                        collect_reactive_prop_alias_exprs_from_pat_inner(
                             kv.value.as_ref(),
                             prop_access_expr(source_expr.clone(), &kv.key),
                             out,
+                            false,
                         );
                     }
-                    ObjectPatProp::Rest(_) => {}
+                    ObjectPatProp::Rest(rest) => {
+                        if !is_top_level {
+                            collect_reactive_prop_alias_exprs_from_pat_inner(
+                                rest.arg.as_ref(),
+                                omitted_props_expr(source_expr.clone(), &omitted_keys),
+                                out,
+                                false,
+                            );
+                        }
+                    }
                 }
             }
         }
         Pat::Assign(assign) => {
             let mut fallback = *assign.right.clone();
             fallback.visit_mut_with(&mut ReactivePropsDestructureRewriter::new(out));
-            collect_reactive_prop_alias_exprs_from_pat(
+            collect_reactive_prop_alias_exprs_from_pat_inner(
                 assign.left.as_ref(),
                 with_default_expr(source_expr, fallback),
                 out,
+                is_top_level,
             )
         }
-        Pat::Rest(rest) => {
-            collect_reactive_prop_alias_exprs_from_pat(rest.arg.as_ref(), source_expr, out)
-        }
+        Pat::Rest(rest) => collect_reactive_prop_alias_exprs_from_pat_inner(
+            rest.arg.as_ref(),
+            source_expr,
+            out,
+            false,
+        ),
         _ => {}
     }
 }
