@@ -124,6 +124,7 @@ export interface ReactiveEffectRuntimeStorage {
   onErrorCaptured: ReactiveEffectRuntimeOptions['onErrorCaptured']
   onRenderTriggered: ReactiveEffectRuntimeOptions['onRenderTriggered']
   warn?: (message: string) => void
+  watcherCleanups: Map<number, EffectCleanup[]>
   watcherHandlerEffectIds: number[]
 }
 export function createReactiveEffectRuntimeStorage(
@@ -133,6 +134,7 @@ export function createReactiveEffectRuntimeStorage(
   const warn = options.warn
   return {
     effects: new Map(),
+    watcherCleanups: new Map(),
     watcherHandlerEffectIds: [],
     state,
     graph: graphCore.createGraphStorage(),
@@ -256,7 +258,10 @@ export function effectDisposeEffect(storage: ReactiveEffectRuntimeStorage, id: n
   graphCore.graphRemoveNode(storage.graph, record[EffectField.Node])
   const cleanups = record[EffectField.Cleanups]
   record[EffectField.Cleanups] = []
+  const watcherCleanups = storage.watcherCleanups.get(id)
+  if (watcherCleanups !== undefined) storage.watcherCleanups.delete(id)
   effectRunCleanups(storage, cleanups)
+  if (watcherCleanups !== undefined) effectRunCleanups(storage, watcherCleanups)
   return true
 }
 export function effectIsEffectActive(storage: ReactiveEffectRuntimeStorage, id: number): boolean {
@@ -278,15 +283,29 @@ export function effectOnWatcherCleanup(
   cleanup: EffectCleanup,
   failSilently = false,
 ): boolean {
-  // Watch handlers run untracked, but their synchronous cleanup registrations
-  // still belong to the watcher that invoked them.
-  const id =
-    storage.state.currentEffectId ??
-    storage.watcherHandlerEffectIds[storage.watcherHandlerEffectIds.length - 1]
-  const record = id === undefined ? undefined : storage.effects.get(id)
-  if (record?.[EffectField.Watcher]) {
-    record[EffectField.Cleanups].push(cleanup)
-    return true
+  // Watch handlers run untracked, so cleanups registered inside them live in a
+  // separate bucket that flushes only before the next handler run or dispose.
+  // Cleanups registered inside a tracked watcher body (e.g. watchEffect) stay
+  // on the effect record and flush before every re-run.
+  const currentEffectId = storage.state.currentEffectId
+  if (currentEffectId !== undefined) {
+    const record = storage.effects.get(currentEffectId)
+    if (record?.[EffectField.Watcher]) {
+      record[EffectField.Cleanups].push(cleanup)
+      return true
+    }
+  } else {
+    const watcherId = storage.watcherHandlerEffectIds[storage.watcherHandlerEffectIds.length - 1]
+    const record = watcherId === undefined ? undefined : storage.effects.get(watcherId)
+    if (record?.[EffectField.Watcher]) {
+      let cleanups = storage.watcherCleanups.get(watcherId)
+      if (cleanups === undefined) {
+        cleanups = []
+        storage.watcherCleanups.set(watcherId, cleanups)
+      }
+      cleanups.push(cleanup)
+      return true
+    }
   }
 
   if (!failSilently) {
@@ -302,13 +321,20 @@ export function effectRunWatcherHandler<T>(
   callback: () => T,
 ): T {
   if (!storage.effects.get(id)?.[EffectField.Watcher]) return effectUntrack(storage, callback)
-  const stackIndex = storage.watcherHandlerEffectIds.length
-  storage.watcherHandlerEffectIds.push(id)
-  try {
-    return effectUntrack(storage, callback)
-  } finally {
-    storage.watcherHandlerEffectIds.splice(stackIndex, 1)
-  }
+  return effectUntrack(storage, () => {
+    const cleanups = storage.watcherCleanups.get(id)
+    if (cleanups !== undefined) {
+      storage.watcherCleanups.delete(id)
+      effectRunCleanups(storage, cleanups)
+    }
+    const stackIndex = storage.watcherHandlerEffectIds.length
+    storage.watcherHandlerEffectIds.push(id)
+    try {
+      return callback()
+    } finally {
+      storage.watcherHandlerEffectIds.splice(stackIndex, 1)
+    }
+  })
 }
 export function effectUntrack<T>(storage: ReactiveEffectRuntimeStorage, callback: () => T): T {
   return stateCore.stateRunUntracked(storage.state, callback)

@@ -68,6 +68,60 @@ const resolveScheduler = (options: WatchEffectOptions): EffectScheduler | undefi
 const shallowArrayEqual: EqualityComparator<readonly unknown[]> = (previous, next) =>
   previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]))
 
+const isPlainObject = (value: object): boolean => {
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+const cloneDeepSnapshot = <T>(value: T, seen = new WeakMap<object, unknown>()): T => {
+  if (typeof value !== 'object' || value === null) return value
+  const cached = seen.get(value)
+  if (cached !== undefined) return cached as T
+
+  if (Array.isArray(value)) {
+    const cloned: unknown[] = []
+    cloned.length = value.length
+    seen.set(value, cloned)
+    for (let index = 0; index < value.length; index++) {
+      if (index in value) cloned[index] = cloneDeepSnapshot(value[index], seen)
+    }
+    return cloned as T
+  }
+
+  if (value instanceof Date) return new Date(value.getTime()) as T
+  if (value instanceof RegExp) return new RegExp(value.source, value.flags) as T
+
+  if (value instanceof Map) {
+    const cloned = new Map<unknown, unknown>()
+    seen.set(value, cloned)
+    for (const [key, entry] of value.entries()) {
+      cloned.set(cloneDeepSnapshot(key, seen), cloneDeepSnapshot(entry, seen))
+    }
+    return cloned as T
+  }
+
+  if (value instanceof Set) {
+    const cloned = new Set<unknown>()
+    seen.set(value, cloned)
+    for (const entry of value.values()) {
+      cloned.add(cloneDeepSnapshot(entry, seen))
+    }
+    return cloned as T
+  }
+
+  if (isPlainObject(value)) {
+    const proto = Object.getPrototypeOf(value)
+    const cloned: Record<string, unknown> = proto === null ? Object.create(null) : {}
+    seen.set(value, cloned)
+    for (const key of Object.keys(value)) {
+      cloned[key] = cloneDeepSnapshot((value as Record<string, unknown>)[key], seen)
+    }
+    return cloned as T
+  }
+
+  return value
+}
+
 const deepEqual = (
   previous: unknown,
   next: unknown,
@@ -76,28 +130,110 @@ const deepEqual = (
   if (Object.is(previous, next)) return true
   if (typeof previous !== typeof next || previous === null || next === null) return false
   if (typeof previous !== 'object' || typeof next !== 'object') return false
-  if (seen.get(previous) === next) return true
+  const previousSeen = seen.get(previous)
+  if (previousSeen === next) return true
   seen.set(previous, next)
 
-  const previousArray = Array.isArray(previous)
-  if (previousArray !== Array.isArray(next)) return false
-  if (previousArray) {
-    const nextArray = next as unknown[]
-    return (
-      previous.length === nextArray.length &&
-      previous.every((value, index) => deepEqual(value, nextArray[index], seen))
-    )
-  }
+  try {
+    const previousArray = Array.isArray(previous)
+    if (previousArray !== Array.isArray(next)) return false
+    if (previousArray) {
+      const nextArray = next as unknown[]
+      if (previous.length !== nextArray.length) return false
+      for (let index = 0; index < previous.length; index++) {
+        if (index in previous !== index in nextArray) return false
+        if (!deepEqual(previous[index], nextArray[index], seen)) return false
+      }
+      return true
+    }
 
-  const previousKeys = Object.keys(previous)
-  const nextRecord = next as Record<string, unknown>
-  if (previousKeys.length !== Object.keys(nextRecord).length) return false
-  return previousKeys.every(
-    key =>
-      Object.prototype.hasOwnProperty.call(nextRecord, key) &&
-      deepEqual((previous as Record<string, unknown>)[key], nextRecord[key], seen),
-  )
+    if (previous instanceof Date || next instanceof Date) {
+      return (
+        previous instanceof Date &&
+        next instanceof Date &&
+        Object.is(previous.getTime(), next.getTime())
+      )
+    }
+
+    if (previous instanceof RegExp || next instanceof RegExp) {
+      return (
+        previous instanceof RegExp &&
+        next instanceof RegExp &&
+        previous.source === next.source &&
+        previous.flags === next.flags
+      )
+    }
+
+    if (previous instanceof Map || next instanceof Map) {
+      if (!(previous instanceof Map && next instanceof Map) || previous.size !== next.size) {
+        return false
+      }
+      const unmatchedPrev: Array<[unknown, unknown]> = []
+      const unmatchedNext: Array<[unknown, unknown]> = []
+      for (const [key, prevValue] of previous.entries()) {
+        if (next.has(key)) {
+          if (!deepEqual(prevValue, next.get(key), seen)) return false
+        } else {
+          unmatchedPrev.push([key, prevValue])
+        }
+      }
+      if (unmatchedPrev.length === 0) return true
+      for (const [key, nextValue] of next.entries()) {
+        if (!previous.has(key)) unmatchedNext.push([key, nextValue])
+      }
+      if (unmatchedPrev.length !== unmatchedNext.length) return false
+      for (const [prevKey, prevValue] of unmatchedPrev) {
+        const matchIndex = unmatchedNext.findIndex(
+          ([nextKey, nextValue]) =>
+            deepEqual(prevKey, nextKey, seen) && deepEqual(prevValue, nextValue, seen),
+        )
+        if (matchIndex === -1) return false
+        unmatchedNext.splice(matchIndex, 1)
+      }
+      return true
+    }
+
+    if (previous instanceof Set || next instanceof Set) {
+      if (!(previous instanceof Set && next instanceof Set) || previous.size !== next.size) {
+        return false
+      }
+      const unmatchedPrev: unknown[] = []
+      const unmatchedNext: unknown[] = []
+      for (const prevValue of previous.values()) {
+        if (!next.has(prevValue)) unmatchedPrev.push(prevValue)
+      }
+      if (unmatchedPrev.length === 0) return true
+      for (const nextValue of next.values()) {
+        if (!previous.has(nextValue)) unmatchedNext.push(nextValue)
+      }
+      if (unmatchedPrev.length !== unmatchedNext.length) return false
+      for (const prevValue of unmatchedPrev) {
+        const matchIndex = unmatchedNext.findIndex(nextValue =>
+          deepEqual(prevValue, nextValue, seen),
+        )
+        if (matchIndex === -1) return false
+        unmatchedNext.splice(matchIndex, 1)
+      }
+      return true
+    }
+
+    if (!isPlainObject(previous) || !isPlainObject(next)) return false
+
+    const previousKeys = Object.keys(previous)
+    const nextRecord = next as Record<string, unknown>
+    if (previousKeys.length !== Object.keys(nextRecord).length) return false
+    return previousKeys.every(
+      key =>
+        Object.prototype.hasOwnProperty.call(nextRecord, key) &&
+        deepEqual((previous as Record<string, unknown>)[key], nextRecord[key], seen),
+    )
+  } finally {
+    if (previousSeen === undefined) seen.delete(previous)
+    else seen.set(previous, previousSeen)
+  }
 }
+
+const identitySnapshot = <T>(value: T): T => value
 
 const createWatcher = <T>(
   runtime: ReactiveEffectRuntime,
@@ -105,6 +241,7 @@ const createWatcher = <T>(
   handler: WatchHandler<T>,
   options: WatchOptions<T>,
   fallbackEquals: EqualityComparator<T> = Object.is,
+  snapshot: (value: T) => T = identitySnapshot,
 ): EffectHandle => {
   let first = true
   let previous: T | undefined
@@ -114,14 +251,18 @@ const createWatcher = <T>(
     const next = getter()
     const changed = first || !equals(previous as T, next)
     if (first) {
+      first = false
+      previous = snapshot(next)
       if (options.immediate) {
         runtime.runWatcherHandler(handle.id, () => handler(next, undefined))
       }
-      first = false
     } else if (changed) {
-      runtime.runWatcherHandler(handle.id, () => handler(next, previous))
+      const oldValue = previous
+      previous = snapshot(next)
+      runtime.runWatcherHandler(handle.id, () => handler(next, oldValue))
+    } else if (options.equals !== undefined) {
+      previous = snapshot(next)
     }
-    previous = next
   }
 
   handle = runtime.createEffect(callback, {
@@ -169,7 +310,8 @@ export const watchDeepSignal = <T>(
   source: SignalHandle<T>,
   handler: WatchHandler<T>,
   options?: WatchOptions<T> | null,
-): EffectHandle => createWatcher(runtime, () => source.get(), handler, options ?? {}, deepEqual)
+): EffectHandle =>
+  createWatcher(runtime, () => source.get(), handler, options ?? {}, deepEqual, cloneDeepSnapshot)
 
 export const watchPath = <T>(
   runtime: ReactiveEffectRuntime,
