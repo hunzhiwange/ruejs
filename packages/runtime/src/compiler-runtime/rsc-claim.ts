@@ -6,6 +6,7 @@ import {
   getCurrentOwner,
   onOwnerCleanup,
   adoptOwner,
+  getOwnerParent,
   type CompiledOwner,
 } from '../runtime-core/compiled'
 import { onErrorCaptured } from './component-errors'
@@ -102,6 +103,7 @@ export async function hydrateServerFrame(
       visit(slotFrame)
       const childIds = new Set(children.map(({ boundary }) => boundary.id))
       onOwnerCleanup(() => {
+        if (slotOwners.get(boundaryId) === slotOwner) slotOwners.delete(boundaryId)
         if (!preserving)
           for (const entry of [...current].reverse())
             if (childIds.has(entry.boundary.id)) entry.handle.unmount(false)
@@ -223,7 +225,7 @@ export async function hydrateServerFrame(
         ? new DOMParser().parseFromString(nextFrame.html, 'text/html').documentElement
         : document.createElement('div')
     if (container.tagName !== 'HTML') stage.innerHTML = nextFrame.html
-    const locate = (id: string) => {
+    const findBoundary = (id: string) => {
       const scan = document.createTreeWalker(stage, 128)
       let start: Comment | undefined, end: Comment | undefined
       while (scan.nextNode()) {
@@ -231,26 +233,60 @@ export async function hydrateServerFrame(
         if (node.data === `r:b:rsc:${id}`) start = node
         if (node.data === `/r:b:rsc:${id}`) end = node
       }
+      if (!start && !end) return null
       if (!start || !end || start.parentNode !== end.parentNode)
         throw new Error(`Rue missing server frame boundary ${id}`)
       return { start, end }
     }
+    const locate = (id: string) => {
+      const range = findBoundary(id)
+      if (!range) throw new Error(`Rue missing server frame boundary ${id}`)
+      return range
+    }
     for (const boundary of nextBoundaries) locate(boundary.id)
+    const candidates = current.map(entry => {
+      const nodes: Node[] = []
+      for (let node: Node | null = entry.start; node; node = node.nextSibling) {
+        nodes.push(node)
+        if (node === entry.end) break
+      }
+      return {
+        ...entry,
+        nodes,
+        originParent: entry.start.parentNode,
+        originNext: entry.end.nextSibling,
+        originStartData: entry.start.data,
+        originEndData: entry.end.data,
+        originOwner: getOwnerParent(entry.handle.owner),
+        used: false,
+      }
+    })
     preserving = true
     for (const entry of current) adoptOwner(entry.handle.owner, owner)
+    const moved: typeof candidates = []
+    const created: ClaimRootHandle[] = []
+    const reused = new Set<string>()
+    const skipped = new Set<string>()
+    const hasInactiveAncestor = (id: string): boolean => {
+      let parentId = nextParents.get(id)
+      while (parentId !== undefined) {
+        if (reused.has(parentId) || skipped.has(parentId)) return true
+        parentId = nextParents.get(parentId)
+      }
+      return false
+    }
     try {
-      const candidates = current.map(entry => {
-        const nodes: Node[] = []
-        for (let node: Node | null = entry.start; node; node = node.nextSibling) {
-          nodes.push(node)
-          if (node === entry.end) break
-        }
-        return { ...entry, nodes, used: false }
-      })
       const next: typeof current = []
       for (let i = 0; i < nextBoundaries.length; i++) {
         const boundary = nextBoundaries[i]!
-        let range = locate(boundary.id)
+        let range = findBoundary(boundary.id)
+        if (!range) {
+          if (hasInactiveAncestor(boundary.id)) {
+            skipped.add(boundary.id)
+            continue
+          }
+          throw new Error(`Rue missing server frame boundary ${boundary.id}`)
+        }
         const previous = candidates.find(
           entry =>
             !entry.used &&
@@ -266,6 +302,8 @@ export async function hydrateServerFrame(
         let handle: ClaimRootHandle
         if (previous) {
           previous.used = true
+          reused.add(boundary.id)
+          moved.push(previous)
           const parent = range.start.parentNode!
           const after = range.end.nextSibling
           for (let node: Node | null = range.start; node && node !== after; ) {
@@ -297,6 +335,7 @@ export async function hydrateServerFrame(
                 .owner ??
               owner,
           })
+          created.push(handle)
           await handle.ready
         }
         next.push({ boundary, handle, ...range })
@@ -304,6 +343,25 @@ export async function hydrateServerFrame(
       for (const previous of candidates) if (!previous.used) previous.handle.unmount(false)
       container.replaceChildren(...Array.from(stage.childNodes))
       current = next
+    } catch (error) {
+      for (const handle of created.reverse()) handle.unmount(false)
+      for (const entry of moved.reverse()) {
+        entry.start.data = entry.originStartData
+        entry.end.data = entry.originEndData
+        if (
+          entry.originParent &&
+          container.contains(entry.originParent) &&
+          stage.contains(entry.start)
+        ) {
+          const before =
+            entry.originNext && entry.originNext.parentNode === entry.originParent
+              ? entry.originNext
+              : null
+          for (const node of entry.nodes) entry.originParent.insertBefore(node, before)
+        }
+      }
+      for (const entry of candidates) adoptOwner(entry.handle.owner, entry.originOwner)
+      throw error
     } finally {
       preserving = false
     }
