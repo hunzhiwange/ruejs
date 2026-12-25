@@ -10,11 +10,13 @@ type SchedulerJob = SchedulerJobRunner | { run: SchedulerJobRunner; isActive: ()
  * Ordered callback scheduler for one reactive runtime instance.
  *
  * Pending jobs are keyed by effect id so a flush round preserves first-in
- * order while deduplicating repeated notifications. A drain takes the current
- * round before running callbacks; jobs created by those callbacks therefore
- * form a follow-up round, and flush waiters resolve only after every round is
- * empty. Frame scheduling prefers the browser clock but retains a short guard
- * and can always be progressed by nextTick.
+ * order while deduplicating repeated notifications. A drain snapshots the
+ * round's queued ids and removes each job only as it starts running, so
+ * re-notifying an upcoming job stays deduplicated, cancelling an upcoming job
+ * prevents it from running, and jobs re-queued after running form a follow-up
+ * round. Flush waiters resolve only after every round is empty. Frame
+ * scheduling prefers the browser clock but retains a short guard and can
+ * always be progressed by nextTick.
  */
 export interface ReactiveSchedulerStorage {
   pending: Map<SchedulerJobId, SchedulerJob>
@@ -52,7 +54,7 @@ export function schedulerSchedule(
 
   if (storage.state.batchDepth > 0) return schedulerEnqueue(storage, id, runner)
 
-  if (immediate || storage.state.schedulingMode === 'sync') {
+  if (immediate || (storage.state.schedulingMode === 'sync' && !storage.flushing)) {
     if (
       storage.state.activeJobIds.includes(id) ||
       storage.state.activeEffectIds.includes(id) ||
@@ -63,6 +65,7 @@ export function schedulerSchedule(
       return inserted
     }
 
+    storage.pending.delete(id)
     schedulerRunJob(storage, id, runner)
     return true
   }
@@ -96,8 +99,22 @@ export function schedulerNextTick<T>(
     pendingFlush = storage.flushPromise ??= new Promise(resolve => {
       storage.resolveFlush = resolve
     })
-    // A stale or throttled frame callback must not make nextTick wait forever.
-    Promise.resolve().then(() => schedulerDrain(storage))
+    if (!storage.flushing && storage.state.batchDepth === 0) {
+      const generation = storage.frameGeneration
+      const targetFlush = pendingFlush
+      // A stale or throttled frame callback must not make nextTick wait forever.
+      Promise.resolve().then(() => {
+        if (
+          storage.flushPromise === targetFlush &&
+          storage.frameGeneration === generation &&
+          !storage.flushing &&
+          storage.state.batchDepth === 0 &&
+          storage.drainScheduled
+        ) {
+          schedulerDrain(storage)
+        }
+      })
+    }
   } else {
     pendingFlush = Promise.resolve()
   }
@@ -129,7 +146,7 @@ export function schedulerScheduleDefaultDrain(storage: ReactiveSchedulerStorage)
   else schedulerScheduleMicrotaskDrain(storage)
 }
 export function schedulerScheduleMicrotaskDrain(storage: ReactiveSchedulerStorage): void {
-  if (storage.drainScheduled) return
+  if (storage.flushing || storage.drainScheduled) return
   storage.drainScheduled = true
   Promise.resolve().then(() => schedulerDrain(storage))
 }
@@ -153,6 +170,7 @@ export function schedulerScheduleFrameDrain(storage: ReactiveSchedulerStorage): 
   if (typeof setTimeout === 'function') setTimeout.call(host, drainOnce, 34)
 }
 export function schedulerDrain(storage: ReactiveSchedulerStorage): void {
+  if (storage.flushing) return
   storage.frameGeneration += 1
   storage.drainScheduled = false
   if (storage.pending.size === 0) {
@@ -163,9 +181,11 @@ export function schedulerDrain(storage: ReactiveSchedulerStorage): void {
   storage.flushing = true
   let firstError: unknown
   while (storage.pending.size > 0) {
-    const jobs = [...storage.pending]
-    storage.pending.clear()
-    for (const [id, run] of jobs) {
+    const ids = [...storage.pending.keys()]
+    for (const id of ids) {
+      const run = storage.pending.get(id)
+      if (run === undefined) continue
+      storage.pending.delete(id)
       try {
         schedulerRunJob(storage, id, run)
       } catch (error) {
