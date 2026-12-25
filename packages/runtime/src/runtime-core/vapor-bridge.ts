@@ -64,8 +64,9 @@ export const installSharedBridge = (
   const instanceStack: unknown[] = []
   // 当前 render owner 供 JS 侧 onRenderTracked 绑定组件实例。
   const renderOwnerStack: Array<RuntimeVaporRenderOwner | undefined> = []
-  const renderScopeStack: boolean[] = []
-  const componentSetupScopeStack: boolean[] = []
+  const renderScopeStack: Array<number | undefined> = []
+  const componentSetupScopeStack: Array<number | undefined> = []
+  const vaporScopeStack: Array<number | undefined> = []
   const vaporInstanceStack: unknown[] = []
   const currentContainerStack: unknown[] = []
   const effectScopeOwners = new Map<number, RuntimeVaporRenderOwner>()
@@ -75,6 +76,24 @@ export const installSharedBridge = (
     if (typeof scopeId === 'number') effectScopeOwners.delete(scopeId)
   }
 
+  const popEffectScopeIfCurrent = (
+    runtime: RuntimeVaporSharedRuntime,
+    expectedScopeId: number | undefined,
+  ): void => {
+    if (typeof expectedScopeId !== 'number') {
+      return
+    }
+    if (typeof runtime.__rueGetCurrentEffectScope === 'function') {
+      if (runtime.__rueGetCurrentEffectScope() === expectedScopeId) {
+        runtime.__ruePopEffectScope()
+      }
+      return
+    }
+    if (effectScopeOwners.has(expectedScopeId)) {
+      runtime.__ruePopEffectScope()
+    }
+  }
+
   const bridge: InstalledRuntimeVaporSharedBridge = {
     beginComponentRender(instance: unknown) {
       const target = asBridgeOwner(instance)
@@ -82,7 +101,7 @@ export const installSharedBridge = (
       instanceStack.push(prevInstance)
       if (!target) {
         renderOwnerStack.push(undefined)
-        renderScopeStack.push(false)
+        renderScopeStack.push(undefined)
         setCurrentInstance(undefined)
         return
       }
@@ -119,13 +138,13 @@ export const installSharedBridge = (
       runtime.__ruePushEffectScope(scopeId)
       renderOwnerStack.push(target)
       runtime.__rueBeginRenderDebugOwner?.(target)
-      renderScopeStack.push(true)
+      renderScopeStack.push(scopeId)
     },
     endComponentRender() {
-      const hadScope = renderScopeStack.pop()
-      if (hadScope) {
+      const scopeId = renderScopeStack.pop()
+      if (typeof scopeId === 'number') {
         const runtime = getSharedRuntime()
-        runtime.__ruePopEffectScope()
+        popEffectScopeIfCurrent(runtime, scopeId)
         runtime.__rueEndRenderDebugOwner?.()
       }
       renderOwnerStack.pop()
@@ -139,19 +158,20 @@ export const installSharedBridge = (
       renderOwnerStack.push(target ?? undefined)
       setCurrentInstance(target ?? undefined)
       const scopeId = target?.[RUE_SHARED_RENDER_SCOPE_KEY]
-      const didPush = typeof scopeId === 'number'
-      if (didPush) {
+      if (typeof scopeId === 'number') {
         const runtime = getSharedRuntime()
         runtime.__ruePushEffectScope(scopeId)
         runtime.__rueBeginRenderDebugOwner?.(target!)
+        componentSetupScopeStack.push(scopeId)
+      } else {
+        componentSetupScopeStack.push(undefined)
       }
-      componentSetupScopeStack.push(didPush)
     },
     endComponentSetup() {
-      const didPush = componentSetupScopeStack.pop()
-      if (didPush) {
+      const scopeId = componentSetupScopeStack.pop()
+      if (typeof scopeId === 'number') {
         const runtime = getSharedRuntime()
-        runtime.__ruePopEffectScope()
+        popEffectScopeIfCurrent(runtime, scopeId)
         runtime.__rueEndRenderDebugOwner?.()
       }
       renderOwnerStack.pop()
@@ -211,17 +231,19 @@ export const installSharedBridge = (
       runtime.__ruePushEffectScope(scopeId)
       renderOwnerStack.push(target)
       runtime.__rueBeginRenderDebugOwner?.(target)
+      vaporScopeStack.push(scopeId)
       return true
     },
     endVaporScope(didPush: boolean) {
       if (didPush) {
+        const scopeId = vaporScopeStack.pop()
         const runtime = getSharedRuntime()
-        runtime.__ruePopEffectScope()
+        popEffectScopeIfCurrent(runtime, scopeId)
         runtime.__rueEndRenderDebugOwner?.()
         renderOwnerStack.pop()
+        const prev = vaporInstanceStack.pop()
+        setCurrentInstance(prev == null ? undefined : prev)
       }
-      const prev = vaporInstanceStack.pop()
-      setCurrentInstance(prev == null ? undefined : prev)
     },
     disposeVaporScope(owner: unknown) {
       const target = asBridgeOwner(owner)

@@ -9,6 +9,15 @@
 
 export type ReactiveSchedulingMode = 'sync' | 'microtask' | 'frame'
 
+export interface ScopeStackFrame {
+  readonly scopeId: number
+}
+
+const removeLastEntry = (stack: number[], id: number): void => {
+  const stackIndex = stack.lastIndexOf(id)
+  if (stackIndex >= 0) stack.splice(stackIndex, 1)
+}
+
 export interface ReactiveRuntimeStateStorage {
   schedulingMode: ReactiveSchedulingMode
   batchDepth: number
@@ -20,7 +29,7 @@ export interface ReactiveRuntimeStateStorage {
   activeJobIds: number[]
   errorCaptureEffectIds: number[]
   renderDebugOwnerStack: unknown[]
-  scopeStack: number[]
+  scopeStack: ScopeStackFrame[]
 }
 export function createReactiveRuntimeStateStorage(): ReactiveRuntimeStateStorage {
   return {
@@ -53,7 +62,7 @@ export function stateCurrentEffectId(storage: ReactiveRuntimeStateStorage): numb
   return storage.currentEffectId
 }
 export function stateCurrentScopeId(storage: ReactiveRuntimeStateStorage): number | undefined {
-  return storage.scopeStack[storage.scopeStack.length - 1]
+  return storage.scopeStack[storage.scopeStack.length - 1]?.scopeId
 }
 export function stateCurrentRenderDebugOwner(storage: ReactiveRuntimeStateStorage): unknown {
   return storage.renderDebugOwnerStack[storage.renderDebugOwnerStack.length - 1]
@@ -105,13 +114,12 @@ export function stateRunWithEffect<T>(
   callback: () => T,
 ): T {
   const previous = storage.currentEffectId
-  const stackIndex = storage.activeEffectIds.length
   storage.currentEffectId = effectId
   storage.activeEffectIds.push(effectId)
   try {
     return callback()
   } finally {
-    storage.activeEffectIds.splice(stackIndex, 1)
+    removeLastEntry(storage.activeEffectIds, effectId)
     storage.currentEffectId = previous
   }
 }
@@ -129,12 +137,11 @@ export function stateRunWithErrorCaptureEffect<T>(
   effectId: number,
   callback: () => T,
 ): T {
-  const stackIndex = storage.errorCaptureEffectIds.length
   storage.errorCaptureEffectIds.push(effectId)
   try {
     return callback()
   } finally {
-    storage.errorCaptureEffectIds.splice(stackIndex, 1)
+    removeLastEntry(storage.errorCaptureEffectIds, effectId)
   }
 }
 export function stateRunScheduledJob<T>(
@@ -142,22 +149,28 @@ export function stateRunScheduledJob<T>(
   jobId: number,
   callback: () => T,
 ): T {
-  const stackIndex = storage.activeJobIds.length
   storage.activeJobIds.push(jobId)
   try {
     return callback()
   } finally {
-    storage.activeJobIds.splice(stackIndex, 1)
+    removeLastEntry(storage.activeJobIds, jobId)
   }
 }
 export function statePushScope(storage: ReactiveRuntimeStateStorage, scopeId: number): void {
-  storage.scopeStack.push(scopeId)
+  storage.scopeStack.push({ scopeId })
 }
-export function statePopScope(storage: ReactiveRuntimeStateStorage): number | undefined {
-  return storage.scopeStack.pop()
+export function statePopScope(
+  storage: ReactiveRuntimeStateStorage,
+  expectedScopeId?: number,
+): number | undefined {
+  if (expectedScopeId !== undefined) {
+    const top = storage.scopeStack[storage.scopeStack.length - 1]
+    if (top === undefined || top.scopeId !== expectedScopeId) return undefined
+  }
+  return storage.scopeStack.pop()?.scopeId
 }
 export function stateRemoveScope(storage: ReactiveRuntimeStateStorage, scopeId: number): void {
-  storage.scopeStack = storage.scopeStack.filter(activeId => activeId !== scopeId)
+  storage.scopeStack = storage.scopeStack.filter(frame => frame.scopeId !== scopeId)
 }
 export function statePushRenderDebugOwner(
   storage: ReactiveRuntimeStateStorage,
@@ -173,11 +186,12 @@ export function stateRunWithScope<T>(
   scopeId: number,
   callback: () => T,
 ): T {
-  const stackIndex = storage.scopeStack.length
-  storage.scopeStack.push(scopeId)
+  const frame: ScopeStackFrame = { scopeId }
+  storage.scopeStack.push(frame)
   try {
     return callback()
   } finally {
-    if (storage.scopeStack[stackIndex] === scopeId) storage.scopeStack.splice(stackIndex, 1)
+    const stackIndex = storage.scopeStack.lastIndexOf(frame)
+    if (stackIndex >= 0) storage.scopeStack.splice(stackIndex, 1)
   }
 }
