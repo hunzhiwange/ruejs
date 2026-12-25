@@ -1751,12 +1751,78 @@ fn unique_ident(base: &str, used: &mut HashSet<String>) -> Ident {
     }
 }
 
+fn is_valid_prop_ident(key: &str) -> bool {
+    let mut chars = key.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_alphabetic() || first == '$' || first == '_') {
+        return false;
+    }
+    if !chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '$' || ch == '_') {
+        return false;
+    }
+    !matches!(
+        key,
+        "await"
+            | "break"
+            | "case"
+            | "catch"
+            | "class"
+            | "const"
+            | "continue"
+            | "debugger"
+            | "default"
+            | "delete"
+            | "do"
+            | "else"
+            | "enum"
+            | "export"
+            | "extends"
+            | "false"
+            | "finally"
+            | "for"
+            | "function"
+            | "if"
+            | "implements"
+            | "import"
+            | "in"
+            | "instanceof"
+            | "interface"
+            | "let"
+            | "new"
+            | "null"
+            | "package"
+            | "private"
+            | "protected"
+            | "public"
+            | "return"
+            | "static"
+            | "super"
+            | "switch"
+            | "this"
+            | "throw"
+            | "true"
+            | "try"
+            | "typeof"
+            | "var"
+            | "void"
+            | "while"
+            | "with"
+            | "yield"
+    )
+}
+
 fn prop_member(object: Ident, key: &str) -> Expr {
-    Expr::Member(MemberExpr {
-        span: DUMMY_SP,
-        obj: Box::new(Expr::Ident(object)),
-        prop: MemberProp::Ident(IdentName { span: DUMMY_SP, sym: key.into() }),
-    })
+    let prop = if is_valid_prop_ident(key) {
+        MemberProp::Ident(IdentName { span: DUMMY_SP, sym: key.into() })
+    } else {
+        MemberProp::Computed(ComputedPropName {
+            span: DUMMY_SP,
+            expr: Box::new(crate::emit::string_expr(key)),
+        })
+    };
+    Expr::Member(MemberExpr { span: DUMMY_SP, obj: Box::new(Expr::Ident(object)), prop })
 }
 
 pub(crate) fn omitted_props_expr(props: Ident, prop_keys: &[String]) -> Expr {
@@ -2896,7 +2962,7 @@ fn rewrite_arrow(
     candidate: &CompiledComponentCandidate,
     setup_imports: &nested_setup::SetupBindings,
 ) {
-    if !candidate.destructured_props.is_empty() {
+    if !candidate.destructured_props.is_empty() || candidate.rest_prop.is_some() {
         let props = Pat::Ident(BindingIdent {
             id: crate::emit::ident(&candidate.props_name),
             type_ann: None,
@@ -2926,7 +2992,7 @@ fn rewrite_function(
     candidate: &CompiledComponentCandidate,
     setup_imports: &nested_setup::SetupBindings,
 ) {
-    if !candidate.destructured_props.is_empty() {
+    if !candidate.destructured_props.is_empty() || candidate.rest_prop.is_some() {
         let props = Param {
             span: DUMMY_SP,
             decorators: vec![],

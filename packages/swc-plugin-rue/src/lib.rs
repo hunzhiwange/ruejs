@@ -121,6 +121,11 @@ pub fn apply(program: Program) -> Program {
     run_full_transform(program, true, None)
 }
 
+/// Test/static entry matching the client SWC plugin transform with compiled component props enabled.
+pub fn apply_compiled(program: Program) -> Program {
+    run_full_transform_with_options(program, true, true, None)
+}
+
 /// Test/static entry for the server JSX target.
 pub fn apply_server(program: Program) -> Program {
     run_server_transform(program)

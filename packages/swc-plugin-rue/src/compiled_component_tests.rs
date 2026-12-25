@@ -1552,3 +1552,28 @@ fn keeps_unknown_or_renderable_prop_children_on_the_value_path() {
         assert!(output.contains("_$compiledValueFactory("), "{output}");
     }
 }
+
+#[test]
+fn prop_member_uses_computed_bracket_access_for_non_identifier_or_reserved_keys() {
+    use swc_core::ecma::ast::{Expr, MemberExpr, MemberProp};
+
+    for key in ["aria-label", "data-testid", "foo bar", "0", "", "class", "default", "for"] {
+        let expr = super::prop_member(crate::emit::ident("__rue_props"), key);
+        assert!(
+            matches!(expr, Expr::Member(MemberExpr { prop: MemberProp::Computed(_), .. })),
+            "expected computed member access for key `{key}`, got {expr:?}"
+        );
+    }
+
+    for key in ["title", "_private", "$slot", "item2"] {
+        let expr = super::prop_member(crate::emit::ident("__rue_props"), key);
+        assert!(
+            matches!(
+                expr,
+                Expr::Member(MemberExpr { prop: MemberProp::Ident(ref id), .. })
+                    if id.sym.as_ref() == key
+            ),
+            "expected dot member access for key `{key}`, got {expr:?}"
+        );
+    }
+}
