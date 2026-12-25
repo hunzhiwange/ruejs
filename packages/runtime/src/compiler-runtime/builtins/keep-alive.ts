@@ -32,6 +32,16 @@ const matchesKeepAlive = (
   return pattern.split(',').some(entry => entry.trim() === name)
 }
 
+type KeepAliveCacheEntry = {
+  block: CompiledBlock
+  name: string | undefined
+}
+
+const isCacheable = (props: CompiledKeepAliveProps, itemName: string | undefined): boolean =>
+  matchesKeepAlive(props.include, itemName) &&
+  (props.exclude == null || !matchesKeepAlive(props.exclude, itemName)) &&
+  Number(props.max ?? Infinity) > 0
+
 export const _$keepAlive = (readProps: () => CompiledKeepAliveProps): BlockRecord =>
   _$compiledRoot(parent => {
     if (!parent) throw new Error('[rue] KeepAlive requires a parent')
@@ -40,7 +50,7 @@ export const _$keepAlive = (readProps: () => CompiledKeepAliveProps): BlockRecor
     const anchor = createComment('rue:keep-alive:end')
     appendChild(parent, start)
     appendChild(parent, anchor)
-    const cache = new Map<unknown, CompiledBlock>()
+    const cache = new Map<unknown, KeepAliveCacheEntry>()
     const parking = createDocumentFragment(parent)
     let active: CompiledBlock | undefined
     let activeKey: unknown
@@ -50,7 +60,9 @@ export const _$keepAlive = (readProps: () => CompiledKeepAliveProps): BlockRecor
     })
     onOwnerCleanup(() => {
       active?.dispose()
-      for (const block of cache.values()) block.dispose()
+      for (const entry of cache.values()) {
+        if (entry.block !== active) entry.block.dispose()
+      }
       cache.clear()
       active = undefined
     })
@@ -59,33 +71,45 @@ export const _$keepAlive = (readProps: () => CompiledKeepAliveProps): BlockRecor
       const key = props.cacheKey
       const name =
         props.cacheName === 'Component' && typeof key === 'string' ? key : props.cacheName
-      const cacheable =
-        matchesKeepAlive(props.include, name) &&
-        (props.exclude == null || !matchesKeepAlive(props.exclude, name)) &&
-        Number(props.max ?? Infinity) > 0
+      const cacheable = isCacheable(props, name)
       untrack(() => {
+        for (const [cachedKey, entry] of cache) {
+          if (!isCacheable(props, entry.name)) {
+            cache.delete(cachedKey)
+            if (entry.block !== active) entry.block.dispose()
+          }
+        }
         if (!initialized || !Object.is(key, activeKey)) {
           if (active) {
             runOwnerLifecycleTree(active.owner, 'deactivated')
             if (cache.has(activeKey)) moveCompiledBlock(active, { parent: parking, before: null })
             else active.dispose()
           }
-          active = cache.get(key)
-          if (active) moveCompiledBlock(active, targetBefore(anchor))
-          else active = mountSlot(props.children, targetBefore(anchor), owner)
+          const cached = cache.get(key)
+          if (cacheable && cached) {
+            active = cached.block
+            moveCompiledBlock(active, targetBefore(anchor))
+          } else {
+            if (cached) {
+              cache.delete(key)
+              if (cached.block !== active) cached.block.dispose()
+            }
+            active = undefined
+            active = mountSlot(props.children, targetBefore(anchor), owner)
+          }
           commitFragment(anchor)
           activeKey = key
           initialized = true
           if (active) runOwnerLifecycleTree(active.owner, 'activated')
         }
         cache.delete(key)
-        if (active && cacheable) cache.set(key, active)
+        if (active && cacheable) cache.set(key, { block: active, name })
         const limit = Math.max(0, Number(props.max ?? Infinity))
         while (cache.size > limit) {
           const oldest = cache.keys().next().value
-          const block = cache.get(oldest)!
+          const entry = cache.get(oldest)!
           cache.delete(oldest)
-          if (block !== active) block.dispose()
+          if (entry.block !== active) entry.block.dispose()
         }
       })
     })
