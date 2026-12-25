@@ -123,6 +123,7 @@ const batchPlacement = Symbol('rue.batchPlacement')
 const directCleanups = Symbol('rue.directCleanups')
 const directPatch = Symbol('rue.directPatch')
 const ownerlessRowOwner = 0
+const disposedRows = new WeakSet<CompactCompiledKeyedRow<any, any>>()
 let initializingRowOwner: ReturnType<typeof createOwner> | undefined
 
 const mountBatchRow = <T, K>(
@@ -275,6 +276,7 @@ const moveRange = (
 }
 
 const disposeRow = <T, K>(parent: Node & ParentNode, row: CompactCompiledKeyedRow<T, K>) => {
+  disposedRows.add(row)
   const last = lastNode(row)
   let cursor: Node | null = row.node
   try {
@@ -294,7 +296,10 @@ const clearRowsIndividually = <T, K>(
   rows: readonly CompactCompiledKeyedRow<T, K>[],
 ): void => {
   const errors: unknown[] = []
-  for (const row of rows) collectError(errors, () => row.dispose())
+  for (const row of rows) {
+    disposedRows.add(row)
+    collectError(errors, () => row.dispose())
+  }
   for (const row of rows) {
     const last = lastNode(row)
     let cursor: Node | null = row.node
@@ -309,6 +314,7 @@ const clearRowsIndividually = <T, K>(
 }
 
 const disposeDetachedRow = <T, K>(row: CompactCompiledKeyedRow<T, K>) => {
+  disposedRows.add(row)
   const parent = row.node.parentNode
   if (parent != null) disposeRow(parent as Node & ParentNode, row)
   else row.dispose()
@@ -319,7 +325,10 @@ export const _$disposeCompiledKeyedRows = <T, K>(
   rows: readonly CompactCompiledKeyedRow<T, K>[],
 ): void => {
   const errors: unknown[] = []
-  for (const row of rows) collectError(errors, () => row.dispose())
+  for (const row of rows) {
+    disposedRows.add(row)
+    collectError(errors, () => row.dispose())
+  }
   throwCollectedErrors(errors)
 }
 
@@ -396,6 +405,7 @@ const clearContiguousRows = <T, K>(
       })
     })
     if (canBatchCleanups) {
+      for (const row of rows) disposedRows.add(row)
       const errors: unknown[] = []
       try {
         for (const registry of registries) registry.clear()
@@ -428,6 +438,7 @@ const clearContiguousRows = <T, K>(
     return false
   }
 
+  for (const row of rows) disposedRows.add(row)
   const errors: unknown[] = []
   if (ownerless) {
     let batchCleanupsCleared = false
@@ -565,176 +576,192 @@ export const _$reconcileKeyed = <T, K>(
 ): CompactCompiledKeyedRow<T, K>[] => {
   // A fragment may have moved from its staging parent since the list was created.
   parent = before?.parentNode ?? parent
+  let livePrevious = previous
+  for (let index = 0; index < previous.length; index += 1) {
+    if (disposedRows.has(previous[index])) {
+      livePrevious = previous.filter(row => !disposedRows.has(row))
+      break
+    }
+  }
+  const filteredDisposed = livePrevious !== previous
+  previous = livePrevious
   let result: CompactCompiledKeyedRow<T, K>[] = []
   let stablePrefixLength: number | undefined
-  withDOMHostOperations(parent, () => {
-    result = (() => {
-      if (items.length === 0) {
-        if (!clearContiguousRows(parent, before, previous, ownerless, true))
-          clearRowsIndividually(parent, previous)
-        return []
-      }
-      if (items.length > previous.length) {
-        let stablePrefix = true
-        for (let index = 0; index < previous.length; index += 1) {
-          const row = previous[index]
-          if (
-            !sameKey(row.key, getKey(items[index], index)) ||
-            !Object.is(row.item, items[index])
-          ) {
-            stablePrefix = false
-            break
+  try {
+    withDOMHostOperations(parent, () => {
+      result = (() => {
+        if (items.length === 0) {
+          if (!clearContiguousRows(parent, before, previous, ownerless, true))
+            clearRowsIndividually(parent, previous)
+          return []
+        }
+        if (items.length > previous.length) {
+          let stablePrefix = true
+          for (let index = 0; index < previous.length; index += 1) {
+            const row = previous[index]
+            if (
+              !sameKey(row.key, getKey(items[index], index)) ||
+              !Object.is(row.item, items[index]) ||
+              (rowUsesIndex && row.index !== index)
+            ) {
+              stablePrefix = false
+              break
+            }
+          }
+          if (stablePrefix && hasContiguousRowsBefore(parent, before, previous)) {
+            const tailKeys: K[] = []
+            for (let index = previous.length; index < items.length; index += 1) {
+              tailKeys.push(getKey(items[index], index))
+            }
+            const uniqueTailKeys = new Set(tailKeys)
+            if (
+              uniqueTailKeys.size !== tailKeys.length ||
+              previous.some(row => uniqueTailKeys.has(row.key))
+            ) {
+              throw new Error('duplicate key')
+            }
+            if (!filteredDisposed) stablePrefixLength = previous.length
+            return mountStableAppend(parent, before, previous, items, tailKeys, mount, ownerless)
           }
         }
-        if (stablePrefix && hasContiguousRowsBefore(parent, before, previous)) {
-          const tailKeys: K[] = []
-          for (let index = previous.length; index < items.length; index += 1) {
-            tailKeys.push(getKey(items[index], index))
-          }
-          const uniqueTailKeys = new Set(tailKeys)
-          if (
-            uniqueTailKeys.size !== tailKeys.length ||
-            previous.some(row => uniqueTailKeys.has(row.key))
-          ) {
-            throw new Error('duplicate key')
-          }
-          stablePrefixLength = previous.length
-          return mountStableAppend(parent, before, previous, items, tailKeys, mount, ownerless)
-        }
-      }
-      if (
-        previous.length === items.length + 1 &&
-        hasContiguousRowsBefore(parent, before, previous)
-      ) {
-        let removedIndex = 0
-        while (
-          removedIndex < items.length &&
-          sameKey(previous[removedIndex].key, getKey(items[removedIndex], removedIndex))
+        if (
+          previous.length === items.length + 1 &&
+          hasContiguousRowsBefore(parent, before, previous)
         ) {
-          removedIndex += 1
-        }
-        let stableRemoval = true
-        for (let index = removedIndex; index < items.length; index += 1) {
-          if (!sameKey(previous[index + 1].key, getKey(items[index], index))) {
-            stableRemoval = false
-            break
-          }
-        }
-        if (stableRemoval) {
-          const removed = previous[removedIndex]
-          if (
-            removedIndex === items.length &&
-            lastNode(removed) === removed.node &&
-            removed.node.nodeType === 1
+          let removedIndex = 0
+          while (
+            removedIndex < items.length &&
+            sameKey(previous[removedIndex].key, getKey(items[removedIndex], removedIndex))
           ) {
-            stablePrefixLength = items.length
+            removedIndex += 1
           }
-          disposeRow(parent, removed)
-          const next = previous.slice(0, removedIndex).concat(previous.slice(removedIndex + 1))
-          for (let index = 0; index < next.length; index += 1) {
-            refreshReusedRow(next[index], items[index], index, rowUsesIndex)
+          let stableRemoval = true
+          for (let index = removedIndex; index < items.length; index += 1) {
+            if (!sameKey(previous[index + 1].key, getKey(items[index], index))) {
+              stableRemoval = false
+              break
+            }
           }
-          return next
-        }
-      }
-      const keys = items.map(getKey)
-      if (
-        previous.length === items.length &&
-        keys.every((key, index) => sameKey(key, previous[index].key))
-      ) {
-        const next = previous.slice()
-        // Compiler-proven ownerless single rows that still occupy the complete parent
-        // segment need no placement pass. Boundary/count checks retain recovery when
-        // consumers have moved a row outside that segment.
-        const placementIntact =
-          ownerless &&
-          next.length > 0 &&
-          next[0].last === undefined &&
-          next[0].node === parent.firstChild &&
-          next[next.length - 1].node.nextSibling === before &&
-          parent.childNodes.length === next.length + (before === null ? 0 : 1)
-        for (let index = 0; index < next.length; index += 1) {
-          refreshReusedRow(next[index], items[index], index, rowUsesIndex)
-        }
-        if (!placementIntact) {
-          let cursor = before
-          for (let index = next.length - 1; index >= 0; index -= 1) {
-            moveRange(parent, next[index], cursor)
-            cursor = next[index].node
-          }
-        }
-        return next
-      }
-      if (new Set(keys).size !== keys.length) throw new Error('duplicate key')
-      const old = new Map(previous.map(row => [row.key, row]))
-      if (keys.every(key => !old.has(key)))
-        return mountBatch(parent, before, previous, items, keys, mount, ownerless)
-      const created: CompactCompiledKeyedRow<T, K>[] = []
-      const staging = createDocumentFragment(parent)
-      let next: CompactCompiledKeyedRow<T, K>[]
-      try {
-        next = items.map((item, index) => {
-          const key = keys[index]
-          const reused = old.get(key)
-          if (reused) {
-            old.delete(key)
-            refreshReusedRow(reused, item, index, rowUsesIndex)
-            return reused
-          }
-          mountBatchRow(staging, item, index, key, mount, created, ownerless)
-          return created[created.length - 1]
-        })
-      } catch (error) {
-        const errors = [error]
-        for (const row of created) collectError(errors, () => disposeDetachedRow(row))
-        throwCollectedErrors(errors)
-        throw error
-      }
-      const errors: unknown[] = []
-      for (const row of old.values()) collectError(errors, () => disposeRow(parent, row))
-      if (errors.length) {
-        for (const row of created) collectError(errors, () => disposeDetachedRow(row))
-        throwCollectedErrors(errors)
-      }
-      // During hydration, later batches may represent rows already present
-      // between earlier ones. Resolve the complete staging fragment so the
-      // row anchors surround their actual nodes, including for prepends.
-      if (isClaiming(parent) && hasPositions(staging)) {
-        markListBatch(staging)
-        insertBefore(parent, staging, before)
-        return next
-      }
-      // A stable prefix can append the newly mounted range in one DOM insertion.
-      if (
-        next.length > previous.length &&
-        previous.every((row, index) => next[index] === row) &&
-        hasContiguousRowsBefore(parent, before, previous)
-      ) {
-        markListBatch(staging)
-        insertBefore(parent, staging, before)
-        return next
-      }
-      // Preserve the two-move swap optimization for single nodes and fragments alike.
-      if (next.length === previous.length && hasContiguousRowsBefore(parent, before, previous)) {
-        const changed = next.flatMap((row, index) => (row === previous[index] ? [] : [index]))
-        if (changed.length === 2) {
-          const [a, b] = changed
-          if (next[a] === previous[b] && next[b] === previous[a]) {
-            const after = lastNode(previous[b]).nextSibling
-            moveRange(parent, previous[b], previous[a].node)
-            moveRange(parent, previous[a], after)
+          if (stableRemoval) {
+            const removed = previous[removedIndex]
+            if (
+              !filteredDisposed &&
+              removedIndex === items.length &&
+              lastNode(removed) === removed.node &&
+              removed.node.nodeType === 1
+            ) {
+              stablePrefixLength = items.length
+            }
+            disposeRow(parent, removed)
+            const next = previous.slice(0, removedIndex).concat(previous.slice(removedIndex + 1))
+            for (let index = 0; index < next.length; index += 1) {
+              refreshReusedRow(next[index], items[index], index, rowUsesIndex)
+            }
             return next
           }
         }
-      }
-      let cursor = before
-      for (let index = next.length - 1; index >= 0; index--) {
-        moveRange(parent, next[index], cursor)
-        cursor = next[index].node
-      }
-      return next
-    })()
-  })
+        const keys = items.map(getKey)
+        if (
+          previous.length === items.length &&
+          keys.every((key, index) => sameKey(key, previous[index].key))
+        ) {
+          const next = previous.slice()
+          // Compiler-proven ownerless single rows that still occupy the complete parent
+          // segment need no placement pass. Boundary/count checks retain recovery when
+          // consumers have moved a row outside that segment.
+          const placementIntact =
+            ownerless &&
+            next.length > 0 &&
+            next[0].last === undefined &&
+            next[0].node === parent.firstChild &&
+            next[next.length - 1].node.nextSibling === before &&
+            parent.childNodes.length === next.length + (before === null ? 0 : 1)
+          for (let index = 0; index < next.length; index += 1) {
+            refreshReusedRow(next[index], items[index], index, rowUsesIndex)
+          }
+          if (!placementIntact) {
+            let cursor = before
+            for (let index = next.length - 1; index >= 0; index -= 1) {
+              moveRange(parent, next[index], cursor)
+              cursor = next[index].node
+            }
+          }
+          return next
+        }
+        if (new Set(keys).size !== keys.length) throw new Error('duplicate key')
+        const old = new Map(previous.map(row => [row.key, row]))
+        if (keys.every(key => !old.has(key)))
+          return mountBatch(parent, before, previous, items, keys, mount, ownerless)
+        const created: CompactCompiledKeyedRow<T, K>[] = []
+        const staging = createDocumentFragment(parent)
+        let next: CompactCompiledKeyedRow<T, K>[]
+        try {
+          next = items.map((item, index) => {
+            const key = keys[index]
+            const reused = old.get(key)
+            if (reused) {
+              old.delete(key)
+              refreshReusedRow(reused, item, index, rowUsesIndex)
+              return reused
+            }
+            mountBatchRow(staging, item, index, key, mount, created, ownerless)
+            return created[created.length - 1]
+          })
+        } catch (error) {
+          const errors = [error]
+          for (const row of created) collectError(errors, () => disposeDetachedRow(row))
+          throwCollectedErrors(errors)
+          throw error
+        }
+        const errors: unknown[] = []
+        for (const row of old.values()) collectError(errors, () => disposeRow(parent, row))
+        if (errors.length) {
+          for (const row of created) collectError(errors, () => disposeDetachedRow(row))
+          throwCollectedErrors(errors)
+        }
+        // During hydration, later batches may represent rows already present
+        // between earlier ones. Resolve the complete staging fragment so the
+        // row anchors surround their actual nodes, including for prepends.
+        if (isClaiming(parent) && hasPositions(staging)) {
+          markListBatch(staging)
+          insertBefore(parent, staging, before)
+          return next
+        }
+        // A stable prefix can append the newly mounted range in one DOM insertion.
+        if (
+          next.length > previous.length &&
+          previous.every((row, index) => next[index] === row) &&
+          hasContiguousRowsBefore(parent, before, previous)
+        ) {
+          markListBatch(staging)
+          insertBefore(parent, staging, before)
+          return next
+        }
+        // Preserve the two-move swap optimization for single nodes and fragments alike.
+        if (next.length === previous.length && hasContiguousRowsBefore(parent, before, previous)) {
+          const changed = next.flatMap((row, index) => (row === previous[index] ? [] : [index]))
+          if (changed.length === 2) {
+            const [a, b] = changed
+            if (next[a] === previous[b] && next[b] === previous[a]) {
+              const after = lastNode(previous[b]).nextSibling
+              moveRange(parent, previous[b], previous[a].node)
+              moveRange(parent, previous[a], after)
+              return next
+            }
+          }
+        }
+        let cursor = before
+        for (let index = next.length - 1; index >= 0; index--) {
+          moveRange(parent, next[index], cursor)
+          cursor = next[index].node
+        }
+        return next
+      })()
+    })
+  } catch (error) {
+    commitFragment(before)
+    throw error
+  }
   commitFragment(before, result, stablePrefixLength)
   return result
 }

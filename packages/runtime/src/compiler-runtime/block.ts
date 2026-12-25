@@ -274,6 +274,8 @@ export const _$compiledBranchAt = (
   const cleanup = () => {
     const previous = active
     active = undefined
+    key = undefined
+    initialized = false
     previous?.dispose()
   }
   onOwnerCleanup(cleanup)
@@ -287,12 +289,17 @@ export const _$compiledBranchAt = (
       return
     untrack(() => {
       const focus = captureBlockFocus(active)
-      cleanup()
-      const next = selected.create()
+      let next: BlockRecord | undefined
       try {
+        cleanup()
+        next = selected.create()
         next.__rue_compiled_mount(before?.parentNode ?? parent, before)
       } catch (error) {
-        next.dispose()
+        try {
+          next?.dispose()
+        } finally {
+          commitFragment(before)
+        }
         throw error
       }
       active = next
@@ -346,13 +353,8 @@ function regionalSelector(select: RegionalSelector): CompiledBranchFactory {
   return () => {
     visited.clear()
     counts.clear()
-    let selected: CompiledBranchCase
+    const selected = select(region)
     let errors: unknown[] | undefined
-    try {
-      selected = select(region)
-    } catch (error) {
-      errors = [error]
-    }
     for (const [key, entry] of entries) {
       if (visited.has(key)) continue
       entries.delete(key)
@@ -364,7 +366,7 @@ function regionalSelector(select: RegionalSelector): CompiledBranchFactory {
     }
     if (errors?.length === 1) throw errors[0]
     if (errors) throw new AggregateError(errors, 'setup region cleanup')
-    return selected!
+    return selected
   }
 }
 
