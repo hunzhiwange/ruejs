@@ -1,5 +1,13 @@
-import { createContext, provideContext, useContext } from './context'
-import { adoptOwner, createOwner, disposeOwner, runWithOwner } from '../runtime-core/compiled'
+import {
+  adoptOwner,
+  createOwner,
+  disposeOwner,
+  getCurrentOwner,
+  getOwnerParent,
+  onOwnerCleanup,
+  runWithOwner,
+  type CompiledOwner,
+} from '../runtime-core/compiled'
 import type { BlockRecord } from './block'
 
 /** A compiler-generated closure that constructs exactly one closed root block. */
@@ -10,8 +18,22 @@ export interface AppHandle {
 export interface AppPlugin {
   install(app: unknown, options: unknown[]): void
 }
-const appTarget = createContext<ParentNode | null>(null)
-export const getCurrentAppTarget = () => useContext(appTarget)
+const appTargetValues = new Map<CompiledOwner, () => ParentNode | null>()
+export const provideAppTarget = (target: ParentNode | object): void => {
+  const owner = getCurrentOwner()
+  if (!owner) throw new Error('[rue] context requires an owner')
+  appTargetValues.set(owner, () => target as ParentNode)
+  onOwnerCleanup(() => appTargetValues.delete(owner))
+}
+export const getCurrentAppTarget = (): ParentNode | null => {
+  let owner = getCurrentOwner()
+  while (owner) {
+    const read = appTargetValues.get(owner)
+    if (read) return read()
+    owner = getOwnerParent(owner)
+  }
+  return null
+}
 const mountedContainers = new WeakSet<ParentNode>()
 
 export function _$mountApp(
@@ -42,7 +64,7 @@ export function _$mountApp(
   }
   try {
     runWithOwner(owner, () => {
-      provideContext(appTarget, () => parent)
+      provideAppTarget(parent)
       install?.()
       block = factory()
       block.__rue_compiled_mount(parent)

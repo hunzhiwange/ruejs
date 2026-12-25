@@ -1,4 +1,5 @@
 import { installActionStateEnvironment, type ActionStateEnvironment } from './action-state'
+import { provideAppTarget } from './app'
 import { formActionDescriptor } from './form-action'
 import { dispatchComponentError, withComponentErrorScope } from './component-errors'
 import { runTransitionPhase, type ActiveTransition } from './builtins/transition-phase'
@@ -41,6 +42,7 @@ interface RootState {
   after: Array<() => void>
   pending: Promise<void>[]
   ends: WeakMap<Comment, Comment>
+  skipped: WeakMap<Node, Node | null>
 }
 export interface ClaimContext {
   onElement?: (node: Element, props: Readonly<Record<string, unknown>>) => void
@@ -89,8 +91,14 @@ const insert = <T extends Node>(context: ClaimContext, node: T): T => {
   context.parent.insertBefore(node, context.end)
   return node
 }
+const advanceSkipped = (context: ClaimContext): Node | null => {
+  let node = context.next
+  while (node && context.root.skipped.has(node)) node = context.root.skipped.get(node) ?? null
+  context.next = node
+  return node
+}
 const take = (context: ClaimContext, kind: number, expected: string): Node => {
-  const node = context.next
+  const node = advanceSkipped(context)
   if (!node || node === context.end || node.nodeType !== kind) return mismatch(context, expected)
   context.next = node.nextSibling
   return node
@@ -106,7 +114,7 @@ const claimMarker = (context: ClaimContext, id: string, end = false): Comment =>
   return node
 }
 const finish = (context: ClaimContext) => {
-  if (context.claim && context.next !== context.end)
+  if (context.claim && advanceSkipped(context) !== context.end)
     mismatch(context, 'end of compiled node sequence')
 }
 const scoped = (context: ClaimContext, id: string): ClaimContext => ({
@@ -315,14 +323,13 @@ export const _$claimElement = (
 export const _$claimText = (context: ClaimContext, id: string, read: () => unknown) => {
   const current = scoped(context, id)
   claimMarker(current, `t:${id}`)
+  const next = current.claim ? advanceSkipped(current) : current.next
   // HTML parsing omits zero-length text nodes; the marker pair declares this exact slot.
   const text =
-    current.claim && current.next?.nodeType === 3
+    current.claim && next?.nodeType === 3
       ? (take(current, 3, 'text') as Text)
-      : current.claim &&
-          current.next?.nodeType === 8 &&
-          (current.next as Comment).data === marker(`t:${id}`, true)
-        ? current.parent.insertBefore(document.createTextNode(''), current.next)
+      : current.claim && next?.nodeType === 8 && (next as Comment).data === marker(`t:${id}`, true)
+        ? current.parent.insertBefore(document.createTextNode(''), next)
         : !current.claim
           ? insert(current, document.createTextNode(''))
           : mismatch(current, 'text slot')
@@ -787,6 +794,31 @@ export const _$claimKeepAlive = (
     cache.clear()
   })
 }
+const findStreamingSuspenseFallback = (outer: Range): string | null => {
+  if (!outer.context.claim) return null
+  const contentStart = outer.start.nextSibling
+  if (!contentStart || contentStart === outer.end || contentStart.nodeType !== 8) return null
+  if ((contentStart as Comment).data !== marker('b:content')) return null
+  const first = contentStart.nextSibling
+  if (!first || first === outer.end || first.nodeType !== 8) return null
+  const data = (first as Comment).data
+  return data.startsWith('r:s:') ? data.slice(4) : null
+}
+const removeClientRenderTemplates = (outer: Range, boundary: string) => {
+  const scopes = new Set<ParentNode>()
+  const rootNode = outer.start.getRootNode?.()
+  if (rootNode && 'querySelectorAll' in rootNode) scopes.add(rootNode as ParentNode)
+  const ownerDoc = outer.start.ownerDocument
+  if (ownerDoc) scopes.add(ownerDoc)
+  for (const scope of scopes) {
+    for (const el of Array.from(scope.querySelectorAll('template[data-rue-client-render]'))) {
+      if (el.getAttribute('data-rue-client-render') === boundary) {
+        outer.context.root.skipped.set(el, el.nextSibling)
+        el.remove()
+      }
+    }
+  }
+}
 export const _$claimSuspense = (
   context: ClaimContext,
   id: string,
@@ -796,7 +828,14 @@ export const _$claimSuspense = (
   const outer = openRange(context, id)
   const props = read() ?? {}
   const before = context.root.pending.length
-  const content = mountContent(outer, children, true)
+  const fallbackBoundary = findStreamingSuspenseFallback(outer)
+  let claim = true
+  if (fallbackBoundary !== null) {
+    removeClientRenderTemplates(outer, fallbackBoundary)
+    removeRange(outer, false)
+    claim = false
+  }
+  const content = mountContent(outer, children, claim)
   let disposed = false
   onOwnerCleanup(() => {
     disposed = true
@@ -953,11 +992,16 @@ export const claimServerHTML =
   (html: string): ClaimPlan =>
   context => {
     const template = document.createElement('template')
-    template.innerHTML = html
-    for (const expected of Array.from(template.content.childNodes)) {
+    const parent = context.parent as Element
+    const isSvg = parent.namespaceURI === svgNamespace && parent.localName !== 'foreignObject'
+    template.innerHTML = isSvg ? `<svg>${html}</svg>` : html
+    const nodes = isSvg
+      ? Array.from(template.content.firstChild?.childNodes ?? [])
+      : Array.from(template.content.childNodes)
+    for (const expected of nodes) {
       if (!context.claim) insert(context, expected)
       else {
-        const actual = context.next
+        const actual = advanceSkipped(context)
         if (!actual || actual === context.end || !hasSameServerNodeShape(actual, expected))
           mismatch(context, 'compiled server slot')
         context.next = actual!.nextSibling
@@ -987,6 +1031,7 @@ const startRoot = (
     after: [],
     pending: [],
     ends: new WeakMap(),
+    skipped: new WeakMap(),
   }
   const context: ClaimContext = {
     parent: container,
@@ -997,12 +1042,13 @@ const startRoot = (
     root,
   }
   let disposed = false
-  runWithOwner(owner, () =>
+  runWithOwner(owner, () => {
+    provideAppTarget(container)
     onOwnerCleanup(() => {
       disposed = true
       props.dispose()
-    }),
-  )
+    })
+  })
   const execute = (plan: ClaimPlan) => {
     if (disposed) return
     runWithOwner(owner, () => {

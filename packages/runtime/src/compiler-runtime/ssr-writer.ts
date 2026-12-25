@@ -1,4 +1,5 @@
 import { installActionStateEnvironment, type ActionStateEnvironment } from './action-state'
+import { provideAppTarget } from './app'
 import { formActionDescriptor } from './form-action'
 import {
   createOwner,
@@ -56,6 +57,7 @@ export interface Writer {
   owner: CompiledOwner
   path?: string
   tag?: string
+  svg?: boolean
   clientReference?: ClientReferenceWriter
 }
 export type ServerPlan = (writer: Writer) => void | Promise<void>
@@ -82,7 +84,11 @@ export interface RenderToStringOptions {
   nonce?: string
   onError?: (error: unknown) => unknown
   clientReference?: ClientReferenceWriter
+  appTarget?: object
+  install?: () => void
 }
+const leadingNewline = (text: string) =>
+  text.startsWith('\n') || text.startsWith('\r') ? `\n${text}` : text
 const comment = (writer: Writer, id: string, end = false) => {
   writer.chunks.push(`<!--${marker(id, end)}-->`)
 }
@@ -150,10 +156,13 @@ export const _$writeElement = async (
     }
   }
   const raw = rawHTML(props)
-  if (raw != null) writer.chunks.push(String(raw))
-  else if (tag === 'textarea' && (props.value != null || props.defaultValue != null))
-    writer.chunks.push(escapeText(scalar(props.value ?? props.defaultValue)))
-  else await children({ ...writer, tag })
+  const svg = tag === 'svg' ? true : tag === 'foreignObject' ? false : writer.svg
+  if (raw != null) {
+    const html = String(raw)
+    writer.chunks.push(tag === 'textarea' || tag === 'pre' ? leadingNewline(html) : html)
+  } else if (tag === 'textarea' && (props.value != null || props.defaultValue != null))
+    writer.chunks.push(leadingNewline(escapeText(scalar(props.value ?? props.defaultValue))))
+  else await children({ ...writer, tag, svg })
   writer.chunks.push(`</${tag}>`)
 }
 export const _$writeText = async (writer: Writer, id: string, read: () => unknown) => {
@@ -164,10 +173,16 @@ export const _$writeText = async (writer: Writer, id: string, read: () => unknow
 export const _$writeRawText = async (writer: Writer, id: string, read: () => unknown[]) => {
   const text = runWithOwner(writer.owner, read)!.map(scalar).join('')
   if (writer.tag === 'script' || writer.tag === 'style') {
-    if (new RegExp(`</${writer.tag}`, 'i').test(text))
+    if (
+      new RegExp(`</${writer.tag}`, 'i').test(text) ||
+      (writer.tag === 'script' && text.includes('<!--'))
+    )
       throw new Error(`Rue unsafe raw text at node ${id}`)
     writer.chunks.push(text)
-  } else writer.chunks.push(escapeText(text))
+  } else {
+    const escaped = escapeText(text)
+    writer.chunks.push(writer.tag === 'textarea' ? leadingNewline(escaped) : escaped)
+  }
 }
 export const _$writeRange = async (
   writer: Writer,
@@ -286,11 +301,18 @@ export const _$writeSuspense = async (
       state.output(`<!--/r:s:${boundary}-->`)
       const done = pending.then(
         () => {
-          state.snapshot[index] = content.join('')
+          const body = content.join('')
+          state.snapshot[index] = body
           const nonce = state.nonce ? ` nonce="${escapeAttribute(state.nonce)}"` : ''
-          state.output(
-            `<template data-rue-resume="${boundary}">${content.join('')}</template><script${nonce}>(()=>{const s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128);let a,b;while(w.nextNode()){if(w.currentNode.data==='r:s:${boundary}')a=w.currentNode;if(w.currentNode.data==='/r:s:${boundary}')b=w.currentNode}if(a&&b&&a.parentNode===b.parentNode){let n=a.nextSibling;while(n&&n!==b){const next=n.nextSibling;n.remove();n=next}b.before(t.content);a.remove();b.remove()}t.remove();s.remove()})()</script>`,
-          )
+          if (writer.svg) {
+            state.output(
+              `<template data-rue-resume="${boundary}" data-rue-svg="1"><svg>${body}</svg></template><script${nonce}>(()=>{const s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128);let a,b;while(w.nextNode()){if(w.currentNode.data==='r:s:${boundary}')a=w.currentNode;if(w.currentNode.data==='/r:s:${boundary}')b=w.currentNode}if(a&&b&&a.parentNode===b.parentNode){let n=a.nextSibling;while(n&&n!==b){const next=n.nextSibling;n.remove();n=next}const g=t.content.firstChild;if(g)b.before(...g.childNodes);a.remove();b.remove()}t.remove();s.remove()})()</script>`,
+            )
+          } else {
+            state.output(
+              `<template data-rue-resume="${boundary}">${body}</template><script${nonce}>(()=>{const s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128);let a,b;while(w.nextNode()){if(w.currentNode.data==='r:s:${boundary}')a=w.currentNode;if(w.currentNode.data==='/r:s:${boundary}')b=w.currentNode}if(a&&b&&a.parentNode===b.parentNode){let n=a.nextSibling;while(n&&n!==b){const next=n.nextSibling;n.remove();n=next}b.before(t.content);a.remove();b.remove()}t.remove();s.remove()})()</script>`,
+            )
+          }
         },
         error => {
           const reported = state.onError?.(error)
@@ -337,6 +359,10 @@ export const renderToString = async (
   }
   if (options.actionState) installActionStateEnvironment(owner, options.actionState)
   try {
+    runWithOwner(owner, () => {
+      provideAppTarget(options.appTarget ?? {})
+      options.install?.()
+    })
     const plan = await runWithOwner(owner, () => component(options.props ?? {}))!
     await prefetch(owner)
     await runWithOwner(owner, () => plan(writer))
@@ -426,6 +452,10 @@ export const renderToReadableStream = async (
       }
       void (async () => {
         try {
+          runWithOwner(owner, () => {
+            provideAppTarget(options.appTarget ?? {})
+            options.install?.()
+          })
           const plan = await runWithOwner(owner, () => component(options.props ?? {}))!
           if (cancelled) return
           await prefetch(owner)
