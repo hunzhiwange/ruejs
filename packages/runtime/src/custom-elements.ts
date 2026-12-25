@@ -6,12 +6,13 @@
 - 样式策略：支持把内联样式注入到 shadow root 或 light DOM 宿主，覆盖最小可用场景。
 */
 import { getCurrentContainer, type ComponentInstance } from './rue'
-import {
-  _$compiledBranch,
-  _$compiledComponent,
-  type CompiledComponentFactory,
-} from './compiled-component'
+import { _$compiledComponent, type CompiledComponentFactory } from './compiled-component'
 import { _$compiledRoot } from './compiled-root'
+import {
+  createContext as createCompiledContext,
+  provideContext as provideCompiledContext,
+  useContext as useCompiledContext,
+} from './compiler-runtime/context'
 import { onOwnerCleanup } from './internal-reactive'
 import { getCurrentInstance, ref } from './reactivity'
 import { useSetup } from './compiler-runtime/hooks'
@@ -69,30 +70,41 @@ type ActiveCustomElementContext = {
   shadowRoot: ShadowRoot | null
 }
 
+type PropsVersionHandle = {
+  value: number
+  dispose?: () => void
+}
+
 const appByHost = new WeakMap<HTMLElement, ReturnType<typeof useApp>>()
 const observerByHost = new WeakMap<HTMLElement, MutationObserver>()
 const propsByHost = new WeakMap<HTMLElement, Record<string, unknown>>()
 const propsStateByHost = new WeakMap<HTMLElement, Record<string, unknown>>()
-const propsVersionByHost = new WeakMap<HTMLElement, { value: number }>()
+const propsVersionByHost = new WeakMap<HTMLElement, PropsVersionHandle>()
 const pendingPropsVersionHosts = new WeakSet<HTMLElement>()
 const targetByHost = new WeakMap<HTMLElement, CustomElementMountTarget>()
 const hostByContainer = new WeakMap<object, HTMLElement>()
 const shadowRootByContainer = new WeakMap<object, ShadowRoot>()
 const activeCustomElementContexts: ActiveCustomElementContext[] = []
-let lastCustomElementContext: ActiveCustomElementContext | null = null
+const customElementContextToken = createCompiledContext<ActiveCustomElementContext | null>(null)
 
-const getActiveCustomElementContext = () => {
+const getActiveCustomElementContext = (): ActiveCustomElementContext | null => {
+  const ownerContext = useCompiledContext(customElementContextToken)
+  if (ownerContext) {
+    return ownerContext
+  }
+  if (getCurrentContainer() != null) {
+    return null
+  }
   if (activeCustomElementContexts.length > 0) {
     return activeCustomElementContexts[activeCustomElementContexts.length - 1]
   }
-  return lastCustomElementContext
+  return null
 }
 
 const withActiveCustomElementContext = <T>(
   context: ActiveCustomElementContext,
   runner: () => T,
 ) => {
-  lastCustomElementContext = context
   activeCustomElementContexts.push(context)
   try {
     return runner()
@@ -236,7 +248,7 @@ const setPropsState = (host: HTMLElement, state: Record<string, unknown> | null)
   propsStateByHost.delete(host)
 }
 
-const setPropsVersion = (host: HTMLElement, version: { value: number } | null) => {
+const setPropsVersion = (host: HTMLElement, version: PropsVersionHandle | null) => {
   if (version) {
     propsVersionByHost.set(host, version)
     return
@@ -250,12 +262,13 @@ const bumpPropsVersion = (host: HTMLElement) => {
   pendingPropsVersionHosts.add(host)
   queueTask(() => {
     pendingPropsVersionHosts.delete(host)
-    const currentVersion = propsVersionByHost.get(host)
-    if (currentVersion) currentVersion.value += 1
+    if (propsVersionByHost.get(host) === version) {
+      version.value += 1
+    }
   })
 }
 
-const syncPropsState = (host: HTMLElement) => {
+const syncPropsState = (host: HTMLElement, notify = true) => {
   const state = propsStateByHost.get(host)
   if (!state) {
     return
@@ -267,13 +280,20 @@ const syncPropsState = (host: HTMLElement) => {
     if (key === CUSTOM_ELEMENT_EMIT_BRIDGE_KEY) {
       continue
     }
-    const nextValue = key in nextProps ? nextProps[key] : undefined
-    if (!Object.is(state[key], nextValue)) {
+    if (!(key in nextProps)) {
+      if (key in state) {
+        delete state[key]
+        changed = true
+      }
+      continue
+    }
+    const nextValue = nextProps[key]
+    if (!(key in state) || !Object.is(state[key], nextValue)) {
       state[key] = nextValue
       changed = true
     }
   }
-  if (changed) {
+  if (changed && notify) {
     bumpPropsVersion(host)
   }
 }
@@ -388,17 +408,26 @@ export function useCustomElement<P = Record<string, unknown>>(
     const propsVersion = ref(0)
     setPropsState(host, propsState)
     setPropsVersion(host, propsVersion)
-    syncPropsState(host)
+    syncPropsState(host, false)
     setMountTarget(host, target)
 
-    const ScopedResolvedComponent = (props: Record<string, unknown>) => {
+    const ScopedResolvedComponent: CompiledComponentFactory<Record<string, unknown>> = (
+      props,
+      slots,
+      owner,
+    ) => {
       linkCurrentOwnerToParentContextProps(props)
       return withActiveCustomElementContext(customElementContext, () =>
-        ResolvedComponent(props as Partial<P>),
+        (ResolvedComponent as unknown as CompiledComponentFactory<Partial<P>>)(
+          props as Partial<P>,
+          slots,
+          owner,
+        ),
       )
     }
 
     const readScopedProps = () => {
+      void propsVersion.value
       const props = {
         ...(getPropsState<P>(host) ?? ({} as Partial<P>)),
       } as Record<string, unknown>
@@ -413,26 +442,19 @@ export function useCustomElement<P = Record<string, unknown>>(
       _$compiledRoot(() => {
         const root = createDomElement('span') as HTMLElement
         root.style.display = 'contents'
-        const component = _$compiledBranch(() => {
-          const version = propsVersion.value
-          return {
-            __rue_compiled_branch_key: version,
-            create: () =>
-              _$compiledComponent(
-                ScopedResolvedComponent as unknown as CompiledComponentFactory<
-                  Record<string, unknown>
-                >,
-                readScopedProps,
-              ),
-          }
-        })
+        const component = _$compiledComponent(ScopedResolvedComponent, readScopedProps)
         component.__rue_compiled_mount(root)
         onOwnerCleanup(() => component.dispose())
         return [root, root] as const
       })) as unknown as ComponentInstance
 
     const app = useApp(wrapper as any)
-    configureApp?.(app)
+    app.use({
+      install() {
+        provideCompiledContext(customElementContextToken, () => customElementContext)
+      },
+    })
+    withActiveCustomElementContext(customElementContext, () => configureApp?.(app))
     setApp(host, app)
     app.mount(target as any)
     queueTask(() => {
@@ -444,10 +466,13 @@ export function useCustomElement<P = Record<string, unknown>>(
   }
 
   const unmountHost = (host: HTMLElement) => {
+    const propsVersion = propsVersionByHost.get(host)
+    pendingPropsVersionHosts.delete(host)
     getApp(host)?.unmount()
     setApp(host, null)
     setPropsState(host, null)
     setPropsVersion(host, null)
+    propsVersion?.dispose?.()
     clearMountTarget(host)
   }
 
