@@ -84,7 +84,6 @@ export type TextRedirect = {
    * locale alternation to the source so the rule matches locale-prefixed paths.
    * When `false`, the source is left untouched and matches the raw path,
    * letting user-supplied `:locale` segments capture the prefix themselves.
-   * See https://textjs.org/docs/app/api-reference/config/text-config-js/redirects#locale
    */
   locale?: false
   /**
@@ -158,7 +157,6 @@ export type TextConfig = {
    * Accepts a path prefix (e.g. `/custom-asset-prefix`) or an absolute
    * URL (e.g. `https://cdn.example.com`). Distinct from `basePath`:
    * `basePath` affects route URLs; `assetPrefix` only affects asset URLs.
-   * @see https://textjs.org/docs/app/api-reference/config/text-config-js/assetPrefix
    */
   assetPrefix?: string
   /** Whether to add trailing slashes */
@@ -293,8 +291,6 @@ export type ResolvedTextConfig = {
    *
    * Mirrors Text.js semantics — `assetPrefix` controls emitted asset URLs
    * only; route URLs continue to live under `basePath`.
-   *
-   * @see https://textjs.org/docs/app/api-reference/config/text-config-js/assetPrefix
    */
   assetPrefix: string
   trailingSlash: boolean
@@ -814,8 +810,6 @@ function safeUUID(): string {
  * Call the user's generateBuildId function and validate its return value.
  * Follows Text.js semantics: null return falls back to a random UUID; any
  * other non-string throws. Leading/trailing whitespace is trimmed.
- *
- * @see https://textjs.org/docs/app/api-reference/config/text-config-js/generateBuildId
  */
 async function resolveBuildId(
   generate: (() => string | null | Promise<string | null>) | undefined,
@@ -827,16 +821,12 @@ async function resolveBuildId(
   if (result === null) return safeUUID()
 
   if (typeof result !== 'string') {
-    throw new Error(
-      'generateBuildId did not return a string. https://textjs.org/docs/messages/generatebuildid-not-a-string',
-    )
+    throw new Error('generateBuildId did not return a string.')
   }
 
   const trimmed = result.trim()
   if (trimmed.length === 0) {
-    throw new Error(
-      'generateBuildId returned an empty string. https://textjs.org/docs/messages/generatebuildid-not-a-string',
-    )
+    throw new Error('generateBuildId returned an empty string.')
   }
 
   return trimmed
@@ -853,8 +843,6 @@ async function resolveBuildId(
  * begin with `/` — this matches how Text.js routes match against them.
  *
  * Non-string values are rejected to surface config mistakes early.
- *
- * @see https://textjs.org/docs/app/api-reference/config/text-config-js/assetPrefix
  */
 export function normalizeAssetPrefix(value: unknown): string {
   if (value === undefined || value === null || value === '') return ''
@@ -892,14 +880,12 @@ function resolveDeploymentId(configDeploymentId: unknown): string | undefined {
   if (deploymentId === undefined || deploymentId === '') return undefined
 
   if (typeof deploymentId !== 'string') {
-    throw new Error(
-      'Invalid `deploymentId` configuration: must be a string. https://textjs.org/docs/messages/deploymentid-not-a-string',
-    )
+    throw new Error('Invalid `deploymentId` configuration: must be a string.')
   }
 
   if (!/^[a-zA-Z0-9_-]+$/.test(deploymentId)) {
     throw new Error(
-      'Invalid `deploymentId` configuration: contains invalid characters. Only alphanumeric characters, hyphens, and underscores are allowed. https://textjs.org/docs/messages/deploymentid-invalid-characters',
+      'Invalid `deploymentId` configuration: contains invalid characters. Only alphanumeric characters, hyphens, and underscores are allowed.',
     )
   }
 

@@ -38,7 +38,7 @@ type FinalizeRouteHandlerResponseOptions = {
 const APP_ROUTE_REWRITE_ERROR =
   'TextResponse.rewrite() was used in a app route handler, this is not currently supported. Please remove the invocation to continue.'
 const APP_ROUTE_TEXT_ERROR =
-  'TextResponse.text() was used in a app route handler, this is not supported. See here for more info: https://textjs.org/docs/messages/text-response-text-in-app-route-handler'
+  'TextResponse.text() was used in a app route handler, this is not supported.'
 
 function hasMiddlewareHeader(headers: Headers): boolean {
   for (const key of headers.keys()) {

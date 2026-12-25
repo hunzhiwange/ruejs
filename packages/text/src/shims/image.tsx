@@ -120,7 +120,7 @@ function validateRemoteUrl(src: string): { allowed: boolean; reason?: string } {
 
   return {
     allowed: false,
-    reason: `Image URL "${src}" is not configured in images.remotePatterns or images.domains in text.config.js. See: https://textjs.org/docs/messages/text-image-unconfigured-host`,
+    reason: `Image URL "${src}" is not configured in images.remotePatterns or images.domains in text.config.js.`,
   }
 }
 

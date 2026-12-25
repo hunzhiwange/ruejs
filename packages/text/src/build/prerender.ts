@@ -445,7 +445,7 @@ function buildUrlFromParams(
     throw new Error(
       `[text] buildUrlFromParams: params is ${params === null ? 'null' : 'undefined'} for pattern "${pattern}". ` +
         `Check that getStaticPaths / generateStaticParams returned an object with a "params" key, ` +
-        `or pass a string path (see https://textjs.org/docs/pages/api-reference/functions/get-static-paths).`,
+        `or pass a string path.`,
     )
   }
 

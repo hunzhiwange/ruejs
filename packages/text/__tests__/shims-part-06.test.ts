@@ -38,8 +38,7 @@ describe('middleware matcher patterns', () => {
     expect(matchPattern('/user/123/posts', '/user/:id')).toBe(false)
   })
 
-  // Ported from Text.js: middleware matchers support :param(constraint) syntax
-  // https://textjs.org/docs/app/building-your-application/routing/middleware#matcher
+  // Middleware matchers support :param(constraint) syntax
   it('matchPattern: :param(constraint) applies inline regex constraint', async () => {
     const { matchPattern } = await import('../src/server/middleware.js')
     // :id(\d+) should match only digits

@@ -1259,7 +1259,7 @@ function updateHistory(mode: 'push' | 'replace', url: string): void {
  */
 function throwNoRouterInstance(): never {
   throw new Error(
-    'No router instance found. you should only use "text/router" inside the client side of your app. https://textjs.org/docs/messages/no-router-instance',
+    'No router instance found. you should only use "text/router" inside the client side of your app.',
   )
 }
 
@@ -1425,9 +1425,7 @@ export function useRouter(): TextRouter {
 
   const router = useTextCompatContext(RouterContext)
   if (!router) {
-    throw new Error(
-      'TextRouter was not mounted. https://textjs.org/docs/messages/text-router-not-mounted',
-    )
+    throw new Error('TextRouter was not mounted.')
   }
 
   return router

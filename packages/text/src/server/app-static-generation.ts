@@ -26,8 +26,7 @@ export function getAppRouteStaticGenerationErrorMessage(
   const dynamicExpression = expression ?? 'a dynamic request API'
   return (
     `Route ${route} with \`dynamic = "error"\` couldn't be rendered statically ` +
-    `because it used ${dynamicExpression}. ` +
-    'See more info here: https://textjs.org/docs/app/building-your-application/rendering/static-and-dynamic#dynamic-rendering'
+    `because it used ${dynamicExpression}.`
   )
 }
 

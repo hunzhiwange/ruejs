@@ -217,12 +217,9 @@ function validateURL(url: string | URL | TextURL): string {
   try {
     return String(new URL(String(url)))
   } catch (error) {
-    throw new Error(
-      `URL is malformed "${String(
-        url,
-      )}". Please use only absolute URLs - https://textjs.org/docs/messages/middleware-relative-urls`,
-      { cause: error },
-    )
+    throw new Error(`URL is malformed "${String(url)}". Please use only absolute URLs.`, {
+      cause: error,
+    })
   }
 }
 
@@ -638,9 +635,7 @@ export class RequestCookies {
 // TextRequest cookies, while headers.ts owns the text/headers cookies object.
 class ReadonlyRequestCookiesError extends Error {
   constructor() {
-    super(
-      'Cookies can only be modified in a Server Action or Route Handler. Read more: https://textjs.org/docs/app/api-reference/functions/cookies#options',
-    )
+    super('Cookies can only be modified in a Server Action or Route Handler.')
   }
 
   static callable(this: void): never {
@@ -655,9 +650,7 @@ const REQUEST_HEADERS_MUTATING_METHODS = new Set(['set', 'delete', 'append'])
 // text/headers object.
 class ReadonlyRequestHeadersError extends Error {
   constructor() {
-    super(
-      'Headers cannot be modified. Read more: https://textjs.org/docs/app/api-reference/functions/headers',
-    )
+    super('Headers cannot be modified.')
   }
 
   static callable(this: void): never {

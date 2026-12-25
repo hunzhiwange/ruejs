@@ -915,18 +915,16 @@ describe('middleware runner', () => {
     try {
       findMiddlewareFile(FIXTURE_DIR, createValidFileMatcher())
       expect(warnSpy).toHaveBeenCalledOnce()
-      // Match Text.js canonical wording: deprecation-warnings and
-      // app-middleware e2e suites assert on this exact phrase via toContain.
-      // See .textjs-ref/packages/text/src/build/index.ts (the Log.warnOnce call
-      // adjacent to MIDDLEWARE_FILENAME / PROXY_FILENAME).
       expect(warnSpy).toHaveBeenCalledWith(
         expect.stringContaining(
           'The "middleware" file convention is deprecated. Please use "proxy" instead.',
         ),
       )
       expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('https://textjs.org/docs/messages/middleware-to-proxy'),
+        expect.stringContaining('https://ruejs.huododo.com/textjs'),
       )
+      expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('textjs.org'))
+      expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('@text/codemod'))
     } finally {
       warnSpy.mockRestore()
     }

@@ -539,10 +539,7 @@ describe('prerenderPages — default mode (pages-basic)', () => {
   })
 
   // Text.js accepts both `paths: Array<{ params }>` and `paths: Array<string>`
-  // from getStaticPaths. The string-path variant is documented at
-  // https://textjs.org/docs/pages/api-reference/functions/get-static-paths and
-  // implemented in .textjs-ref/packages/text/src/build/static-paths/pages.ts
-  // (the `typeof entry === 'string'` branch around line 89).
+  // from getStaticPaths.
   it('renders dynamic routes from getStaticPaths with string paths', () => {
     const slugs = ['hello-world', 'another-one']
     for (const slug of slugs) {

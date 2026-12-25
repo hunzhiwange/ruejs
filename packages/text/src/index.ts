@@ -2197,9 +2197,7 @@ export default function text(options: TextOptions = {}): PluginOption[] {
           // URLs because `build.assetsDir` is `_text/static` — so this
           // override is only needed for the configured cases.
           //
-          // See packages/text/src/utils/asset-prefix.ts for the helpers
-          // and Text.js docs for the contract:
-          // https://textjs.org/docs/app/api-reference/config/text-config-js/assetPrefix
+          // See packages/text/src/utils/asset-prefix.ts for the assetPrefix contract.
           ...(textConfig.assetPrefix
             ? {
                 experimental: {

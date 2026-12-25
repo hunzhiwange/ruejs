@@ -366,8 +366,7 @@ describe('app route handler execution helpers', () => {
       {
         headerName: 'x-middleware-text',
         headerValue: '1',
-        message:
-          'TextResponse.text() was used in a app route handler, this is not supported. See here for more info: https://textjs.org/docs/messages/text-response-text-in-app-route-handler',
+        message: 'TextResponse.text() was used in a app route handler, this is not supported.',
       },
       {
         headerName: 'x-middleware-rewrite',

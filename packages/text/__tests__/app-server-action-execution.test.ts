@@ -567,7 +567,7 @@ describe('app server action execution helpers', () => {
           clearRequestContext: clearContext,
           async decodeProgressiveAction() {
             throw new Error(
-              'Failed to find Server Action. This request might be from an older or newer deployment.\nRead more: https://textjs.org/docs/messages/failed-to-find-server-action',
+              'Failed to find Server Action. This request might be from an older or newer deployment.',
             )
           },
           reportRequestError(error) {
@@ -610,7 +610,7 @@ describe('app server action execution helpers', () => {
         createOptions({
           async decodeProgressiveAction() {
             throw new Error(
-              'Failed to find Server Action "stale-action-id". This request might be from an older or newer deployment.\nRead more: https://textjs.org/docs/messages/failed-to-find-server-action',
+              'Failed to find Server Action "stale-action-id". This request might be from an older or newer deployment.',
             )
           },
         }),

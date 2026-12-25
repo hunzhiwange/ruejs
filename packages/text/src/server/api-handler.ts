@@ -55,7 +55,6 @@ type EdgeApiRouteModule = {
 
 /**
  * Maximum request body size (1 MB). Matches Text.js default bodyParser sizeLimit.
- * @see https://textjs.org/docs/pages/building-your-application/routing/api-routes#custom-config
  * Prevents denial-of-service via unbounded request body buffering.
  */
 const MAX_BODY_SIZE = 1 * 1024 * 1024

@@ -128,8 +128,6 @@ type AppRouterConfig = {
    * Embedded in the generated entry so the App Router prod-server reads
    * it from the imported module instead of a sidecar JSON file —
    * matches how the Pages Router entry exposes `textConfig.assetPrefix`.
-   *
-   * @see https://textjs.org/docs/app/api-reference/config/text-config-js/assetPrefix
    */
   assetPrefix?: string
   /** Route-level expire fallback in seconds for ISR entries with numeric revalidate. */
@@ -515,7 +513,6 @@ ${generateDevOriginCheckCode(config?.allowedDevOrigins)}
  * Maximum server-action request body size.
  * Configurable via experimental.serverActions.bodySizeLimit in text.config.
  * Defaults to 1MB, matching the Text.js default.
- * @see https://textjs.org/docs/app/api-reference/config/text-config-js/serverActions#bodysizelimit
  * Prevents unbounded request body buffering.
  */
 var __MAX_ACTION_BODY_SIZE = ${JSON.stringify(bodySizeLimit)};

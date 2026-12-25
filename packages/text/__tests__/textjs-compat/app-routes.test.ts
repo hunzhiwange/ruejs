@@ -150,7 +150,7 @@ describe('Text.js compat: app-routes', () => {
       redirect: 'manual',
     })
     expect(res.status).toBe(307)
-    expect(res.headers.get('location')).toBe('https://textjs.org/')
+    expect(res.headers.get('location')).toBe('https://ruejs.huododo.com/')
   })
 
   // ── TextResponse.json() ──────────────────────────────────────

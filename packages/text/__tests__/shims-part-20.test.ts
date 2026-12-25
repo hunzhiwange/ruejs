@@ -714,7 +714,7 @@ describe('isOriginAllowed', () => {
   })
 
   it('does not match unrelated domain', () => {
-    expect(isOriginAllowed('vercel.com', ['textjs.org'])).toBe(false)
+    expect(isOriginAllowed('vercel.com', ['ruejs.huododo.com'])).toBe(false)
   })
 
   it('returns false for undefined/empty allowed list', () => {

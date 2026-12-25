@@ -2292,7 +2292,6 @@ describe('metadata title templates', () => {
 // ---------------------------------------------------------------------------
 // Metadata segment merge tests
 // Ported from Text.js behavior:
-// - docs: https://textjs.org/docs/app/api-reference/functions/generate-metadata#merging
 // - source: packages/text/src/lib/metadata/resolve-metadata.ts
 // https://github.com/vercel/next.js/blob/canary/packages/text/src/lib/metadata/resolve-metadata.ts
 

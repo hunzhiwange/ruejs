@@ -9,9 +9,6 @@
  *   - Records errors passed to onRequestError()
  *
  * The /api/instrumentation-test route exposes that state for assertions.
- *
- * References:
- * - https://textjs.org/docs/app/building-your-application/optimizing/instrumentation
  */
 
 import { test, expect } from '@playwright/test'

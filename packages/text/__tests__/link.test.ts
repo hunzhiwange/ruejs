@@ -1204,8 +1204,12 @@ describe('normalizePathTrailingSlash', () => {
     it('returns absolute URLs unchanged', async () => {
       // Only paths that start with `/` are touched; absolute URLs with a
       // scheme are skipped entirely (matches Text.js behaviour).
-      expect(normalizePathTrailingSlash('https://textjs.org', true)).toBe('https://textjs.org')
-      expect(normalizePathTrailingSlash('https://textjs.org/', true)).toBe('https://textjs.org/')
+      expect(normalizePathTrailingSlash('https://ruejs.huododo.com', true)).toBe(
+        'https://ruejs.huododo.com',
+      )
+      expect(normalizePathTrailingSlash('https://ruejs.huododo.com/', true)).toBe(
+        'https://ruejs.huododo.com/',
+      )
     })
   })
 
@@ -1233,8 +1237,12 @@ describe('normalizePathTrailingSlash', () => {
     })
 
     it('returns absolute URLs unchanged', async () => {
-      expect(normalizePathTrailingSlash('https://textjs.org/', false)).toBe('https://textjs.org/')
-      expect(normalizePathTrailingSlash('https://textjs.org', false)).toBe('https://textjs.org')
+      expect(normalizePathTrailingSlash('https://ruejs.huododo.com/', false)).toBe(
+        'https://ruejs.huododo.com/',
+      )
+      expect(normalizePathTrailingSlash('https://ruejs.huododo.com', false)).toBe(
+        'https://ruejs.huododo.com',
+      )
     })
   })
 })
@@ -1274,10 +1282,14 @@ describe('Link href trailing-slash (trailingSlash: false default)', () => {
   })
 
   it('leaves absolute URLs unchanged', async () => {
-    const html = await renderToString(createElement(Link, { href: 'https://textjs.org' }, 'x'))
-    expect(html).toContain('href="https://textjs.org"')
+    const html = await renderToString(
+      createElement(Link, { href: 'https://ruejs.huododo.com' }, 'x'),
+    )
+    expect(html).toContain('href="https://ruejs.huododo.com"')
 
-    const trailing = await renderToString(createElement(Link, { href: 'https://textjs.org/' }, 'x'))
-    expect(trailing).toContain('href="https://textjs.org/"')
+    const trailing = await renderToString(
+      createElement(Link, { href: 'https://ruejs.huododo.com/' }, 'x'),
+    )
+    expect(trailing).toContain('href="https://ruejs.huododo.com/"')
   })
 })

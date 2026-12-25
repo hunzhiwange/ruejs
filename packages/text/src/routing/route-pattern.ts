@@ -177,7 +177,6 @@ export function matchRoutePatternPrefix(
  *   - an object `{ params, locale? }`
  *
  * See:
- *   https://textjs.org/docs/pages/api-reference/functions/get-static-paths
  *   .textjs-ref/packages/text/src/build/static-paths/pages.ts (the
  *     `typeof entry === 'string'` branch around line 89, and the object
  *     branch around line 132)

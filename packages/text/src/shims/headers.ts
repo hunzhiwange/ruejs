@@ -476,9 +476,7 @@ const _HEADERS_MUTATING_METHODS = new Set(['set', 'delete', 'append'])
 
 class ReadonlyHeadersError extends Error {
   constructor() {
-    super(
-      'Headers cannot be modified. Read more: https://textjs.org/docs/app/api-reference/functions/headers',
-    )
+    super('Headers cannot be modified.')
   }
 
   static callable(): never {
@@ -491,9 +489,7 @@ class ReadonlyHeadersError extends Error {
 // share one implementation.
 class ReadonlyRequestCookiesError extends Error {
   constructor() {
-    super(
-      'Cookies can only be modified in a Server Action or Route Handler. Read more: https://textjs.org/docs/app/api-reference/functions/cookies#options',
-    )
+    super('Cookies can only be modified in a Server Action or Route Handler.')
   }
 
   static callable(): never {

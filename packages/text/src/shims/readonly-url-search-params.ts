@@ -1,8 +1,6 @@
 class ReadonlyURLSearchParamsError extends Error {
   constructor() {
-    super(
-      'Method unavailable on `ReadonlyURLSearchParams`. Read more: https://textjs.org/docs/app/api-reference/functions/use-search-params#updating-searchparams',
-    )
+    super('Method unavailable on `ReadonlyURLSearchParams`.')
   }
 }
 

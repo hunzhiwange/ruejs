@@ -177,9 +177,7 @@ export const RSC_MODULE_TYPES = {
   server: 'server',
 } as const
 
-// comparing
-// https://textjs.org/docs/api-reference/edge-runtime
-// with
+// comparing Edge Runtime supported APIs with
 // https://nodejs.org/docs/latest/api/globals.html
 export const EDGE_UNSUPPORTED_NODE_APIS = [
   'clearImmediate',

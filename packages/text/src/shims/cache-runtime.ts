@@ -93,8 +93,7 @@ function getNestedCacheZeroRevalidateErrorMessage(): string {
     `that has no explicit \`cacheLife\`, which is not allowed ${phrase}. ` +
     `Add \`cacheLife()\` to the outer "use cache" to choose ` +
     `whether it should be prerendered (with non-zero \`revalidate\`) or remain ` +
-    `dynamic (with zero \`revalidate\`). Read more: ` +
-    `https://textjs.org/docs/messages/nested-use-cache-no-explicit-cachelife`
+    `dynamic (with zero \`revalidate\`).`
   )
 }
 
@@ -105,8 +104,7 @@ function getNestedCacheShortExpireErrorMessage(): string {
     `another "use cache" that has no explicit \`cacheLife\`, which is not ` +
     `allowed ${phrase}. Add \`cacheLife()\` to the outer "use cache" ` +
     `to choose whether it should be prerendered (with longer \`expire\`) or remain ` +
-    `dynamic (with short \`expire\`). Read more: ` +
-    `https://textjs.org/docs/messages/nested-use-cache-no-explicit-cachelife`
+    `dynamic (with short \`expire\`).`
   )
 }
 

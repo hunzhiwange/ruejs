@@ -15,8 +15,6 @@
  *
  * Ported from Text.js: test/e2e/app-dir/asset-prefix/asset-prefix.test.ts
  * https://github.com/vercel/next.js/blob/canary/test/e2e/app-dir/asset-prefix/asset-prefix.test.ts
- *
- * @see https://textjs.org/docs/app/api-reference/config/text-config-js/assetPrefix
  */
 
 import { describe, it, expect, afterAll } from 'vite-plus/test'

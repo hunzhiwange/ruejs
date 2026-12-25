@@ -13,9 +13,6 @@
  *
  * For the Cloudflare dev case, see instrumentation-startup.spec.ts which
  * only asserts that the server starts without crashing.
- *
- * References:
- * - https://textjs.org/docs/app/building-your-application/optimizing/instrumentation
  */
 
 import { test, expect } from '@playwright/test'

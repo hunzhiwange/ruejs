@@ -94,23 +94,17 @@ export function findMiddlewareFile(root: string, fileMatcher: ValidFileMatcher):
     }
   }
 
-  // Fall back to middleware.ts (deprecated in Text.js 16).
-  // This is a warning, not an error: middleware.ts is still fully supported
-  // by both Text.js 16 and text. Do not change to `throw` or `process.exit`.
-  //
-  // Warning text matches Text.js canonical wording from
-  // packages/text/src/build/index.ts (search for "file convention is
-  // deprecated") so Text.js's own deprecation-warnings and app-middleware
-  // e2e suites pass when run against text.
+  // Fall back to middleware.ts (deprecated in favor of proxy.ts).
+  // This is a warning, not an error: middleware.ts is still fully supported.
+  // Do not change to `throw` or `process.exit`.
   for (const dir of MIDDLEWARE_LOCATIONS) {
     for (const ext of fileMatcher.dottedExtensions) {
       const fullPath = path.join(root, dir, `middleware${ext}`)
       if (fs.existsSync(fullPath)) {
         console.warn(
           `The "middleware" file convention is deprecated. Please use "proxy" instead.\n\n` +
-            `  To migrate automatically, run:\n` +
-            `  npx @text/codemod@canary middleware-to-proxy .\n\n` +
-            `  Learn more: https://textjs.org/docs/messages/middleware-to-proxy`,
+            `  Rename your middleware file to "proxy" (e.g. proxy.ts) to migrate.\n\n` +
+            `  Learn more: https://ruejs.huododo.com/textjs`,
         )
         return fullPath
       }

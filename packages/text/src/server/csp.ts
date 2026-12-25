@@ -44,9 +44,7 @@ export function getScriptNonceFromHeader(cspHeaderValue: string): string | undef
   }
 
   if (ESCAPE_REGEX.test(nonce)) {
-    throw new Error(
-      'Nonce value from Content-Security-Policy contained HTML escape characters.\nLearn more: https://textjs.org/docs/messages/nonce-contained-invalid-characters',
-    )
+    throw new Error('Nonce value from Content-Security-Policy contained HTML escape characters.')
   }
 
   return nonce

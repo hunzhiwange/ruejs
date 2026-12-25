@@ -169,7 +169,6 @@ describe('Text.js compat: metadata', () => {
 
   // ── OpenGraph single image object ────────────────────────────
   // Text.js allows openGraph.images to be a single object (not wrapped in an array).
-  // See: https://textjs.org/docs/app/api-reference/functions/generate-metadata#opengraph
 
   it('should render og:image when images is a single object', async () => {
     const { html } = await fetchHtml(baseUrl, '/textjs-compat/metadata-opengraph-single-image')

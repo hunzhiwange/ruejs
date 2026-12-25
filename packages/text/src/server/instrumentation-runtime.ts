@@ -25,9 +25,6 @@
  * Text.js calls `register()` once when the server process starts, before any
  * request handling. Our lazy init preserves that guarantee because the first
  * request cannot proceed past this call until `register()` has resolved.
- *
- * References:
- * - https://textjs.org/docs/app/building-your-application/optimizing/instrumentation
  */
 
 import type { OnRequestErrorHandler } from './instrumentation.js'

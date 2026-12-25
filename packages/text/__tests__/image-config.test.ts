@@ -322,7 +322,7 @@ describe('isPrivateIp', () => {
   it('returns false for domain names', () => {
     expect(isPrivateIp('vercel.com')).toBe(false)
     expect(isPrivateIp('www.vercel.com')).toBe(false)
-    expect(isPrivateIp('textjs.org')).toBe(false)
-    expect(isPrivateIp('docs.textjs.org')).toBe(false)
+    expect(isPrivateIp('ruejs.huododo.com')).toBe(false)
+    expect(isPrivateIp('docs.ruejs.huododo.com')).toBe(false)
   })
 })

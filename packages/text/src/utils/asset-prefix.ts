@@ -17,8 +17,6 @@
  *
  * The path component of the asset URL after the prefix is always
  * `/_text/static/<filename>`.
- *
- * @see https://textjs.org/docs/app/api-reference/config/text-config-js/assetPrefix
  */
 
 /**

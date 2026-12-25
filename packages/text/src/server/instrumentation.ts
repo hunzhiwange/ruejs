@@ -9,9 +9,6 @@
  * Optionally, it can also export `onRequestError()` which is called when
  * an unhandled error occurs during request handling.
  *
- * References:
- * - https://textjs.org/docs/app/building-your-application/optimizing/instrumentation
- *
  * ## App Router
  *
  * For App Router, `register()` is baked directly into the generated RSC entry

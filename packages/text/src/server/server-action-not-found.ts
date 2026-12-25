@@ -1,7 +1,6 @@
 import { TEXTJS_ACTION_NOT_FOUND_HEADER as SERVER_ACTION_NOT_FOUND_HEADER } from './headers.js'
 import { UnrecognizedActionError } from '../shims/unrecognized-action-error.js'
 
-const SERVER_ACTION_NOT_FOUND_DOCS = 'https://textjs.org/docs/messages/failed-to-find-server-action'
 const SERVER_ACTION_NOT_FOUND_BODY = 'Server action not found.'
 
 function getServerActionNotFoundPrefix(actionId: string | null): string {
@@ -11,11 +10,11 @@ function getServerActionNotFoundPrefix(actionId: string | null): string {
 export function getServerActionNotFoundMessage(actionId: string | null): string {
   return `${getServerActionNotFoundPrefix(
     actionId,
-  )} This request might be from an older or newer deployment.\nRead more: ${SERVER_ACTION_NOT_FOUND_DOCS}`
+  )} This request might be from an older or newer deployment.`
 }
 
 function getServerActionNotFoundClientMessage(actionId: string): string {
-  return `Server Action "${actionId}" was not found on the server. \nRead more: ${SERVER_ACTION_NOT_FOUND_DOCS}`
+  return `Server Action "${actionId}" was not found on the server.`
 }
 
 function getUnknownMessage(error: unknown): string {

@@ -133,7 +133,7 @@ describe('app route handler runtime helpers', () => {
 
   it('throws on dynamic request access for dynamic error route handlers', () => {
     const expectedMessage = (expression?: string): string =>
-      `Route /private with \`dynamic = "error"\` couldn't be rendered statically because it used ${expression ?? 'a dynamic request API'}. See more info here: https://textjs.org/docs/app/building-your-application/rendering/static-and-dynamic#dynamic-rendering`
+      `Route /private with \`dynamic = "error"\` couldn't be rendered statically because it used ${expression ?? 'a dynamic request API'}.`
     const tracked = createTrackedAppRouteRequest(
       new Request('https://example.com/private?token=secret', {
         method: 'POST',
