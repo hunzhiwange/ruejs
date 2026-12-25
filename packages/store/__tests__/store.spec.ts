@@ -275,7 +275,7 @@ describe('@rue-js/store', () => {
       state.count += 1
       state.nested.label = 'patched-by-function'
     })
-    store.$state = {
+    store.$patch({
       nested: {
         meta: {
           enabled: true,
@@ -283,7 +283,7 @@ describe('@rue-js/store', () => {
       },
       extra: externalExtra,
       stamp: externalDate,
-    }
+    })
     store.set(['items', 1, 'name'], 'two')
     store.update('count', (prev: unknown) => Number(prev) + 3)
 
@@ -301,6 +301,16 @@ describe('@rue-js/store', () => {
     expect(store.items).toEqual([{ name: 'one' }, { name: 'two' }])
     expect(store.extra).toEqual({ label: 'external' })
     expect(store.stamp.toISOString()).toBe('2026-01-01T00:00:00.000Z')
+
+    store.$state = {
+      count: 9,
+      extra: { label: 'replaced' },
+    }
+    expect(store.count).toBe(9)
+    expect(store.extra).toEqual({ label: 'replaced' })
+    expect('nested' in store).toBe(false)
+    expect('items' in store).toBe(false)
+    expect(Object.keys(store.$state)).toEqual(['count', 'extra'])
 
     store.$reset()
     await nextTick()

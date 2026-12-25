@@ -1,12 +1,20 @@
 import type { CompiledSignalHandle as SignalHandle } from '@rue-js/rue/internal/reactive'
 import {
+  getCurrentOwner,
   onOwnerCleanup,
   createOwner,
   adoptOwner,
   runWithOwner,
   disposeOwner,
+  untrack,
+  isRef,
 } from '@rue-js/rue/internal/reactive'
-import { getCurrentAppTarget } from '@rue-js/rue/internal/app'
+import {
+  createContext,
+  getCurrentAppTarget,
+  provideContext,
+  useContext,
+} from '@rue-js/rue/internal/app'
 /*
 Store 架构概述
 - 根实例：createStore 创建应用级 store root，并像 Router 一样按容器绑定，支持 install/useStoreRoot。
@@ -200,11 +208,18 @@ type QueryStoreBinding = {
   skipNextSubscription: boolean
 }
 
-// 按 Rue 渲染容器隔离 store root，保证多应用挂载时不会互相串用状态。
+// 按 Rue 渲染容器及 SSR 渲染上下文隔离 store root，保证多应用与并发 SSR 不会互相串用状态。
 const storeOwners = new WeakMap<StoreRoot, ReturnType<typeof createOwner>>()
-const __storeRootByContainer = new WeakMap<HTMLElement, StoreRoot>()
-// 进程级活动 root：没有当前容器时，useStoreRoot 会回退到最近 install 的 root。
+const __storeRootByContainer = new WeakMap<object, StoreRoot>()
+// 组件树级 StoreRootContext，与 appTarget 协同隔离多应用和并发 SSR。
+const StoreRootContext = createContext<StoreRoot | null>(null)
+// 进程级活动 root：非 SSR 且没有当前容器/owner 时，useStoreRoot 会回退到最近 install 的 root。
 let __activeStoreRoot: StoreRoot | null = null
+
+const isServerRendering = () => {
+  const count = (globalThis as Record<string, unknown>).__rue_is_server_rendering__
+  return typeof count === 'number' ? count > 0 : Boolean(count)
+}
 
 const isObjectLike = (value: unknown): value is Record<PropertyKey, unknown> =>
   (typeof value === 'object' || typeof value === 'function') && value != null
@@ -218,11 +233,66 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null
 }
 
-const isRefLike = (value: unknown): value is RefLike => isObjectLike(value) && 'value' in value
+const getPropertyDescriptor = (value: object, key: PropertyKey): PropertyDescriptor | undefined => {
+  // setup store 需要识别 ref.value 是否可写；descriptor 可能定义在原型链上。
+  let current: object | null = value
+  while (current) {
+    const descriptor = Object.getOwnPropertyDescriptor(current, key)
+    if (descriptor) {
+      return descriptor
+    }
+    current = Object.getPrototypeOf(current)
+  }
+  return undefined
+}
+
+const isSignalHandleLike = (value: unknown): value is SignalHandle<unknown> =>
+  isObjectLike(value) &&
+  typeof (value as SignalHandle<unknown>).get === 'function' &&
+  typeof (value as SignalHandle<unknown>).peek === 'function'
+
+const isRefLike = (value: unknown): value is RefLike => {
+  if (!isObjectLike(value)) {
+    return false
+  }
+  if (isRef(value)) {
+    return true
+  }
+  if (isSignalHandleLike(value)) {
+    return true
+  }
+  const descriptor = getPropertyDescriptor(value as object, 'value')
+  return !!descriptor && typeof descriptor.get === 'function'
+}
 
 const readReactiveValue = <T>(value: GetterLike<T>): T =>
   // Rue computed 暴露 get()，ref 暴露 value；统一入口方便 storeToRefs/setup store 复用。
   typeof value.get === 'function' ? value.get() : (value.value as T)
+
+const isWritableRefLike = (value: RefLike | SignalHandle<unknown>): boolean => {
+  if (isObjectLike(value) && (value as { __isReadonly__?: boolean }).__isReadonly__ === true) {
+    return false
+  }
+  const descriptor = getPropertyDescriptor(value as object, 'value')
+  if (descriptor) {
+    // computed 通常只有 getter，ref/signal 则有 setter 或 writable descriptor。
+    return typeof descriptor.set === 'function' || descriptor.writable === true
+  }
+  return typeof (value as SignalHandle<unknown>).set === 'function'
+}
+
+const asWritableSource = (value: RefLike): SignalHandle<unknown> => {
+  if (isSignalHandleLike(value) && typeof (value as SignalHandle<unknown>).set === 'function') {
+    return value as SignalHandle<unknown>
+  }
+  return {
+    get: () => readReactiveValue(value),
+    peek: () => untrack(() => readReactiveValue(value)),
+    set: (next: unknown) => {
+      value.value = next
+    },
+  } as SignalHandle<unknown>
+}
 
 const createQueryParser = <T>(definition: QueryParserDefinition<T>): QueryParser<T> => {
   // parser 是不可变风格的轻量对象；withDefault 会派生新 parser，避免修改原定义。
@@ -328,25 +398,6 @@ export const parseAsJson = <T>() =>
       }
     },
   })
-
-const getPropertyDescriptor = (value: object, key: PropertyKey): PropertyDescriptor | undefined => {
-  // setup store 需要识别 ref.value 是否可写；descriptor 可能定义在原型链上。
-  let current: object | null = value
-  while (current) {
-    const descriptor = Object.getOwnPropertyDescriptor(current, key)
-    if (descriptor) {
-      return descriptor
-    }
-    current = Object.getPrototypeOf(current)
-  }
-  return undefined
-}
-
-const isWritableRefLike = (value: RefLike): boolean => {
-  const descriptor = getPropertyDescriptor(value as object, 'value')
-  // computed 通常只有 getter，ref 则有 setter 或 writable descriptor。
-  return !!descriptor && (typeof descriptor.set === 'function' || descriptor.writable === true)
-}
 
 const cloneValue = <T>(value: T, seen = new WeakMap<object, unknown>()): T => {
   // 深拷贝用于初始状态快照、订阅快照和 patch 隔离，避免外部引用反向修改 store。
@@ -981,20 +1032,46 @@ const applyStorePlugin = (
   })
 }
 
-/** 把 store root 绑定到当前 Rue 渲染容器，并设为活动 root。 */
+/** 把 store root 绑定到当前 Rue 渲染容器与 StoreRootContext；非 SSR 独立调用时设为活动 root。 */
 export const attachStoreRoot = (root: StoreRoot) => {
-  const container = getCurrentAppTarget() as HTMLElement | null
+  const container = getCurrentAppTarget()
+  const owner = getCurrentOwner()
+  if (owner) {
+    provideContext(StoreRootContext, () => root)
+  }
   if (container) {
-    // 容器绑定让同一页面上的多个 Rue 应用可以拥有独立 store root。
+    // 容器/SSR 目标绑定让同一页面上的多个 Rue 应用及并发 SSR 请求拥有独立 store root。
     __storeRootByContainer.set(container, root)
-    onOwnerCleanup(() => __storeRootByContainer.delete(container))
-  } else __activeStoreRoot = root
+    if (owner) {
+      onOwnerCleanup(() => {
+        if (__storeRootByContainer.get(container) === root) {
+          __storeRootByContainer.delete(container)
+        }
+      })
+    }
+  } else if (!owner && !isServerRendering()) {
+    __activeStoreRoot = root
+  }
+}
+
+const resolveCurrentStoreRoot = (): StoreRoot | null => {
+  const fromContext = useContext(StoreRootContext)
+  if (fromContext) {
+    return fromContext
+  }
+  const container = getCurrentAppTarget()
+  if (container) {
+    return __storeRootByContainer.get(container) ?? null
+  }
+  if (isServerRendering()) {
+    return null
+  }
+  return __activeStoreRoot
 }
 
 /** 获取当前组件/容器可用的 store root。 */
 export const useStoreRoot = (): StoreRoot => {
-  const container = getCurrentAppTarget() as HTMLElement | null
-  const root = container ? __storeRootByContainer.get(container) : __activeStoreRoot
+  const root = resolveCurrentStoreRoot()
   if (!root) {
     // store 必须先通过 createStore().install() 或 attachStoreRoot() 建立 root。
     throw new Error('Store root not installed for current application/container')
@@ -1181,15 +1258,16 @@ const createStoreInstance = (
           get: () => readReactiveValue(value),
         }
         if (writable) {
-          sources.set(key, value as SignalHandle<unknown>)
+          const source = asWritableSource(value)
+          sources.set(key, source)
           // 可写 Signal/ref 进入状态；computed 只作为 getter。
           descriptor.set = nextValue => {
-            value.value = nextValue
+            source.set(nextValue)
           }
           stateAccessors.set(key, {
-            get: () => readReactiveValue(value),
+            get: () => source.get(),
             set: nextValue => {
-              value.value = nextValue
+              source.set(nextValue)
             },
           })
         }
@@ -1245,21 +1323,46 @@ const createStoreInstance = (
         const apply = (object: Record<string, unknown>, prefix: Array<string | number> = []) => {
           Object.keys(object).forEach(key => {
             const path = [...prefix, key]
-            if (isPlainObject(object[key]) && isPlainObject(peekPath(path)))
-              apply(object[key] as Record<string, unknown>, path)
-            else set(path, cloneValue(object[key]))
+            const nextValue = object[key]
+            if (
+              isPlainObject(nextValue) &&
+              Object.keys(nextValue).length > 0 &&
+              isPlainObject(peekPath(path))
+            ) {
+              apply(nextValue, path)
+            } else {
+              set(path, cloneValue(nextValue))
+            }
           })
         }
         apply(value)
       }
     })
+  const replaceState = (nextState: StateTree) => {
+    if (!isPlainObject(nextState)) {
+      return
+    }
+    set([], cloneValue(nextState))
+  }
   const subscribe = (callback: StoreSubscription, options?: { immediate?: boolean }) => {
+    const owner = storeOwners.get(root)
+    if (owner === undefined) {
+      return () => {}
+    }
     let initialized = false
-    const stop = watchEffect(() => {
-      const snapshot = cloneValue(get())
-      if (initialized || options?.immediate) callback({ storeId: id }, snapshot)
-      initialized = true
-    }) as EffectHandle
+    const stop = runWithOwner(owner, () =>
+      watchEffect(() => {
+        const rawState = get()
+        const snapshot = untrack(() => cloneValue(rawState))
+        const shouldInvoke = initialized || options?.immediate
+        initialized = true
+        if (shouldInvoke) {
+          untrack(() => {
+            callback({ storeId: id }, snapshot)
+          })
+        }
+      }),
+    ) as EffectHandle
     stops.add(stop)
     return () => {
       stops.delete(stop)
@@ -1268,28 +1371,16 @@ const createStoreInstance = (
   }
   Object.defineProperties(store, {
     $id: { enumerable: true, get: () => id },
-    $state: { get, set: patch },
+    $state: { get, set: replaceState },
     $patch: { value: patch },
     $set: {
       value: (path: StorePath, value: unknown) =>
         typeof value === 'function' ? update(path, value as (v: any) => unknown) : set(path, value),
     },
     $reset: {
-      value: () =>
-        batch(() => {
-          if (typeof input !== 'function') {
-            state.set(cloneValue(initialState))
-            for (const key of stateAccessors.keys()) {
-              if (!(key in initialState)) {
-                delete store[key]
-                stateAccessors.delete(key)
-              }
-            }
-            ensureStateKeys()
-          } else {
-            Object.keys(initialState).forEach(key => set([key], cloneValue(initialState[key])))
-          }
-        }),
+      value: () => {
+        set([], cloneValue(initialState))
+      },
     },
     subscribe: { value: subscribe },
     $subscribe: { value: subscribe },
