@@ -392,11 +392,44 @@ impl swc_core::ecma::visit::Visit for CompiledSelectorRead {
 }
 
 fn compiled_selector_read(call: &CallExpr) -> Option<(Ident, Expr)> {
-    use swc_core::ecma::visit::VisitWith;
-
     let mut read = CompiledSelectorRead::default();
     call.visit_with(&mut read);
     (read.found && !read.ambiguous).then(|| read.selector.zip(read.key)).flatten()
+}
+
+struct SelectorCallbackRowRead {
+    selector: Id,
+    reads_row_outside_key: bool,
+}
+
+impl swc_core::ecma::visit::Visit for SelectorCallbackRowRead {
+    fn visit_call_expr(&mut self, call: &CallExpr) {
+        if self.reads_row_outside_key {
+            return;
+        }
+        if let Callee::Expr(callee) = &call.callee
+            && let Expr::Ident(ident) = crate::utils::unwrap_expr(callee)
+            && ident.to_id() == self.selector
+            && call.args.len() == 1
+            && call.args[0].spread.is_none()
+        {
+            return;
+        }
+        call.visit_children_with(self);
+    }
+
+    fn visit_ident(&mut self, ident: &Ident) {
+        if ident.sym.starts_with("_$rowItem") || ident.sym.starts_with("_$rowIndex") {
+            self.reads_row_outside_key = true;
+        }
+    }
+}
+
+fn selector_callback_reads_row_outside_key(callback: &Expr, selector: &Ident) -> bool {
+    let mut read =
+        SelectorCallbackRowRead { selector: selector.to_id(), reads_row_outside_key: false };
+    callback.visit_with(&mut read);
+    read.reads_row_outside_key
 }
 
 impl VisitMut for DirectBindingCollector {
@@ -407,6 +440,7 @@ impl VisitMut for DirectBindingCollector {
         let stmts = &mut block.stmts;
         let mut next_stmts = Vec::with_capacity(stmts.len());
         let mut patch_blocks = Vec::new();
+        let mut block_found = false;
         for stmt in std::mem::take(stmts) {
             if let Stmt::Expr(expr_stmt) = &stmt
                 && let Expr::Call(call) = expr_stmt.expr.as_ref()
@@ -422,6 +456,8 @@ impl VisitMut for DirectBindingCollector {
                     if let Some((selector, key)) = compiled_selector_read(call) {
                         let callback =
                             call.args.first().expect("effect callback").expr.as_ref().clone();
+                        let needs_row_patch =
+                            selector_callback_reads_row_outside_key(&callback, &selector);
                         next_stmts.push(Stmt::Expr(ExprStmt {
                             span: DUMMY_SP,
                             expr: Box::new(call_ident(
@@ -433,10 +469,14 @@ impl VisitMut for DirectBindingCollector {
                                 )],
                             )),
                         }));
+                        if needs_row_patch {
+                            patch_blocks.push(block);
+                        }
                     } else {
                         next_stmts.push(block.clone());
                         patch_blocks.push(block);
                     }
+                    block_found = true;
                     self.found = true;
                     continue;
                 }
@@ -454,13 +494,14 @@ impl VisitMut for DirectBindingCollector {
                     self.next_text += 1;
                     next_stmts.extend(decls);
                     patch_blocks.push(block);
+                    block_found = true;
                     self.found = true;
                     continue;
                 }
             }
             next_stmts.push(stmt);
         }
-        if !patch_blocks.is_empty() {
+        if block_found {
             let assignment = Stmt::Expr(ExprStmt {
                 span: DUMMY_SP,
                 expr: Box::new(Expr::Assign(AssignExpr {
