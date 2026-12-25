@@ -192,7 +192,9 @@ export function graphEndTracking(
   if (node !== undefined) {
     graphPurgeStaleDependencies(graph, subscriber)
     node[NodeField.Flags] = node[NodeField.Flags] & ~(RECURSED_CHECK | RECURSED | PENDING)
-    if ((node[NodeField.Flags] & EFFECT) !== 0) node[NodeField.Flags] |= WATCHING
+    if ((node[NodeField.Flags] & EFFECT) !== 0) {
+      node[NodeField.Flags] = (node[NodeField.Flags] & ~DIRTY) | WATCHING
+    }
   }
 
   graph.activeSubscriber = state !== 0 && graphContains(graph, state) ? state : undefined
@@ -230,7 +232,7 @@ export function graphPropagate(graph: GraphStorage, dependency: ReactiveNodeId):
       edge = edge[LinkField.NextSub]
     ) {
       const subscriber = edge[LinkField.Sub]
-      if ((subscriber[NodeField.Flags] & (DIRTY | PENDING)) !== 0) continue
+      if ((subscriber[NodeField.Flags] & PENDING) !== 0) continue
       subscriber[NodeField.Flags] |= PENDING
       if ((subscriber[NodeField.Flags] & COMPUTED) !== 0) queue[length++] = subscriber[0]
       else if (
@@ -285,6 +287,11 @@ export function graphMarkNodeClean(graph: GraphStorage, id: ReactiveNodeId): voi
   if (node === undefined) return
   node[NodeField.Flags] = node[NodeField.Flags] & ~(DIRTY | PENDING | RECURSED)
   if ((node[NodeField.Flags] & EFFECT) !== 0) node[NodeField.Flags] |= WATCHING
+}
+export function graphMarkNodeDirty(graph: GraphStorage, id: ReactiveNodeId): void {
+  const node = graphNode(graph, id)
+  if (node === undefined) return
+  node[NodeField.Flags] = (node[NodeField.Flags] & ~(PENDING | RECURSED)) | DIRTY
 }
 export function graphPendingComputedEffects(
   graph: GraphStorage,
@@ -342,10 +349,100 @@ export function graphPendingComputedEffects(
   visited.length = 0
   return output
 }
+export function graphValidateSubscriber(
+  graph: GraphStorage,
+  subscriber: ReactiveNodeId,
+  recompute: (nodeId: ReactiveNodeId, effectId: number) => void,
+): boolean {
+  const root = graphNode(graph, subscriber)
+  if (root === undefined) return false
+
+  const rootFlags = root[NodeField.Flags]
+  if ((rootFlags & (DIRTY | PENDING)) === 0) return (rootFlags & COMPUTED) === 0
+  if ((rootFlags & DIRTY) !== 0) return true
+
+  const nodes: GraphNode[] = [root]
+  const edges: (Link | undefined)[] = [root[NodeField.DepsHead]]
+  let inStack: Set<GraphNode> | undefined
+
+  while (nodes.length > 0) {
+    const top = nodes.length - 1
+    const current = nodes[top]!
+    const edge = edges[top]
+
+    if (edge === undefined) {
+      nodes.pop()
+      edges.pop()
+      inStack?.delete(current)
+      if (nodes.length === 0) return false
+      graphMarkNodeClean(graph, current[0])
+      const parentTop = nodes.length - 1
+      edges[parentTop] = edges[parentTop]?.[LinkField.NextDep]
+      continue
+    }
+
+    const dep = edge[LinkField.Dep]
+    if (dep[NodeField.Version] !== edge[LinkField.Version]) {
+      nodes.pop()
+      edges.pop()
+      inStack?.delete(current)
+      if (nodes.length === 0) return true
+      const effectId = current[NodeField.Effect]
+      if (effectId !== undefined) recompute(current[0], effectId)
+      else graphMarkNodeClean(graph, current[0])
+
+      const parentTop = nodes.length - 1
+      const parent = nodes[parentTop]!
+      if (!graphContains(graph, parent[0])) return false
+      const parentEdge = edges[parentTop]
+      if (
+        parentEdge !== undefined &&
+        parentEdge[LinkField.Dep][NodeField.Version] === parentEdge[LinkField.Version]
+      ) {
+        edges[parentTop] = parentEdge[LinkField.NextDep]
+      }
+      continue
+    }
+
+    const depFlags = dep[NodeField.Flags]
+    if ((depFlags & COMPUTED) !== 0 && (depFlags & (DIRTY | PENDING)) !== 0) {
+      if ((depFlags & DIRTY) !== 0) {
+        const effectId = dep[NodeField.Effect]
+        if (effectId !== undefined) recompute(dep[0], effectId)
+        else graphMarkNodeClean(graph, dep[0])
+        if (!graphContains(graph, current[0])) return false
+        if (dep[NodeField.Version] === edge[LinkField.Version]) {
+          edges[top] = edge[LinkField.NextDep]
+        }
+        continue
+      }
+
+      const alreadyInStack = inStack !== undefined ? inStack.has(dep) : nodes.includes(dep)
+      if (alreadyInStack) {
+        edges[top] = edge[LinkField.NextDep]
+        continue
+      }
+
+      nodes.push(dep)
+      edges.push(dep[NodeField.DepsHead])
+      if (inStack !== undefined) {
+        inStack.add(dep)
+      } else if (nodes.length > 16) {
+        inStack = new Set(nodes)
+      }
+      continue
+    }
+
+    edges[top] = edge[LinkField.NextDep]
+  }
+
+  return false
+}
 export function graphSubscriberNeedsRun(graph: GraphStorage, subscriber: ReactiveNodeId): boolean {
   const node = graphNode(graph, subscriber)
   if (node === undefined) return false
-  if (!((node[NodeField.Flags] & (DIRTY | PENDING)) !== 0)) return true
+  const flags = node[NodeField.Flags]
+  if ((flags & (DIRTY | PENDING)) === 0 || (flags & DIRTY) !== 0) return true
 
   let linkId = node[NodeField.DepsHead]
   while (linkId !== undefined) {

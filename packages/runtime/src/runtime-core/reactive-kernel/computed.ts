@@ -48,6 +48,23 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
     return true
   }
 
+  override get(): T {
+    try {
+      return super.get()
+    } catch (error) {
+      this.runtime.trackDependency(this.node)
+      throw error
+    }
+  }
+
+  override get value(): T {
+    return this.get()
+  }
+
+  override set value(next: T) {
+    this.set(next)
+  }
+
   override set(next: T): void {
     if (this.#setter !== undefined) this.#setter(next)
     else super.set(next)

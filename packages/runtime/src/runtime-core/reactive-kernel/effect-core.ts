@@ -200,25 +200,35 @@ export function effectCreateComputedEffect(
   effectInsertEffect(storage, id, node, callback, { lazy: true }, binding)
   return new EffectHandle(storage, id)
 }
+function effectRecomputePending(
+  storage: ReactiveEffectRuntimeStorage,
+  computedNode: ReactiveNodeId,
+  computedId: number,
+): void {
+  const computedRecord = storage.effects.get(computedId)
+  if (computedRecord?.[EffectField.Computed] !== undefined)
+    effectRunComputed(storage, computedRecord)
+  else graphCore.graphMarkNodeClean(storage.graph, computedNode)
+}
 function effectValidate(storage: ReactiveEffectRuntimeStorage, record: EffectRecord): boolean {
-  if (record[EffectField.Computed] !== undefined) {
-    if (graphCore.graphNodeNeedsUpdate(storage.graph, record[EffectField.Node]))
-      effectRunComputed(storage, record)
+  const node = record[EffectField.Node]
+  const isComputed = record[EffectField.Computed] !== undefined
+  if (!graphCore.graphNodeNeedsUpdate(storage.graph, node)) return !isComputed
+
+  const needsUpdate = graphCore.graphValidateSubscriber(
+    storage.graph,
+    node,
+    (computedNode, computedId) => effectRecomputePending(storage, computedNode, computedId),
+  )
+
+  if (isComputed) {
+    if (needsUpdate) effectRunComputed(storage, record)
+    else graphCore.graphMarkNodeClean(storage.graph, node)
     return false
   }
 
-  for (const [computedNode, computedId] of graphCore.graphPendingComputedEffects(
-    storage.graph,
-    record[EffectField.Node],
-  )) {
-    const computedRecord = storage.effects.get(computedId)
-    if (computedRecord?.[EffectField.Computed] !== undefined)
-      effectRunComputed(storage, computedRecord)
-    else graphCore.graphMarkNodeClean(storage.graph, computedNode)
-  }
-
-  if (!graphCore.graphSubscriberNeedsRun(storage.graph, record[EffectField.Node])) {
-    graphCore.graphMarkNodeClean(storage.graph, record[EffectField.Node])
+  if (!needsUpdate) {
+    graphCore.graphMarkNodeClean(storage.graph, node)
     return false
   }
 
@@ -428,12 +438,8 @@ export function effectRunComputed(
     graphCore.graphCommitComputed(storage.graph, record[EffectField.Node], binding.commit(value))
   } catch (error) {
     binding.abort()
-    effectCaptureError(storage, record, error)
-    graphCore.graphCommitComputed(
-      storage.graph,
-      record[EffectField.Node],
-      binding.commit(undefined),
-    )
+    graphCore.graphMarkNodeDirty(storage.graph, record[EffectField.Node])
+    if (!effectCaptureError(storage, record, error)) throw error
   }
 }
 export function effectRunEffectBody(
@@ -483,9 +489,6 @@ export function effectScheduleEffects(
     if (record[EffectField.Scheduler] !== undefined) {
       schedulerCore.schedulerCancel(storage.scheduler, id)
       record[EffectField.Scheduler](record[EffectField.Runner])
-      // A custom scheduler is a notification boundary and may omit its runner.
-      // Re-arm the graph so a later source change can notify it again.
-      graphCore.graphMarkNodeClean(storage.graph, record[EffectField.Node])
     } else {
       schedulerCore.schedulerSchedule(storage.scheduler, id, record[EffectField.Runner])
     }
