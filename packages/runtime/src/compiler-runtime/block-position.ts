@@ -101,8 +101,12 @@ export function indexTemplate(node: Element, shape: Element) {
 }
 // A batched list carries its own insertion point for the complete row set.
 const listBatches = new WeakSet<Node>()
+const flushCallbacks = new WeakMap<Node, () => void>()
 export function markListBatch(fragment: DocumentFragment) {
   listBatches.add(fragment)
+}
+export function onPositionFlush(node: Node, callback: () => void) {
+  flushCallbacks.set(node, callback)
 }
 export function hasPositions(fragment: Node) {
   return Array.from(fragment.childNodes).some(node => positions.has(node))
@@ -113,7 +117,9 @@ export function place(parent: Node, child: Node, before: Node | null = null) {
     if (anchor?.parentNode === parent) before = anchor
   }
   if (child.nodeType === 3 && original.has(parent)) {
-    const old = text.get(parent)?.[0]
+    const queue = text.get(parent)
+    while (queue?.length && queue[0].parentNode !== parent) queue.shift()
+    const old = queue?.[0]
     if (
       old &&
       child.nodeValue &&
@@ -124,11 +130,13 @@ export function place(parent: Node, child: Node, before: Node | null = null) {
       parent.insertBefore(child, old)
       return
     }
-    if (old && (old.data === child.nodeValue || !child.nodeValue)) {
-      text.get(parent)!.shift()
-      if (child.nodeValue) return
-      old.data = ''
+    if (old && !child.nodeValue && old.data !== '') {
       parent.insertBefore(child, old)
+      return
+    }
+    if (old && old.data === (child.nodeValue ?? '')) {
+      queue!.shift()
+      if (old !== child) parent.replaceChild(child, old)
       return
     }
   }
@@ -152,12 +160,15 @@ export function place(parent: Node, child: Node, before: Node | null = null) {
     const adjacentRow =
       parts.at(-1)?.nodeType === 3 &&
       (last?.nextSibling?.nodeType === 1 || last?.nextSibling?.nodeValue === 'rue:list:end')
-    // Branch, component and KeepAlive delimiters enclose just their claimed
-    // range. A template hole may lie on either side of an unrelated sibling.
+    // Branch, component, KeepAlive and Fragment delimiters enclose just their
+    // claimed range. A template hole may lie on either side of an unrelated sibling.
     const end = parts.at(-1)?.nodeValue
     const localEnd =
       !listBatches.has(child) &&
-      (end === '/rue:component' || end === 'rue:compiled-branch' || end === 'rue:keep-alive:end')
+      (end === '/rue:component' ||
+        end === 'rue:compiled-branch' ||
+        end === 'rue:keep-alive:end' ||
+        end === 'rue:fragment:end')
     let next = (hasTextTail || adjacentRow || localEnd) && last ? last.nextSibling : before
     for (const part of parts.reverse()) {
       const existing = positions.get(part)
@@ -167,6 +178,13 @@ export function place(parent: Node, child: Node, before: Node | null = null) {
       } else {
         parent.insertBefore(part, next)
         next = part
+      }
+    }
+    for (const part of parts) {
+      const flush = flushCallbacks.get(part)
+      if (flush) {
+        flushCallbacks.delete(part)
+        flush()
       }
     }
     return
