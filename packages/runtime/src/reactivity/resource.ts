@@ -126,7 +126,13 @@ const createSuspenseAwareHandle = <T>(
   state: SuspenseResourceState,
 ): SignalHandle<T> => {
   const read = handle.get.bind(handle)
-  handle.get = () => (registerPendingForCurrentBoundary(state) ? (undefined as T) : read())
+  handle.get = () => {
+    if (registerPendingForCurrentBoundary(state)) {
+      read()
+      return undefined as T
+    }
+    return read()
+  }
   Object.defineProperty(handle, 'value', {
     configurable: true,
     get: () => handle.get(),
@@ -154,23 +160,23 @@ const createSuspenseResource = <TSrc, TData>(
     const currentVersion = ++version
     loading.set(true)
     error.set(undefined)
-    const pending = Promise.resolve().then(() => fetcher(value))
-    state.pending = pending
-
-    forEachBoundary(state, boundary => {
-      boundary.register(pending)
-    })
-
-    void pending
+    const trackedPending: Promise<void> = Promise.resolve()
+      .then(() => fetcher(value))
       .then(
-        value => {
+        result => {
+          if (state.pending === trackedPending) {
+            state.pending = null
+          }
           if (version !== currentVersion) {
             return
           }
-          data.set(value)
+          data.set(result)
           loading.set(false)
         },
         reason => {
+          if (state.pending === trackedPending) {
+            state.pending = null
+          }
           if (version !== currentVersion) {
             return
           }
@@ -178,11 +184,11 @@ const createSuspenseResource = <TSrc, TData>(
           loading.set(false)
         },
       )
-      .finally(() => {
-        if (state.pending === pending) {
-          state.pending = null
-        }
-      })
+    state.pending = trackedPending
+
+    forEachBoundary(state, boundary => {
+      boundary.register(trackedPending)
+    })
   }
 
   load(currentSource)
