@@ -18,7 +18,7 @@ export const createRouterViewTransitionRunner = (config?: RouterViewTransitionsC
   const skipWhenReducedMotion =
     typeof config === 'object' ? config.skipWhenReducedMotion !== false : true
 
-  return (update: () => void): Promise<void> => {
+  return <T = void>(update: () => T, shouldSkip?: () => boolean): Promise<T> => {
     const startViewTransition =
       typeof document === 'undefined'
         ? undefined
@@ -33,21 +33,20 @@ export const createRouterViewTransitionRunner = (config?: RouterViewTransitionsC
     if (
       !enabled ||
       typeof startViewTransition !== 'function' ||
-      (skipWhenReducedMotion && prefersReducedMotion())
+      (skipWhenReducedMotion && prefersReducedMotion()) ||
+      shouldSkip?.()
     ) {
-      update()
-      return Promise.resolve()
+      return Promise.resolve(update())
     }
 
-    return new Promise(resolve => {
+    return new Promise<T>(resolve => {
       let committed = false
       const commitOnce = () => {
         if (committed) {
           return
         }
         committed = true
-        update()
-        resolve()
+        resolve(update())
       }
 
       try {
