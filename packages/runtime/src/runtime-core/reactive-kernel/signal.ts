@@ -20,6 +20,7 @@ export const appendSignalPath = (
 
 class PathNode implements SignalPathToken {
   readonly children = new Map<PropertyKey, PathNode>()
+  aliases?: Set<PathNode>
   exact?: ReactiveNodeId
   descendants?: ReactiveNodeId
   constructor(
@@ -31,9 +32,15 @@ class PathNode implements SignalPathToken {
 }
 const isObjectLike = (value: unknown): value is object =>
   (typeof value === 'object' && value !== null) || typeof value === 'function'
-export const getAtPath = (root: unknown, path: readonly PropertyKey[], start = 0): unknown => {
+export const getAtPath = (
+  root: unknown,
+  path: readonly PropertyKey[],
+  start = 0,
+  ancestors?: unknown[],
+): unknown => {
   let current = root
   for (let index = start; index < path.length; index++) {
+    ancestors?.push(current)
     const key = path[index]!
     if (current == null) return undefined
     try {
@@ -44,22 +51,6 @@ export const getAtPath = (root: unknown, path: readonly PropertyKey[], start = 0
   }
   return current
 }
-// Compare the traversal as well as its result: a null intermediate is observably
-// different from a valid chain whose last property is undefined.
-const pathValuesDiffer = (previous: any, next: any, path: readonly PropertyKey[]): boolean => {
-  for (const key of path) {
-    if (Object.is(previous, next)) return false
-    if (previous == null || next == null) return true
-    try {
-      previous = previous[key]
-      next = next[key]
-    } catch {
-      return true
-    }
-  }
-  return !Object.is(previous, next)
-}
-
 const isArrayIndexKey = (key: PropertyKey): key is string => {
   if (typeof key !== 'string' || !/^(0|[1-9]\d*)$/.test(key)) return false
   const index = Number(key)
@@ -74,6 +65,8 @@ export class SignalHandle<T> extends SignalBase<T> {
   }
   protected write(next: T): void {
     super.set(next)
+    // A custom comparator can suppress notify even though set installed the new root.
+    if (this.options.equals && this.#objects) this.#refreshBindings(this.#rootPath, this._value)
   }
   protected readCachedValue(): T {
     return this._value
@@ -181,16 +174,77 @@ export class SignalHandle<T> extends SignalBase<T> {
     return current
   }
 
+  #objects?: WeakMap<object, Set<PathNode>>
+
+  #bind(node: PathNode, value: unknown): void {
+    let aliases: Set<PathNode> | undefined
+    if (isObjectLike(value)) {
+      const objects = (this.#objects ??= new WeakMap())
+      aliases = objects.get(value)
+      if (!aliases) objects.set(value, (aliases = new Set()))
+    }
+    if (node.aliases === aliases) return
+    node.aliases?.delete(node)
+    node.aliases = aliases
+    aliases?.add(node)
+  }
+
+  #refreshBindings(node: PathNode, value: unknown): void {
+    if (node.aliases && node.aliases === this.#aliasPaths(value)) return
+    this.#bind(node, value)
+    for (const child of node.children.values()) {
+      if (
+        child.aliases ||
+        child.children.size ||
+        child.descendants !== undefined ||
+        child.exact !== undefined
+      )
+        this.#refreshBindings(child, getAtPath(value, [child.key]))
+    }
+  }
+
+  #aliasPaths(value: unknown): Set<PathNode> | undefined {
+    return isObjectLike(value) ? this.#objects?.get(value) : undefined
+  }
+
   getPath(path: SignalPath): unknown {
-    this.beforeRead()
+    return this.readTrackedPath(path)
+  }
+
+  readTrackedPath(path: SignalPath, descendants = false, optional?: readonly boolean[]): unknown {
+    let value: any = this.peek()
     const token = this.resolvePath(path) as PathNode
-    this.trackPath(token)
-    return getAtPath(this.readCachedValue(), token.path)
+    const tracking = !this.disposed && this.runtime.currentEffectId !== undefined
+    if (tracking) this.#subscribe(token, descendants)
+    let node = this.#rootPath
+    if (tracking) this.#bind(node, value)
+    for (let i = 0; i < token.path.length; i++) {
+      const key = token.path[i]!
+      if (optional) {
+        if (value == null && optional[i]) return undefined
+        value = value[key]
+      } else {
+        if (value == null) return undefined
+        try {
+          value = value[key]
+        } catch {
+          return undefined
+        }
+      }
+      if (tracking) {
+        node = node.children.get(key)!
+        this.#bind(node, value)
+      }
+    }
+    return value
   }
 
   trackPath(path: SignalPath, includeDescendantChanges = false): void {
-    if (this.disposed || this.runtime.currentEffectId === undefined) return
-    const token = this.resolvePath(path) as PathNode
+    if (!this.disposed && this.runtime.currentEffectId !== undefined)
+      this.readTrackedPath(path, includeDescendantChanges)
+  }
+
+  #subscribe(token: PathNode, includeDescendantChanges: boolean): void {
     if (token === this.#rootPath) {
       this.runtime.trackDependency(this.node)
       return
@@ -220,10 +274,15 @@ export class SignalHandle<T> extends SignalBase<T> {
     const copyPath = !!equals || !!replaceRoot
     let extraTokens: PathNode[] | undefined
     let newContainers: PathNode[] | undefined
+    const ancestors: unknown[] = []
     let previous: unknown
 
     const writeKey = (parent: object, child: PathNode, next: unknown): void => {
       const oldLength = Array.isArray(parent) ? parent.length : undefined
+      const parents =
+        oldLength === undefined || copyPath
+          ? [child.parent!]
+          : new Set([child.parent!, ...(this.#aliasPaths(parent) ?? [])])
       // Keep only observed own indices: a hole inside the truncated range stays a hole.
       let indices: PathNode[] | undefined
       if (
@@ -231,25 +290,29 @@ export class SignalHandle<T> extends SignalBase<T> {
         child.key === 'length' &&
         !(typeof next === 'number' && next >= oldLength)
       ) {
-        for (const index of child.parent!.children.values()) {
-          if (
-            isArrayIndexKey(index.key) &&
-            (typeof next !== 'number' || Number(index.key) >= next) &&
-            Object.hasOwn(parent, index.key)
-          )
-            (indices ??= []).push(index)
-        }
+        for (const prefix of parents)
+          for (const index of prefix.children.values()) {
+            if (
+              isArrayIndexKey(index.key) &&
+              (typeof next !== 'number' || Number(index.key) >= next) &&
+              Object.hasOwn(parent, index.key)
+            )
+              (indices ??= []).push(index)
+          }
       }
       const written = Reflect.set(parent, child.key, next)
       if (Array.isArray(parent) && parent.length !== oldLength) {
-        const length = child.parent!.children.get('length')
-        if (length && length !== token) (extraTokens ??= []).push(length)
+        for (const prefix of parents) {
+          const length = prefix.children.get('length')
+          if (length && length !== token) (extraTokens ??= []).push(length)
+        }
         if (indices)
           for (const index of indices) {
             if (Number(index.key) >= parent.length) (extraTokens ??= []).push(index)
           }
         // A non-configurable index can stop native truncation after higher indices were removed.
-        if (!written && !copyPath) this.#notifyPath(token, previous, parent.length, extraTokens)
+        if (!written && !copyPath)
+          this.#notifyPath(token, previous, parent.length, extraTokens, undefined, ancestors)
       }
       if (!written) throw new TypeError('Cannot write signal path')
     }
@@ -271,6 +334,7 @@ export class SignalHandle<T> extends SignalBase<T> {
       } else {
         container = current
       }
+      if (!copyPath) ancestors.push(container)
       if (container !== current && node.exact !== undefined) (newContainers ??= []).push(node)
       // A disposed handle no longer retains its path nodes.
       const child = node.children.get(key) ?? (this.resolvePath([...node.path, key]) as PathNode)
@@ -290,6 +354,12 @@ export class SignalHandle<T> extends SignalBase<T> {
       for (let i = attach.length - 1; i >= 0; i--) {
         const { parent, child } = attach[i]!
         writeKey(parent, child, next)
+        if (!copyPath) {
+          for (const prefix of this.#aliasPaths(parent) ?? []) {
+            const alias = prefix.children.get(child.key)
+            if (alias?.exact !== undefined) (newContainers ??= []).push(alias)
+          }
+        }
         next = parent
       }
     if (replaceRoot) {
@@ -301,10 +371,15 @@ export class SignalHandle<T> extends SignalBase<T> {
       try {
         equal = equals?.(root, next as T) ?? false
       } catch {}
+      if (this.#objects && copyPath) {
+        this.#bind(token.parent!, container!)
+        for (const { parent, child } of attach ?? []) this.#bind(child.parent!, parent)
+        if (equal) this.#refreshBindings(token, value)
+      }
       this.replaceCachedValue(next as T)
       if (equal) return
     }
-    this.#notifyPath(token, previous, value, extraTokens, newContainers)
+    this.#notifyPath(token, previous, value, extraTokens, newContainers, ancestors)
   }
 
   updatePath(path: SignalPath, updater: (currentAtPath: unknown) => unknown): void {
@@ -314,39 +389,77 @@ export class SignalHandle<T> extends SignalBase<T> {
 
   mutatePath(path: SignalPath, mutator: (currentAtPath: unknown) => void): void {
     const token = this.resolvePath(path) as PathNode
-    const value = getAtPath(this.readCachedValue(), token.path)
+    const ancestors: unknown[] = []
+    const value = getAtPath(this.readCachedValue(), token.path, 0, ancestors)
     try {
       mutator(value)
     } finally {
-      this.#notifyPath(token, value, value)
+      this.#notifyPath(
+        token,
+        value,
+        value,
+        [...(this.#aliasPaths(value) ?? [])],
+        undefined,
+        ancestors,
+      )
     }
   }
 
   /** Snapshot only observed paths, never the array or an ancestor container. */
-  mutateObservedPath<R>(path: SignalPath, mutate: () => R, currentAtPath = this.peekPath(path)): R {
+  mutateObservedPath<R>(
+    path: SignalPath,
+    mutate: () => R,
+    currentAtPath = this.peekPath(path),
+    ancestors?: readonly unknown[],
+  ): R {
     if (this.disposed) return mutate()
     const token = this.resolvePath(path) as PathNode
-    const before = new Map<readonly PropertyKey[], unknown>()
-    const collect = (node: PathNode): void => {
-      if (node.exact !== undefined || node.descendants !== undefined)
-        before.set(node.path, getAtPath(currentAtPath, node.path, token.path.length))
-      for (const child of node.children.values()) collect(child)
+    const prefixes = new Set([token, ...(this.#aliasPaths(currentAtPath) ?? [])])
+    const observed = new Set<PathNode>()
+    const collect = (node: PathNode): boolean => {
+      let active = [node.exact, node.descendants].some(
+        id => id !== undefined && this.runtime.graph.subscriberCount(id) > 0,
+      )
+      for (const child of node.children.values()) if (collect(child)) active = true
+      if (active) observed.add(node)
+      return active
     }
-    collect(token)
+    for (const prefix of prefixes) collect(prefix)
+
+    const snapshot = (bind: boolean) => {
+      const values = new Map<PathNode, unknown>()
+      const visit = (node: PathNode, value: unknown): void => {
+        if (values.has(node)) return
+        values.set(node, value)
+        if (bind) this.#bind(node, value)
+        for (const child of node.children.values()) {
+          if (observed.has(child)) visit(child, getAtPath(value, [child.key]))
+        }
+      }
+      for (const prefix of prefixes) if (observed.has(prefix)) visit(prefix, currentAtPath)
+      return values
+    }
+    const before = snapshot(false)
     try {
       return mutate()
     } finally {
-      const changed = (path: readonly PropertyKey[]): boolean => {
-        // Descendant subscriptions observe in-place collection mutations as well.
-        if (path.length <= token.path.length) return true
-        return !Object.is(before.get(path), getAtPath(currentAtPath, path, token.path.length))
+      const after = snapshot(true)
+      const nodes = new Set<ReactiveNodeId>()
+      for (const prefix of prefixes) {
+        const changed = (node: PathNode): boolean =>
+          node.path.length <= prefix.path.length || !Object.is(before.get(node), after.get(node))
+        for (const id of this.#affectedNodes(prefix, changed)) nodes.add(id)
       }
-      this.runtime.triggerDependencies(this.#affectedNodes(token, changed), {
+      for (const ancestor of ancestors ?? []) {
+        for (const prefix of this.#aliasPaths(ancestor) ?? [])
+          this.#addDescendantObservers(prefix, nodes)
+      }
+      this.runtime.triggerDependencies([...nodes], {
         key: token.key,
         path: token.path,
         target: this,
         type: 'set',
-        oldValue: before.get(token.path),
+        oldValue: currentAtPath,
         newValue: currentAtPath,
       })
       scalarBridge.__rue_s__?.(this, true)
@@ -354,14 +467,34 @@ export class SignalHandle<T> extends SignalBase<T> {
   }
 
   /** Notify a native compiler write without re-evaluating its captured reference. */
-  notifyPathMutation(path: SignalPath, oldValue: unknown, newValue: unknown): void {
-    this.#notifyPath(this.resolvePath(path) as PathNode, oldValue, newValue)
+  notifyPathMutation(
+    path: SignalPath,
+    oldValue: unknown,
+    newValue: unknown,
+    ancestors?: readonly unknown[],
+  ): void {
+    this.#notifyPath(
+      this.resolvePath(path) as PathNode,
+      oldValue,
+      newValue,
+      undefined,
+      undefined,
+      ancestors,
+    )
   }
 
   triggerPath(path: SignalPath): void {
     const token = this.resolvePath(path) as PathNode
-    const value = getAtPath(this.readCachedValue(), token.path)
-    this.#notifyPath(token, value, value)
+    const ancestors: unknown[] = []
+    const value = getAtPath(this.readCachedValue(), token.path, 0, ancestors)
+    this.#notifyPath(
+      token,
+      value,
+      value,
+      [...(this.#aliasPaths(value) ?? [])],
+      undefined,
+      ancestors,
+    )
   }
 
   #notifyPath(
@@ -370,31 +503,65 @@ export class SignalHandle<T> extends SignalBase<T> {
     newValue: unknown,
     extraTokens?: readonly PathNode[],
     newContainers?: readonly PathNode[],
+    ancestors?: readonly unknown[],
   ): void {
     if (!this.disposed) {
-      this.runtime.triggerDependencies(
-        this.#affectedNodes(token, undefined, extraTokens, newContainers),
-        {
-          key: token.key,
-          newValue,
-          oldValue,
-          path: token.path,
-          target: this,
-          type: 'set',
-        },
-      )
+      const changed = new Set([token, ...(extraTokens ?? [])])
+      const nodes = new Set<ReactiveNodeId>()
+      let canonical: PathNode | undefined = this.#pathRoot
+      for (let i = 0; ancestors && i < ancestors.length; i++) {
+        for (const prefix of this.#aliasPaths(ancestors[i]) ?? []) {
+          if (prefix === canonical) continue
+          // Each prefix is the same object. Follow only already-resolved trie edges.
+          this.#addDescendantObservers(prefix, nodes)
+          let edge: PathNode | undefined = prefix
+          for (let j = i; edge && j < token.path.length; j++) {
+            if (edge.descendants !== undefined) nodes.add(edge.descendants)
+            edge = edge.children.get(token.path[j]!)
+          }
+          if (edge) changed.add(edge)
+        }
+        canonical = canonical?.children.get(token.path[i]!)
+      }
+      for (const path of changed) {
+        for (const id of this.#affectedNodes(path, undefined, newContainers)) nodes.add(id)
+        // Subscribers recollect these identities on their next read.
+        if (oldValue !== newValue || ancestors) this.#forgetBindings(path)
+      }
+      this.runtime.triggerDependencies([...nodes], {
+        key: token.key,
+        newValue,
+        oldValue,
+        path: token.path,
+        target: this,
+        type: 'set',
+      })
       scalarBridge.__rue_s__?.(this, true)
     }
+  }
+
+  #addDescendantObservers(prefix: PathNode, nodes: Set<ReactiveNodeId>): void {
+    for (let node: PathNode | undefined = prefix; node; node = node.parent)
+      if (node.descendants !== undefined) nodes.add(node.descendants)
+  }
+
+  #forgetBindings(node: PathNode): void {
+    node.aliases?.delete(node)
+    node.aliases = undefined
+    for (const child of node.children.values()) this.#forgetBindings(child)
   }
 
   dispose(): void {
     if (this.disposed) return
     super.dispose()
+    this.#objects = undefined
     const release = (node: PathNode): void => {
       if (node.exact !== undefined) this.runtime.removeReactiveNode(node.exact)
       if (node.descendants !== undefined) this.runtime.removeReactiveNode(node.descendants)
       node.exact = node.descendants = undefined
       for (const child of node.children.values()) release(child)
+      node.aliases?.delete(node)
+      node.aliases = undefined
       node.children.clear()
     }
     if (this.#pathRoot) release(this.#pathRoot)
@@ -403,11 +570,35 @@ export class SignalHandle<T> extends SignalBase<T> {
   }
 
   protected override notify(oldValue: T, newValue: T): void {
+    // Rebind traversed prefixes even when a replacement leaves the observed leaf equal.
+    const compare = (token: PathNode): boolean => {
+      let node = this.#rootPath
+      let previous: any = oldValue
+      let next: any = newValue
+      let changedChain = false
+      this.#bind(node, next)
+      for (const key of token.path) {
+        if (!changedChain && Object.is(previous, next)) return false
+        changedChain ||= previous == null || next == null
+        try {
+          previous = previous?.[key]
+        } catch {
+          changedChain = true
+          previous = undefined
+        }
+        try {
+          next = next?.[key]
+        } catch {
+          changedChain = true
+          next = undefined
+        }
+        node = node.children.get(key)!
+        this.#bind(node, next)
+      }
+      return changedChain || !Object.is(previous, next)
+    }
     this.runtime.triggerDependencies(
-      this.#affectedNodes(
-        this.#pathRoot,
-        oldValue !== newValue ? path => pathValuesDiffer(oldValue, newValue, path) : undefined,
-      ),
+      this.#affectedNodes(this.#pathRoot, oldValue !== newValue ? compare : undefined),
       {
         key: 'value',
         newValue,
@@ -421,8 +612,7 @@ export class SignalHandle<T> extends SignalBase<T> {
   }
   #affectedNodes(
     changed = this.#pathRoot,
-    valueChanged?: (path: readonly PropertyKey[]) => boolean,
-    extraTokens?: readonly PathNode[],
+    valueChanged?: (node: PathNode) => boolean,
     newContainers?: readonly PathNode[],
   ): ReactiveNodeId[] {
     const nodes = [this.node]
@@ -433,7 +623,7 @@ export class SignalHandle<T> extends SignalBase<T> {
       if (this.runtime.graph.subscriberCount(id) === 0) {
         this.runtime.removeReactiveNode(id)
         token[kind] = undefined
-      } else if (valueChanged === undefined || valueChanged(token.path)) nodes.push(id)
+      } else if (valueChanged === undefined || valueChanged(token)) nodes.push(id)
     }
     const visit = (token: PathNode): void => {
       add(token, 'exact')
@@ -442,9 +632,6 @@ export class SignalHandle<T> extends SignalBase<T> {
     }
     if (newContainers) for (const container of newContainers) add(container, 'exact')
     visit(changed)
-    if (extraTokens !== undefined) {
-      for (const extra of extraTokens) visit(extra)
-    }
     for (let parent = changed.parent; parent; parent = parent.parent) add(parent, 'descendants')
     return nodes
   }

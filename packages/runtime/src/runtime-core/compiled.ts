@@ -203,13 +203,7 @@ export const _$compiledReadPath = (
     token = state.resolvePath(path.keys)
     path.tokens.set(state, token)
   }
-  state.trackPath(token, includeDescendantChanges)
-  let value: any = state.peek()
-  for (let index = 0; index < path.keys.length; index++) {
-    if (value == null && path.optional[index]) return undefined
-    value = value[path.keys[index]!]
-  }
-  return value
+  return state.readTrackedPath(token, includeDescendantChanges, path.optional)
 }
 
 /** A captured JS reference: parent and key are evaluated once, before the RHS. */
@@ -217,12 +211,14 @@ interface CompiledStateReference {
   state: SignalHandle<unknown>
   path: readonly PropertyKey[]
   value: any
+  ancestors: readonly unknown[]
   parent?: any
   key?: PropertyKey
 }
 export const _$compiledStateRoot = (state: SignalHandle<unknown>): CompiledStateReference => ({
   state,
   path: [],
+  ancestors: [],
   value: state.peek(),
 })
 
@@ -235,11 +231,13 @@ const statePropertyKey = (key: PropertyKey): PropertyKey =>
 export const _$compiledStateMember = (reference: CompiledStateReference) => {
   // Resolve the parent before the next computed-key expression runs.
   const parent = reference.value
+  const ancestors = [...reference.ancestors, parent]
   return (inputKey: PropertyKey): CompiledStateReference => {
     let key: PropertyKey
     return {
       state: reference.state,
       parent,
+      ancestors,
       get key() {
         return inputKey
       },
@@ -267,15 +265,21 @@ export const _$compiledStateMember = (reference: CompiledStateReference) => {
               parent[key] = next
             },
             parent,
+            reference.ancestors,
           )
           return
         }
         parent[key] = next
         if (descriptor && 'value' in descriptor && Object.is(descriptor.value, next)) return
         batch(() => {
-          reference.state.notifyPathMutation(path, descriptor?.value, next)
+          reference.state.notifyPathMutation(path, descriptor?.value, next, ancestors)
           if (length !== undefined && parent.length !== length)
-            reference.state.notifyPathMutation([...reference.path, 'length'], length, parent.length)
+            reference.state.notifyPathMutation(
+              [...reference.path, 'length'],
+              length,
+              parent.length,
+              ancestors,
+            )
         })
       },
     }
@@ -289,7 +293,7 @@ export const _$compiledStateDelete = (reference: CompiledStateReference): boolea
   const result = delete parent[key]
   if (existed && result) {
     const path = reference.path.slice(0, -1)
-    reference.state.notifyPathMutation([...path, key], undefined, undefined)
+    reference.state.notifyPathMutation([...path, key], undefined, undefined, reference.ancestors)
   }
   return result
 }
@@ -303,6 +307,7 @@ export const _$compiledStateMutator = (reference: CompiledStateReference, method
       reference.path,
       () => Reflect.apply(fn, target, args),
       target,
+      reference.ancestors,
     )
 }
 
