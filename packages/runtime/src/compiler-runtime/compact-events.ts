@@ -12,6 +12,7 @@ type DelegatedTarget = EventTarget & { parentNode?: Node | null }
 type DelegatedRegistration = {
   read: CompiledDelegatedHandlerRead
   root: EventTarget
+  movable: boolean
   type: string
   next?: DelegatedRegistration
 }
@@ -22,9 +23,11 @@ type DelegatedHandlerTarget = EventTarget & {
   [delegatedHandlers]?: DelegatedRegistration
   [delegatedDispatchers]?: Map<string, EventListener>
 }
-const roots = /* @__PURE__ */ new WeakMap<EventTarget, Map<string, EventListener>>()
+const roots = /* @__PURE__ */ new WeakMap<
+  EventTarget,
+  Map<string, { listener: EventListener; count: number }>
+>()
 const ownerlessListenerRoots = /* @__PURE__ */ new WeakMap<EventTarget, EventTarget>()
-const armedRoots = /* @__PURE__ */ new WeakMap<Event, Set<EventTarget>>()
 
 const readHandler = (target: EventTarget, type: string): DelegatedRegistration | undefined => {
   let registration = (target as DelegatedHandlerTarget)[delegatedHandlers]
@@ -57,7 +60,7 @@ const invoke = (event: Event, target: EventTarget, read: CompiledDelegatedHandle
 
 const eventPath = (event: Event, root: EventTarget): EventTarget[] => {
   const composed = typeof event.composedPath === 'function' ? event.composedPath() : []
-  if (composed.length > 0 && composed.includes(root)) return composed
+  if (composed.length > 0) return composed
 
   const path: EventTarget[] = []
   let current = event.target as DelegatedTarget | null
@@ -79,12 +82,11 @@ const ensureTargetDispatcher = (target: EventTarget, type: string): void => {
 
   const listener: EventListener = event => {
     const registration = readHandler(target, type)
-    if (
-      !registration ||
-      !armedRoots.get(event)?.has(registration.root) ||
-      !eventPath(event, registration.root).includes(registration.root)
-    ) {
-      return
+    if (!registration) return
+    const path = eventPath(event, registration.root)
+    if (!path.includes(registration.root)) {
+      // A moved binding travels with its element. A removed element has no container on the path.
+      if (!registration.movable || path.indexOf(target) + 1 >= path.length) return
     }
     invoke(event, target, registration.read)
   }
@@ -94,9 +96,6 @@ const ensureTargetDispatcher = (target: EventTarget, type: string): void => {
 
 const dispatch = (root: EventTarget, type: string, event: Event): void => {
   formControlEventTrackerHolder[formControlEventTrackerKey]?.(event)
-  let armed = armedRoots.get(event)
-  if (!armed) armedRoots.set(event, (armed = new Set()))
-  armed.add(root)
   for (const target of eventPath(event, root)) {
     const registration = readHandler(target, type)
     if (registration?.root === root) {
@@ -151,17 +150,30 @@ const registerCompiledDelegateEvent = (
   const registration: DelegatedRegistration = {
     read,
     root: listenerRoot,
+    movable: disposable,
     type,
     next: handlerTarget[delegatedHandlers],
   }
   handlerTarget[delegatedHandlers] = registration
-  let fallbackListener: EventListener | undefined
+  let rootListeners = roots.get(listenerRoot)
+  if (!rootListeners) roots.set(listenerRoot, (rootListeners = new Map()))
+  let shared = rootListeners.get(type)
+  if (!shared) {
+    const listener: EventListener = event => dispatch(listenerRoot, type, event)
+    shared = { listener, count: 0 }
+    rootListeners.set(type, shared)
+    listenerRoot.addEventListener(type, listener, true)
+  }
+  shared.count++
   let disposed = false
   const dispose = disposable
     ? () => {
+        if (disposed) return
         disposed = true
-        if (fallbackListener && canListen(target))
-          target.removeEventListener(type, fallbackListener)
+        if (--shared.count === 0) {
+          listenerRoot.removeEventListener(type, shared.listener, true)
+          rootListeners.delete(type)
+        }
         let current = handlerTarget[delegatedHandlers]
         if (current === registration) handlerTarget[delegatedHandlers] = registration.next
         else {
@@ -188,22 +200,9 @@ const registerCompiledDelegateEvent = (
     listenerRoot !== target
   ) {
     queueMicrotask(() => {
-      if (disposed || listenerRoot.contains(target) || !canListen(target)) return
-      fallbackListener = event => invoke(event, target, read)
-      target.addEventListener(type, fallbackListener)
+      if (!disposed) ensureTargetDispatcher(target, type)
     })
   }
-
-  let rootListeners = roots.get(listenerRoot)
-  if (!rootListeners) {
-    rootListeners = new Map()
-    roots.set(listenerRoot, rootListeners)
-  }
-  if (rootListeners.has(type)) return dispose
-
-  const listener: EventListener = event => dispatch(listenerRoot, type, event)
-  rootListeners.set(type, listener)
-  listenerRoot.addEventListener(type, listener, true)
   return dispose
 }
 
