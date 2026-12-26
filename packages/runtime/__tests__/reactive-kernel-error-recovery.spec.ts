@@ -9,6 +9,7 @@ import {
   nextTick,
   setReactiveScheduling,
   signal,
+  untrack,
 } from '../src/reactivity/index'
 import { createReactiveKernel } from '../src/runtime-core/reactive-kernel/index'
 
@@ -23,6 +24,38 @@ afterEach(() => {
 })
 
 describe('reactive-kernel error recovery, self-write guard, and nextTick cancellation', () => {
+  it('restores kernel tracking after nested untrack throws without a scalar bridge', ({
+    onTestFinished,
+  }) => {
+    setReactiveScheduling('sync')
+    const skipped = signal(0)
+    const tracked = signal(0)
+    const seen: number[] = []
+    const bridge = globalThis as typeof globalThis & { __rue_su__?: unknown }
+    const original = Object.getOwnPropertyDescriptor(bridge, '__rue_su__')
+    delete bridge.__rue_su__
+    onTestFinished(() => {
+      if (original) Object.defineProperty(bridge, '__rue_su__', original)
+      skipped.dispose()
+      tracked.dispose()
+    })
+    const sub = effect(() => {
+      expect(() =>
+        untrack(() =>
+          untrack(() => {
+            skipped.get()
+            throw new Error('inner')
+          }),
+        ),
+      ).toThrow('inner')
+      seen.push(tracked.get())
+    })
+    onTestFinished(() => sub.dispose())
+    skipped.set(1)
+    tracked.set(1)
+    expect(seen).toEqual([0, 1])
+  })
+
   it('isolates sync sibling effects when an earlier effect throws and rethrows the first error (BUG-RX-01)', () => {
     setReactiveScheduling('sync')
     const source = signal(0)

@@ -15,6 +15,32 @@ export interface SignalOptions<T> {
   readonly equals?: EqualityComparator<T>
 }
 
+function notifyRoot<T>(
+  runtime: ReactiveEffectRuntimeStorage,
+  node: ReactiveNodeId,
+  target: object,
+  oldValue: T,
+  newValue: T,
+): void {
+  try {
+    effects.effectTriggerDependency(runtime, node, {
+      key: 'value',
+      oldValue,
+      newValue,
+      path: [],
+      target,
+      type: 'set',
+    })
+  } catch (kernelError) {
+    // Give scalar readers the write while preserving the first notification error.
+    try {
+      scalarBridge.__rue_s__?.(target, true)
+    } catch {}
+    throw kernelError
+  }
+  scalarBridge.__rue_s__?.(target, true)
+}
+
 /** Root signal operations shared by compiler handles and path-aware public handles. */
 export class SignalBase<T> {
   declare private readonly _equals: EqualityComparator<T>
@@ -89,15 +115,7 @@ export class SignalBase<T> {
   }
 
   protected notify(oldValue: T, newValue: T): void {
-    effects.effectTriggerDependency(this.kernel, this.node, {
-      key: 'value',
-      newValue,
-      oldValue,
-      path: [],
-      target: this,
-      type: 'set',
-    })
-    scalarBridge.__rue_s__?.(this, true)
+    notifyRoot(this.kernel, this.node, this, oldValue, newValue)
   }
 }
 
@@ -114,17 +132,7 @@ export const createRootSignal = <T>(
   const node = graphCreateDependencyNode(runtime.graph)
   const equals = options?.equals ?? Object.is
   const notify = (oldValue: T, newValue: T) => {
-    if (!disposed) {
-      effects.effectTriggerDependency(runtime, node, {
-        key: 'value',
-        oldValue,
-        newValue,
-        path: [],
-        target: handle,
-        type: 'set',
-      })
-      scalarBridge.__rue_s__?.(handle, true)
-    }
+    if (!disposed) notifyRoot(runtime, node, handle, oldValue, newValue)
   }
   const handle: RootSignalHandle<T> = {
     __rue_signal_id__: effects.effectAllocateSignalId(runtime),

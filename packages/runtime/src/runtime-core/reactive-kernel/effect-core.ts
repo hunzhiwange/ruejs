@@ -134,7 +134,7 @@ export function createReactiveEffectRuntimeStorage(
   const state = stateCore.createReactiveRuntimeStateStorage()
   const graph = graphCore.createGraphStorage()
   const warn = options.warn
-  return {
+  const storage: ReactiveEffectRuntimeStorage = {
     effects: new Map(),
     watcherCleanups: new Map(),
     watcherHandlerEffectIds: [],
@@ -144,9 +144,9 @@ export function createReactiveEffectRuntimeStorage(
     onErrorCaptured: options.onErrorCaptured,
     onRenderTriggered: options.onRenderTriggered,
     warn,
-    untrack: callback =>
-      stateCore.stateRunUntracked(state, () => graphCore.graphRunUntracked(graph, callback)),
+    untrack: callback => effectUntrack(storage, callback),
   }
+  return storage
 }
 export function effectCurrentEffectId(storage: ReactiveEffectRuntimeStorage): number | undefined {
   return storage.state.currentEffectId
@@ -427,6 +427,7 @@ function flushScalarComputeds(
     __rue_s_has__?: (source: object) => boolean
     __rue_su__?: <T>(callback: () => T) => T
   }
+  let failure: { error: unknown } | undefined
   for (const [node, handle, effectId, prevVersion] of pending) {
     if (!storage.scalarComputeds?.has(node)) continue
     if (!scalarBridge.__rue_s_has__?.(handle)) {
@@ -441,13 +442,19 @@ function flushScalarComputeds(
         else effectRunEffect(storage, effectId)
       }
       shouldNotify = graphCore.graphValueVersionOf(storage.graph, node) !== prevVersion
-    } catch {
+    } catch (error) {
+      failure ??= { error }
       shouldNotify = true
     }
     if (shouldNotify) {
-      scalarBridge.__rue_s__?.(handle, true)
+      try {
+        scalarBridge.__rue_s__?.(handle, true)
+      } catch (error) {
+        failure ??= { error }
+      }
     }
   }
+  if (failure) throw failure.error
 }
 
 function scheduleWithScalarFlush(

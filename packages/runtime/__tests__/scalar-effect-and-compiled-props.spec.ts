@@ -10,11 +10,96 @@ import {
   _$compiledScalarSignal,
   _$compiledScalarText,
 } from '../src/compiler-runtime/scalar-reactivity'
-import { effect, setReactiveScheduling } from '../src/runtime-core/compiled'
+import {
+  computed,
+  effect,
+  ref,
+  setReactiveScheduling,
+  signal,
+  untrack,
+} from '../src/reactivity/index'
 
 afterEach(() => {
   setReactiveScheduling('frame')
   document.body.innerHTML = ''
+})
+
+describe('kernel and scalar notification bridge', () => {
+  it('updates scalar text even when a kernel effect throws', ({ onTestFinished }) => {
+    setReactiveScheduling('sync')
+    const source = signal(0)
+    const sub = effect(() => {
+      if (source.get() === 1) throw new Error('kernel failure')
+    })
+    const text = document.createTextNode('')
+    const root = _$compiledScalarRoot(() => {
+      _$compiledScalarText(text, () => source.get())
+      return [text, text]
+    })
+    root.__rue_compiled_mount(document.body)
+    onTestFinished(() => {
+      root.dispose()
+      sub.dispose()
+      source.dispose()
+    })
+    expect(text.data).toBe('0')
+    expect(() => source.set(1)).toThrow('kernel failure')
+    expect(text.data).toBe('1')
+    source.set(2)
+    expect(text.data).toBe('2')
+  })
+
+  it('flushes sibling computed readers after a scalar subscriber throws', ({ onTestFinished }) => {
+    setReactiveScheduling('sync')
+    const source = ref(0)
+    const doubled = computed(() => source.value * 2)
+    const offset = computed(() => source.value + 5)
+    const first = _$compiledScalarEffect(() => {
+      if (doubled.value === 2) throw new Error('scalar failure')
+    })
+    const seen: number[] = []
+    const second = _$compiledScalarEffect(() => {
+      seen.push(offset.value)
+    })
+    onTestFinished(() => {
+      first.dispose()
+      second.dispose()
+      doubled.dispose()
+      offset.dispose()
+      source.dispose()
+    })
+    expect(() => {
+      source.value = 1
+    }).toThrow('scalar failure')
+    expect(seen).toEqual([5, 6])
+    source.value = 2
+    expect(seen).toEqual([5, 6, 7])
+  })
+
+  it('restores scalar tracking across nested and throwing untrack calls', ({ onTestFinished }) => {
+    const skipped = ref(0)
+    const tracked = ref(0)
+    const seen: number[] = []
+    const sub = _$compiledScalarEffect(() => {
+      untrack(() => {
+        expect(() =>
+          untrack(() => {
+            throw new Error('inner')
+          }),
+        ).toThrow('inner')
+        return skipped.value
+      })
+      seen.push(tracked.value)
+    })
+    onTestFinished(() => {
+      sub.dispose()
+      tracked.dispose()
+      skipped.dispose()
+    })
+    skipped.value = 1
+    tracked.value = 1
+    expect(seen).toEqual([0, 1])
+  })
 })
 
 describe('scalar reactivity disposal guard (BUG-RX-07)', () => {

@@ -462,7 +462,9 @@ export const _$compiledText = (node: CompiledTextTarget, read: () => unknown): E
 export const batch = <T>(callback: () => T): T => effects.effectBatch(reactiveRuntime(), callback)
 export const untrack = <T>(callback: () => T): T => {
   const runtime = peekSharedReactiveStorage()
-  return runtime === undefined ? callback() : runtime.untrack(callback)
+  if (runtime) return runtime.untrack(callback)
+  const untrackScalar = scalarBridge.__rue_su__
+  return untrackScalar ? untrackScalar(callback) : callback()
 }
 
 export const onCleanup = (cleanup: EffectCleanup): void => {
