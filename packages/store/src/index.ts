@@ -22,7 +22,7 @@ Store 架构概述
 - 响应式：底层直接复用 Rue 现有 signal/computed/watchEffect，避免重复造轮子。
 - 变更入口：提供 $patch/$set/$reset/$subscribe，既保留集中管理体验，也补上细粒度路径更新能力。
 */
-import { batch, computed, signal, watchEffect } from '@rue-js/rue'
+import { batch, computed, signal, triggerRef, watchEffect } from '@rue-js/rue'
 
 /** Store 状态树，要求顶层是可枚举的对象结构。 */
 export type StateTree = Record<string, any>
@@ -205,16 +205,26 @@ type QueryStoreBinding = {
   lastSerializedByKey: Map<string, string | null>
   observedSerializedByKey: Map<string, string | null>
   scheduleStateByKey: Map<string, QueryFieldScheduleState>
-  skipNextSubscription: boolean
 }
 
 // 按 Rue 渲染容器及 SSR 渲染上下文隔离 store root，保证多应用与并发 SSR 不会互相串用状态。
 const storeOwners = new WeakMap<StoreRoot, ReturnType<typeof createOwner>>()
 const __storeRootByContainer = new WeakMap<object, StoreRoot>()
+// 显式 root 调用栈：在 setup、action、getter 与插件执行期间优先解析当前 store 所属 root。
+const storeRootStack: StoreRoot[] = []
 // 组件树级 StoreRootContext，与 appTarget 协同隔离多应用和并发 SSR。
 const StoreRootContext = createContext<StoreRoot | null>(null)
 // 进程级活动 root：非 SSR 且没有当前容器/owner 时，useStoreRoot 会回退到最近 install 的 root。
 let __activeStoreRoot: StoreRoot | null = null
+
+const withStoreRoot = <T>(root: StoreRoot, fn: () => T): T => {
+  storeRootStack.push(root)
+  try {
+    return fn()
+  } finally {
+    storeRootStack.pop()
+  }
+}
 
 const isServerRendering = () => {
   const count = (globalThis as Record<string, unknown>).__rue_is_server_rendering__
@@ -290,6 +300,9 @@ const asWritableSource = (value: RefLike): SignalHandle<unknown> => {
     peek: () => untrack(() => readReactiveValue(value)),
     set: (next: unknown) => {
       value.value = next
+    },
+    trigger: () => {
+      triggerRef(value)
     },
   } as SignalHandle<unknown>
 }
@@ -399,20 +412,27 @@ export const parseAsJson = <T>() =>
     },
   })
 
+const isCloneableClassInstance = (value: object): boolean => {
+  if (isRef(value) || isSignalHandleLike(value)) {
+    return false
+  }
+  return Object.prototype.toString.call(value) === '[object Object]'
+}
+
 const cloneValue = <T>(value: T, seen = new WeakMap<object, unknown>()): T => {
   // 深拷贝用于初始状态快照、订阅快照和 patch 隔离，避免外部引用反向修改 store。
-  if (!isObjectLike(value)) {
+  if (typeof value !== 'object' || value === null) {
     return value
   }
 
-  if (seen.has(value as object)) {
+  if (seen.has(value)) {
     // 支持循环引用，保证 clone 过程不会无限递归。
-    return seen.get(value as object) as T
+    return seen.get(value) as T
   }
 
   if (Array.isArray(value)) {
     const next: unknown[] = []
-    seen.set(value as object, next)
+    seen.set(value, next)
     value.forEach(item => {
       next.push(cloneValue(item, seen))
     })
@@ -424,17 +444,85 @@ const cloneValue = <T>(value: T, seen = new WeakMap<object, unknown>()): T => {
     return new Date(value.getTime()) as T
   }
 
-  if (!isPlainObject(value)) {
-    // 非普通对象按引用保留，避免破坏类实例、Map、Set 等对象的行为。
+  if (value instanceof RegExp) {
+    const next = new RegExp(value.source, value.flags)
+    next.lastIndex = value.lastIndex
+    return next as T
+  }
+
+  if (value instanceof Set) {
+    const next = new Set<unknown>()
+    seen.set(value, next)
+    value.forEach(item => {
+      next.add(cloneValue(item, seen))
+    })
+    return next as T
+  }
+
+  if (value instanceof Map) {
+    const next = new Map<unknown, unknown>()
+    seen.set(value, next)
+    value.forEach((entryValue, entryKey) => {
+      next.set(cloneValue(entryKey, seen), cloneValue(entryValue, seen))
+    })
+    return next as T
+  }
+
+  if (typeof URL !== 'undefined' && value instanceof URL) {
+    return new URL(value.href) as T
+  }
+
+  if (typeof URLSearchParams !== 'undefined' && value instanceof URLSearchParams) {
+    return new URLSearchParams(value.toString()) as T
+  }
+
+  if (value instanceof ArrayBuffer) {
+    return value.slice(0) as T
+  }
+
+  if (ArrayBuffer.isView(value)) {
+    const buffer = value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)
+    if (value instanceof DataView) {
+      return new DataView(buffer) as T
+    }
+    const TypedArrayCtor = value.constructor as new (buf: ArrayBuffer) => unknown
+    return new TypedArrayCtor(buffer) as T
+  }
+
+  if (!isPlainObject(value) && !isCloneableClassInstance(value)) {
+    // 宿主对象、带内部槽位的对象或响应式句柄按引用保留。
     return value
   }
 
   const next = Object.create(Object.getPrototypeOf(value)) as Record<string, unknown>
-  seen.set(value as object, next)
+  seen.set(value, next)
   Object.keys(value).forEach(key => {
-    next[key] = cloneValue((value as Record<string, unknown>)[key], seen)
+    Object.defineProperty(next, key, {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value: cloneValue((value as Record<string, unknown>)[key], seen),
+    })
   })
   return next as T
+}
+
+const shallowCopyContainer = (value: unknown, nextKey: string | number): any => {
+  if (Array.isArray(value)) {
+    return value.slice()
+  }
+  if (isPlainObject(value)) {
+    const copy = Object.create(Object.getPrototypeOf(value)) as Record<string, unknown>
+    Object.keys(value).forEach(key => {
+      copy[key] = value[key]
+    })
+    return copy
+  }
+  if (isObjectLike(value)) {
+    // 类实例等非普通对象保留原实例，配合 source.trigger 触发响应式通知。
+    return value
+  }
+  return typeof nextKey === 'number' ? [] : {}
 }
 
 const readPath = (value: any, keys: Array<string | number>): any =>
@@ -448,15 +536,21 @@ const writePath = (
     source.set(value)
     return
   }
-  const root = cloneValue(source.peek()) ?? (typeof keys[0] === 'number' ? [] : {})
+  const prevRoot = source.peek()
+  const root = shallowCopyContainer(prevRoot, keys[0]!)
   let current = root
   for (let index = 0; index < keys.length - 1; index++) {
     const key = keys[index]!
-    current[key] ??= typeof keys[index + 1] === 'number' ? [] : {}
-    current = current[key]
+    const nextKey = keys[index + 1]!
+    const nextChild = shallowCopyContainer(current[key], nextKey)
+    current[key] = nextChild
+    current = nextChild
   }
   current[keys[keys.length - 1]!] = value
   source.set(root)
+  if (Object.is(prevRoot, root) && typeof source.trigger === 'function') {
+    source.trigger()
+  }
 }
 
 const normalizePath = (path: StorePath): Array<string | number> =>
@@ -665,7 +759,7 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
   }
 
   const applyLocationToStore = (binding: QueryStoreBinding) => {
-    // URL -> store：读取当前 query，把可解析字段批量 patch 到 store 状态。
+    // URL -> store：读取当前 query，先刷新各字段基线再批量写入 store，避免吞掉同 tick 内的用户改动。
     const currentUrl = readCurrentUrl()
     if (!currentUrl) {
       return
@@ -675,19 +769,26 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
     const updates: Array<{ path: NormalizedStorePath; value: unknown }> = []
 
     binding.fields.forEach(field => {
-      const next = readQueryValue(field.parser, params.get(field.queryKey))
-      if (!next.hasValue) {
-        // 没有 query 值且 parser 没有默认值时，不主动修改 store。
-        return
+      const scheduleState = binding.scheduleStateByKey.get(field.queryKey)
+      if (scheduleState) {
+        scheduleState.dueAt = null
       }
 
       const currentValue = binding.store.getPath(field.path)
+      const next = readQueryValue(field.parser, params.get(field.queryKey))
+      if (!next.hasValue) {
+        // 没有 query 值且 parser 没有默认值时，保留 store 当前值作为基线。
+        const serialized = resolveQueryFieldSerializedValue(field, currentValue)
+        binding.lastSerializedByKey.set(field.queryKey, serialized)
+        binding.observedSerializedByKey.set(field.queryKey, serialized)
+        return
+      }
+
       if (areQueryValuesEqual(field.parser, currentValue, next.value)) {
         // 状态已与 URL 一致，只刷新序列化记录，避免后续误判为脏字段。
-        binding.lastSerializedByKey.set(
-          field.queryKey,
-          resolveQueryFieldSerializedValue(field, currentValue),
-        )
+        const serialized = resolveQueryFieldSerializedValue(field, currentValue)
+        binding.lastSerializedByKey.set(field.queryKey, serialized)
+        binding.observedSerializedByKey.set(field.queryKey, serialized)
         return
       }
 
@@ -695,38 +796,17 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
         path: field.path,
         value: cloneValue(next.value),
       })
-      binding.lastSerializedByKey.set(
-        field.queryKey,
-        resolveQueryFieldSerializedValue(field, next.value),
-      )
+      const serialized = resolveQueryFieldSerializedValue(field, next.value)
+      binding.lastSerializedByKey.set(field.queryKey, serialized)
+      binding.observedSerializedByKey.set(field.queryKey, serialized)
     })
 
     if (updates.length === 0) {
-      // 没有需要写入 state 的字段时，仍同步观测值，建立 URL 和 store 的基线。
-      binding.fields.forEach(field => {
-        const currentValue = binding.store.getPath(field.path)
-        const serialized = resolveQueryFieldSerializedValue(field, currentValue)
-        binding.lastSerializedByKey.set(field.queryKey, serialized)
-        binding.observedSerializedByKey.set(field.queryKey, serialized)
-      })
       return
     }
 
-    if (binding.unsubscribe) {
-      // 由 URL 回写 store 时会触发订阅；标记后让订阅跳过反向写 URL。
-      binding.skipNextSubscription = true
-    }
     batch(() => {
       updates.forEach(update => binding.store.set(update.path, update.value))
-    })
-
-    binding.fields.forEach(field => {
-      // patch 完成后以真实 state 为准刷新提交值和观测值。
-      const currentValue = binding.store.getPath(field.path)
-      const serialized = resolveQueryFieldSerializedValue(field, currentValue)
-      binding.lastSerializedByKey.set(field.queryKey, serialized)
-      binding.observedSerializedByKey.set(field.queryKey, serialized)
-      binding.scheduleStateByKey.get(field.queryKey)!.dueAt = null
     })
   }
 
@@ -919,7 +999,6 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
       lastSerializedByKey: new Map(),
       observedSerializedByKey: new Map(),
       scheduleStateByKey: new Map(),
-      skipNextSubscription: false,
     }
 
     fields.forEach(field => {
@@ -943,32 +1022,24 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
     })
 
     binding.unsubscribe = store.subscribe(() => {
-      if (binding.skipNextSubscription) {
-        // URL 回写造成的订阅只同步观测值，不再触发 URL 写入。
-        binding.skipNextSubscription = false
-        binding.fields.forEach(field => {
-          const serialized = resolveQueryFieldSerializedValue(field, store.getPath(field.path))
-          binding.observedSerializedByKey.set(field.queryKey, serialized)
-          binding.scheduleStateByKey.get(field.queryKey)!.dueAt = null
-        })
-        return
-      }
-
       const now = Date.now()
       let sawDirtyField = false
 
       binding.fields.forEach(field => {
-        // 订阅触发时比较当前序列化值与上次观测值，只调度真正变化的字段。
+        // 订阅触发时按字段比较当前序列化值与观测值/已提交值，仅跳过未改动的字段。
         const nextSerialized = resolveQueryFieldSerializedValue(field, store.getPath(field.path))
         const observed = binding.observedSerializedByKey.get(field.queryKey) ?? null
+        const committed = binding.lastSerializedByKey.get(field.queryKey) ?? null
+        const scheduleState = binding.scheduleStateByKey.get(field.queryKey)!
         if (observed === nextSerialized) {
+          if (committed === nextSerialized) {
+            scheduleState.dueAt = null
+          }
           return
         }
 
         binding.observedSerializedByKey.set(field.queryKey, nextSerialized)
 
-        const committed = binding.lastSerializedByKey.get(field.queryKey) ?? null
-        const scheduleState = binding.scheduleStateByKey.get(field.queryKey)!
         if (committed === nextSerialized) {
           scheduleState.dueAt = null
           return
@@ -1015,7 +1086,7 @@ const applyStorePlugin = (
   plugin: StorePlugin,
 ) => {
   // 插件可以返回属性描述符对象；这里按 descriptor 原样混入，保留 getter/setter。
-  const extension = plugin({ store, root, id })
+  const extension = withStoreRoot(root, () => plugin({ store, root, id }))
   if (!isObjectLike(extension)) {
     return
   }
@@ -1055,6 +1126,9 @@ export const attachStoreRoot = (root: StoreRoot) => {
 }
 
 const resolveCurrentStoreRoot = (): StoreRoot | null => {
+  if (storeRootStack.length > 0) {
+    return storeRootStack[storeRootStack.length - 1]!
+  }
   const fromContext = useContext(StoreRootContext)
   if (fromContext) {
     return fromContext
@@ -1117,12 +1191,16 @@ export const createStore = (): StoreRoot => {
     },
   }
 
+  runWithOwner(owner, () => {
+    provideContext(StoreRootContext, () => root)
+  })
   storeOwners.set(root, owner)
   return root
 }
 
 const createStoreInstance = (
   root: StoreRoot,
+  storeOwner: ReturnType<typeof createOwner>,
   id: string,
   input: DefineStoreOptions | SetupStoreFactory,
 ): StoreInstance => {
@@ -1132,6 +1210,7 @@ const createStoreInstance = (
   const state = signal<StateTree>({})
   const sources = new Map<string, SignalHandle<any>>()
   const owned = new Set<{ dispose(): void }>([state])
+  let disposed = false
   const defineStateProperty = (key: string, accessor: StateAccessor) => {
     stateAccessors.set(key, accessor)
     Object.defineProperty(store, key, {
@@ -1168,14 +1247,20 @@ const createStoreInstance = (
     const keys = normalizePath(path)
     if (!keys.length) return get()
     const source = sources.get(String(keys[0]))
+    if (disposed) {
+      return source ? readPath(source.get(), keys.slice(1)) : readPath(state.get(), keys)
+    }
     const cacheKey = JSON.stringify(keys)
     let value = pathValues.get(cacheKey)
     if (!value) {
-      value = runWithOwner(storeOwners.get(root)!, () =>
+      value = runWithOwner(storeOwner, () =>
         computed(() =>
           source ? readPath(source.get(), keys.slice(1)) : readPath(state.get(), keys),
         ),
-      )!
+      )
+      if (!value) {
+        return source ? readPath(source.get(), keys.slice(1)) : readPath(state.get(), keys)
+      }
       pathValues.set(cacheKey, value)
       owned.add(value)
     }
@@ -1239,11 +1324,11 @@ const createStoreInstance = (
     Object.keys(setupStore).forEach(key => {
       const value = setupStore[key]
       if (typeof value === 'function') {
-        // action 调用时绑定 this 到 store，保持两种 defineStore 形式的调用体验一致。
+        // action 调用时绑定 this 到 store 并压入所属 root，保证跨 store 调用不串 root。
         Object.defineProperty(store, key, {
           enumerable: true,
           configurable: true,
-          value: (...args: any[]) => value.apply(store, args),
+          value: (...args: any[]) => withStoreRoot(root, () => value.apply(store, args)),
         })
         return
       }
@@ -1290,8 +1375,8 @@ const createStoreInstance = (
       if (!getter) {
         return
       }
-      // getter 用 computed 包装，保持 Rue 响应式依赖追踪与缓存语义。
-      const value = computed(() => getter.call(store, store))
+      // getter 用 computed 包装，保持 Rue 响应式依赖追踪与缓存语义，同时绑定所属 root。
+      const value = computed(() => withStoreRoot(root, () => getter.call(store, store)))
       owned.add(value as unknown as EffectHandle)
       Object.defineProperty(store, key, {
         enumerable: true,
@@ -1305,11 +1390,11 @@ const createStoreInstance = (
       if (!action) {
         return
       }
-      // action 与函数式 store 一致，调用时以 store 作为 this。
+      // action 与函数式 store 一致，调用时以 store 作为 this 并绑定所属 root。
       Object.defineProperty(store, key, {
         enumerable: true,
         configurable: true,
-        value: (...args: any[]) => action.apply(store, args),
+        value: (...args: any[]) => withStoreRoot(root, () => action.apply(store, args)),
       })
     })
   }
@@ -1344,29 +1429,66 @@ const createStoreInstance = (
     }
     set([], cloneValue(nextState))
   }
-  const subscribe = (callback: StoreSubscription, options?: { immediate?: boolean }) => {
-    const owner = storeOwners.get(root)
-    if (owner === undefined) {
-      return () => {}
+  type SubscriberEntry = {
+    callback: StoreSubscription
+  }
+  const subscribers = new Set<SubscriberEntry>()
+  let subscriberStop: EffectHandle | null = null
+  const ensureSubscriberEffect = () => {
+    if (subscriberStop || disposed) {
+      return
     }
     let initialized = false
-    const stop = runWithOwner(owner, () =>
+    const stop = runWithOwner(storeOwner, () =>
       watchEffect(() => {
         const rawState = get()
-        const snapshot = untrack(() => cloneValue(rawState))
-        const shouldInvoke = initialized || options?.immediate
+        const shouldInvoke = initialized
         initialized = true
-        if (shouldInvoke) {
-          untrack(() => {
-            callback({ storeId: id }, snapshot)
-          })
+        if (!shouldInvoke || subscribers.size === 0) {
+          return
+        }
+        for (const entry of Array.from(subscribers)) {
+          if (disposed || !subscribers.has(entry)) {
+            continue
+          }
+          const snapshot = untrack(() => cloneValue(rawState))
+          try {
+            untrack(() => {
+              entry.callback({ storeId: id }, snapshot)
+            })
+          } catch {}
         }
       }),
-    ) as EffectHandle
-    stops.add(stop)
+    ) as EffectHandle | undefined
+    if (stop) {
+      subscriberStop = stop
+      stops.add(stop)
+    }
+  }
+  const subscribe = (callback: StoreSubscription, options?: { immediate?: boolean }) => {
+    if (disposed || storeOwners.get(root) === undefined) {
+      return () => {}
+    }
+    const entry: SubscriberEntry = { callback }
+    ensureSubscriberEffect()
+    subscribers.add(entry)
+    if (options?.immediate) {
+      const snapshot = untrack(() => cloneValue(get()))
+      try {
+        untrack(() => {
+          callback({ storeId: id }, snapshot)
+        })
+      } catch {}
+    }
     return () => {
-      stops.delete(stop)
-      stop.dispose()
+      if (!subscribers.delete(entry)) {
+        return
+      }
+      if (subscribers.size === 0 && subscriberStop) {
+        stops.delete(subscriberStop)
+        subscriberStop.dispose()
+        subscriberStop = null
+      }
     }
   }
   Object.defineProperties(store, {
@@ -1387,10 +1509,18 @@ const createStoreInstance = (
     $dispose: {
       configurable: true,
       value: () => {
+        if (disposed) {
+          return
+        }
+        disposed = true
+        subscribers.clear()
+        subscriberStop = null
         stops.forEach(stop => stop.dispose())
         stops.clear()
         owned.forEach(handle => handle.dispose())
         owned.clear()
+        pathValues.clear()
+        disposeOwner(storeOwner)
         root._s.delete(id)
       },
     },
@@ -1434,9 +1564,19 @@ export function defineStore<TStore extends StoreInstance = StoreInstance>(
       return existing as TStore
     }
 
-    const owner = storeOwners.get(targetRoot)
-    if (owner === undefined) throw new Error('Store root has been disposed')
-    const store = runWithOwner(owner, () => createStoreInstance(targetRoot, id, input))!
+    const rootOwner = storeOwners.get(targetRoot)
+    if (rootOwner === undefined) throw new Error('Store root has been disposed')
+    const storeOwner = createOwner()
+    adoptOwner(storeOwner, rootOwner)
+    let store: StoreInstance
+    try {
+      store = withStoreRoot(targetRoot, () =>
+        runWithOwner(storeOwner, () => createStoreInstance(targetRoot, storeOwner, id, input)),
+      )!
+    } catch (error) {
+      disposeOwner(storeOwner)
+      throw error
+    }
     targetRoot._s.set(id, store)
     return store as TStore
   }
