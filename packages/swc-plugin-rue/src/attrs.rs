@@ -1474,6 +1474,34 @@ fn spread_attr_value_expr(name: &str, value: Option<&JSXAttrValue>) -> Option<Ex
     }
 }
 
+fn emit_input_default(
+    stmts: &mut Vec<Stmt>,
+    target: &Ident,
+    opening: &JSXOpeningElement,
+    name: &str,
+    attr: &JSXAttr,
+) -> bool {
+    if !matches!(name, "defaultValue" | "defaultChecked")
+        || !matches!(&opening.name, JSXElementName::Ident(tag) if tag.sym == *"input")
+    {
+        return false;
+    }
+    if let Some(value) = spread_attr_value_expr(name, attr.value.as_ref()) {
+        if matches!(value, Expr::Lit(_)) {
+            push_expr_stmt(
+                stmts,
+                call_ident(
+                    "_$setProperty",
+                    vec![Expr::Ident(target.clone()), string_expr(name), value],
+                ),
+            );
+        } else {
+            emit_dynamic_property(stmts, target, name, &value);
+        }
+    }
+    true
+}
+
 fn build_merged_spread_expr(attrs: &[JSXAttrOrSpread]) -> Expr {
     if attrs.len() == 1
         && let JSXAttrOrSpread::SpreadElement(spread) = &attrs[0]
@@ -1634,6 +1662,9 @@ pub(crate) fn emit_compiled_attrs_for(
         if name == "key" || name == "__rue_static_template_id__" {
             continue;
         }
+        if emit_input_default(stmts, target, opening, name, attr) {
+            continue;
+        }
         match classify_dom_attr_with_shadows(vt, attr, &shadowed_names) {
             DomBindingClass::Static => {
                 emit_direct_static_attr(stmts, target, name, attr.value.as_ref())
@@ -1773,8 +1804,26 @@ pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpenin
         let attr_index = start_index + offset;
         if let JSXAttrOrSpread::JSXAttr(attr) = a {
             let name = jsx_attr_name(&attr.name).into_owned();
+            if emit_input_default(stmts, target, opening, &name, attr) {
+                continue;
+            }
             log::debug(&format!("attrs: handle name={}", name));
             if name == "key" || name == "__rue_static_template_id__" {
+                continue;
+            }
+            // A quoted live binding must not share the reflected attribute with its reset default.
+            if matches!(name.as_str(), "value" | "checked")
+                && matches!(&opening.name, JSXElementName::Ident(tag) if tag.sym == *"input")
+                && matches!(&attr.value, Some(JSXAttrValue::Str(_)))
+                && opening.attrs.iter().any(|other| match other {
+                    JSXAttrOrSpread::SpreadElement(_) => true,
+                    JSXAttrOrSpread::JSXAttr(other) => matches!(
+                        (name.as_str(), jsx_attr_name(&other.name).as_ref()),
+                        ("value", "defaultValue") | ("checked", "defaultChecked")
+                    ),
+                })
+            {
+                emit_direct_static_attr(stmts, target, &name, attr.value.as_ref());
                 continue;
             }
             match &attr.value {

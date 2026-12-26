@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { appendChild } from '../src/compiler-runtime/dom.browser'
 import { setFormControlValue } from '../src/compiler-runtime/form-controls'
 import { _$compiledSelectValue } from '../src/compiler-runtime/select-value'
-import { setDOMValue } from '../src/dom/props'
+import { patchDOMProps, setDOMProperty, setDOMValue } from '../src/dom/props'
 import { effect, setReactiveScheduling, signal } from '../src/runtime-core/compiled'
 import { mountCompiledFixture } from './compiled-component-test-utils'
 
@@ -296,4 +296,35 @@ describe('form controls: IME guard, option resync, and select clearing', () => {
     expect(lateSelect.selectedIndex).toBe(-1)
     expect(lateOpt.selected).toBe(false)
   })
+})
+
+it('updates native input reset defaults without replacing live edits', () => {
+  const form = document.createElement('form')
+  const text = document.createElement('input')
+  const box = document.createElement('input')
+  box.type = 'checkbox'
+  form.append(text, box)
+  setDOMProperty(text, 'defaultValue', 'hello')
+  setDOMProperty(box, 'defaultChecked', true)
+  expect([text.value, box.checked]).toEqual(['hello', true])
+  text.value = 'pinyin'
+  text.dispatchEvent(new CompositionEvent('compositionstart'))
+  box.checked = false
+  setDOMProperty(text, 'defaultValue', 'next')
+  expect([text.value, box.checked]).toEqual(['pinyin', false])
+  form.reset()
+  expect([text.value, box.checked]).toEqual(['next', true])
+  setDOMProperty(text, 'defaultValue', null)
+  setDOMProperty(box, 'defaultChecked', false)
+  expect([text.hasAttribute('value'), box.hasAttribute('checked')]).toEqual([false, false])
+})
+
+it('gives an explicitly empty controlled input priority over spread defaults', () => {
+  const form = document.createElement('form')
+  const input = document.createElement('input')
+  form.append(input)
+  patchDOMProps(input, { value: '', defaultValue: 'reset' })
+  expect(input.value).toBe('')
+  form.reset()
+  expect(input.value).toBe('reset')
 })

@@ -458,6 +458,13 @@ export const setFormControlValue = (
   }
   if (element.value !== undefined) {
     const nextValue = value == null ? '' : value
+    // The first controlled input write also sets the browser's dirty value flag.
+    // A later defaultValue must not replace an explicitly controlled empty string.
+    const initializeInput =
+      tag === 'INPUT' &&
+      !claim &&
+      !element[RUE_CONTROLLED_TEXT_VALUE] &&
+      isTextControlElement(element)
     if (tag === 'INPUT' || tag === 'TEXTAREA') {
       ensureTextControlTracking(element.ownerDocument)
       ensureControlledTextControlListeners(element)
@@ -465,13 +472,25 @@ export const setFormControlValue = (
       element[RUE_LAST_CONTROLLED_TEXT_VALUE] = String(nextValue)
       if (claim?.preserve || element[RUE_TEXT_CONTROL_COMPOSING_KEY] === true) return
     }
-    if (String(element.value ?? '') !== String(nextValue)) element.value = nextValue
+    if (initializeInput || String(element.value ?? '') !== String(nextValue))
+      element.value = nextValue
   } else {
     element.setAttribute('value', String(value))
   }
 }
 
 export const setFormControlProperty = (element: any, name: string, value: unknown) => {
+  if (element.localName === 'input') {
+    if (name === 'defaultValue') {
+      if (value == null) element.removeAttribute('value')
+      else element.defaultValue = String(value)
+      return true
+    }
+    if (name === 'defaultChecked') {
+      element.defaultChecked = !!value
+      return true
+    }
+  }
   if (element?.tagName?.toUpperCase() !== 'SELECT' || name !== 'multiple') return false
   element.multiple = !!value
   syncPendingSelectValue(element)

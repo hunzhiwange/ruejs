@@ -979,3 +979,31 @@ fn preserves_custom_element_boolean_attributes() {
     assert!(out.contains("=== false"), "{out}");
     assert!(out.contains(r#""aria-expanded", "false""#), "{out}");
 }
+
+#[test]
+fn writes_native_input_defaults_for_static_dynamic_and_spread_bindings() {
+    let output = transform_module(
+        r#"
+export const Static = () => <div><input defaultValue="hello" /><input type="checkbox" defaultChecked /></div>;
+export const Dynamic = props => <input defaultValue={props.text} defaultChecked={props.on} />;
+export const Spread = props => <input {...props} defaultChecked={false} />;
+"#,
+    );
+    let out = normalize(&output);
+    assert!(out.contains("_$setProperty("), "{output}");
+    assert!(out.contains("\"defaultValue\", \"hello\""), "{output}");
+    assert!(out.contains("\"defaultChecked\", true"), "{output}");
+    assert!(out.contains("\"defaultChecked\", false"), "{output}");
+    assert_eq!(out.matches("_$setProperty(").count(), 5, "{output}");
+    assert!(out.contains("_$compiledSpreadAttributes("), "{output}");
+}
+
+#[test]
+fn keeps_quoted_live_input_value_separate_from_its_reset_default_in_vapor() {
+    let opening = parse_jsx_opening(r#"<input value="controlled" defaultValue="reset" />"#);
+    let mut stmts = Vec::new();
+    emit_attrs_for(&mut stmts, &ident("el"), &opening);
+    let out = normalize(&emit_stmts(stmts));
+    assert!(out.contains(r#"el.value = "controlled""#), "{out}");
+    assert!(out.contains(r#"_$setProperty(el, "defaultValue", "reset")"#), "{out}");
+}

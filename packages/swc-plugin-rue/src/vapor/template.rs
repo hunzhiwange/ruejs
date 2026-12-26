@@ -412,6 +412,7 @@ fn attr_needs_runtime(tag: &str, attr: &JSXAttr) -> Option<bool> {
     }
     if name == "ref"
         || name.to_ascii_lowercase().starts_with("on")
+        || (tag == "input" && matches!(name, "defaultValue" | "defaultChecked"))
         || (name == "value" && matches!(tag, "select" | "textarea"))
     {
         return Some(true);

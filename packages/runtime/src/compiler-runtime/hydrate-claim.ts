@@ -20,6 +20,7 @@ import {
 } from '../runtime-core/compiled'
 import {
   setFormControlValue,
+  setFormControlProperty,
   releaseClaimedControlValue,
   syncFormControlForMutationParent,
 } from './form-controls'
@@ -405,6 +406,35 @@ const bindProps = (
         continue
       }
       if (ignoredProp(key)) continue
+      if (node.localName === 'input') {
+        // A server value/checked attribute represents either a live binding or a reset default.
+        if (key === 'value' || key === 'checked') {
+          const fallback = key === 'value' ? 'defaultValue' : 'defaultChecked'
+          if (fallback in props || (!(key in props) && fallback in previous)) continue
+        }
+        const input = node as HTMLInputElement
+        if (key === 'defaultValue') {
+          if (key in props || !('value' in props)) {
+            const current = input.value
+            const preserve = initial && input.defaultValue === String(props.value ?? '')
+            setFormControlProperty(input, key, value)
+            if ('value' in props) {
+              if (preserve && input.value !== current) input.value = current
+              setFormControlValue(input, props.value, { preserve })
+            } else if (!initial && 'value' in previous) releaseClaimedControlValue(input)
+          }
+          continue
+        }
+        if (key === 'defaultChecked') {
+          if (key in props || !('checked' in props)) {
+            const current = input.checked
+            const preserve = initial && input.defaultChecked === !!props.checked
+            setFormControlProperty(input, key, value)
+            if ('checked' in props) input.checked = preserve ? current : !!props.checked
+          }
+          continue
+        }
+      }
       // The select owns serialized option defaults. Removing these during
       // child claim resets selectedness before the parent can preserve edits.
       if (initial && node.localName === 'option' && key === 'selected' && !(key in props)) continue

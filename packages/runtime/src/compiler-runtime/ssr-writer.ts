@@ -155,6 +155,12 @@ export const _$writeElement = async (
         value: '',
       })
   }
+  if (tag === 'input') {
+    if (!('value' in props)) props.value = props.defaultValue
+    if (!('checked' in props)) props.checked = props.defaultChecked
+    delete props.defaultValue
+    delete props.defaultChecked
+  }
   const raw = rawHTML(props)
   let bufferedOptionChildren: string[] | undefined
   const select = writer.select
