@@ -35,14 +35,19 @@ export type ReadonlyCompactRef<T> = Omit<CompactRef<T>, 'value' | 'set' | 'updat
   readonly __isReadonly__: true
 }
 export type CompactComputed<T> = ComputedHandle<T> & { readonly __rue_ref__: true }
+type ComputedPathWrite = 'setPath' | 'updatePath' | 'mutatePath' | 'mutateObservedPath'
+type RejectedPathWrites<T> = {
+  [K in ComputedPathWrite]: (...args: Parameters<ComputedHandle<T>[K]>) => never
+}
 export type ReadonlyCompactComputed<T> = Omit<
   ComputedHandle<T>,
-  'value' | 'set' | 'update' | '__isReadonly__' | '__rue_ref__'
-> & {
-  readonly value: T
-  readonly __isReadonly__: true
-  readonly __rue_ref__: true
-}
+  'value' | 'set' | 'update' | '__isReadonly__' | '__rue_ref__' | ComputedPathWrite
+> &
+  RejectedPathWrites<T> & {
+    readonly value: T
+    readonly __isReadonly__: true
+    readonly __rue_ref__: true
+  }
 
 export interface WritableComputedOptions<T> {
   readonly get: ComputedGetter<T>
@@ -70,10 +75,6 @@ const definePrimitiveCoercion = <T>(target: object, read: () => T): void => {
       }
     },
   })
-}
-
-const throwReadonlyComputedError = (): never => {
-  throw new TypeError('Write operation failed: computed value is readonly')
 }
 
 export type CustomRefFactory<T> = (
@@ -124,6 +125,7 @@ export const customRef = <T>(factory: CustomRefFactory<T>): CompactRef<T> => {
   dependency.get = access.get
   dependency.peek = () => untrack(access.get)
   dependency.set = access.set
+  dependency.update = updater => dependency.set(updater(dependency.peek()))
   Object.defineProperty(dependency, '__rue_ref__', { value: true })
   Object.defineProperty(dependency, 'value', {
     configurable: true,
@@ -155,14 +157,6 @@ export function computed<T>(
       configurable: true,
       enumerable: true,
       get: () => handle.get(),
-    })
-    Object.defineProperty(handle, 'set', {
-      configurable: true,
-      value: throwReadonlyComputedError,
-    })
-    Object.defineProperty(handle, 'update', {
-      configurable: true,
-      value: throwReadonlyComputedError,
     })
   } else {
     Object.defineProperty(handle, 'value', {

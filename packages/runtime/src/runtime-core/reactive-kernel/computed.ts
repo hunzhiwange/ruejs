@@ -1,7 +1,11 @@
 import type { ReactiveRuntimeServices as ReactiveEffectRuntime } from './runtime-services.js'
 import { type ComputedEffectBinding, type EffectHandle } from './effect.js'
-import { SignalHandle } from './signal.js'
+import { getAtPath, SignalHandle, type SignalPath, type SignalPathToken } from './signal.js'
 import { scalarBridge } from './signal-base.js'
+
+const throwReadonlyComputedError = (): never => {
+  throw new TypeError('Write operation failed: computed value is readonly')
+}
 
 export type ComputedGetter<T> = () => T
 export type ComputedSetter<T> = (value: T) => void
@@ -29,6 +33,7 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
   readonly #effect: EffectHandle
   readonly #getter: ComputedGetter<T>
   readonly #setter: ComputedSetter<T> | undefined
+  #paths?: Map<SignalPathToken, ComputedHandle<unknown>>
   #evaluating = false
   #initialized = false
 
@@ -38,6 +43,21 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
     super(runtime, undefined as T, {}, node)
     this.#getter = options.get
     this.#setter = options.set
+    if (!options.set) {
+      for (const method of [
+        'set',
+        'update',
+        'setPath',
+        'updatePath',
+        'mutatePath',
+        'mutateObservedPath',
+      ]) {
+        Object.defineProperty(this, method, {
+          configurable: true,
+          value: throwReadonlyComputedError,
+        })
+      }
+    }
     this.#effect = runtime.createComputedEffect(node, this.#getter, this)
   }
 
@@ -59,6 +79,27 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
     }
   }
 
+  override getPath(path: SignalPath): unknown {
+    const token = this.resolvePath(path)
+    if (token.path.length === 0) return this.get()
+    if (this.disposed || (this.runtime.currentEffectId === undefined && !scalarBridge.__rue_s__)) {
+      return this.peekPath(token)
+    }
+    // Each projection uses the same lazy equality gate as a normal computed.
+    this.#paths ??= new Map()
+    let projection = this.#paths.get(token)
+    if (!projection) {
+      projection = createComputed(this.runtime, () => getAtPath(this.get(), token.path))
+      this.#paths.set(token, projection)
+    }
+    return projection.get()
+  }
+
+  override trackPath(path: SignalPath, _includeDescendantChanges = false): void {
+    this.resolvePath(path)
+    this.get()
+  }
+
   protected override onScalarTracked(): void {
     this.kernel.scalarComputeds ??= new Map()
     this.kernel.scalarComputeds.set(this.node, [this, this.#effect.id])
@@ -77,11 +118,17 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
     else super.set(next)
   }
 
+  override setPath(path: SignalPath, value: unknown): void {
+    this.writePath(path, value, this.#setter)
+  }
+
   override update(updater: (current: T) => T): void {
     this.set(updater(this.peek()))
   }
 
   override dispose(): void {
+    for (const projection of this.#paths?.values() ?? []) projection.dispose()
+    this.#paths?.clear()
     this.kernel.scalarComputeds?.delete(this.node)
     this.#effect.dispose()
     super.dispose()

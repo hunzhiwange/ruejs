@@ -31,7 +31,7 @@ class PathNode implements SignalPathToken {
 }
 const isObjectLike = (value: unknown): value is object =>
   (typeof value === 'object' && value !== null) || typeof value === 'function'
-const getAtPath = (root: unknown, path: readonly PropertyKey[], start = 0): unknown => {
+export const getAtPath = (root: unknown, path: readonly PropertyKey[], start = 0): unknown => {
   let current = root
   for (let index = start; index < path.length; index++) {
     const key = path[index]!
@@ -206,13 +206,18 @@ export class SignalHandle<T> extends SignalBase<T> {
   }
 
   setPath(path: SignalPath, value: unknown): void {
+    this.writePath(path, value)
+  }
+
+  protected writePath(path: SignalPath, value: unknown, replaceRoot?: (next: T) => void): void {
     const token = this.resolvePath(path) as PathNode
     if (token === this.#rootPath) {
       this.set(value as T)
       return
     }
-    const root = this.readCachedValue()
+    const root = this.peek()
     const equals = this.options.equals
+    const copyPath = !!equals || !!replaceRoot
     let extraTokens: PathNode[] | undefined
     let newContainers: PathNode[] | undefined
     let previous: unknown
@@ -244,7 +249,7 @@ export class SignalHandle<T> extends SignalBase<T> {
             if (Number(index.key) >= parent.length) (extraTokens ??= []).push(index)
           }
         // A non-configurable index can stop native truncation after higher indices were removed.
-        if (!written && !equals) this.#notifyPath(token, previous, parent.length, extraTokens)
+        if (!written && !copyPath) this.#notifyPath(token, previous, parent.length, extraTokens)
       }
       if (!written) throw new TypeError('Cannot write signal path')
     }
@@ -257,7 +262,7 @@ export class SignalHandle<T> extends SignalBase<T> {
     for (const key of token.path) {
       if (!isObjectLike(current)) {
         container = containerFor(key)
-      } else if (equals) {
+      } else if (copyPath) {
         container = Object.defineProperties(
           Array.isArray(current) ? [] : Object.create(Object.getPrototypeOf(current)),
           Object.getOwnPropertyDescriptors(current),
@@ -276,7 +281,7 @@ export class SignalHandle<T> extends SignalBase<T> {
         writeKey(container, child, value)
         break
       }
-      if (equals || !isObjectLike(existing)) (attach ??= []).push({ parent: container, child })
+      if (copyPath || !isObjectLike(existing)) (attach ??= []).push({ parent: container, child })
       current = existing
       node = child
     }
@@ -287,6 +292,10 @@ export class SignalHandle<T> extends SignalBase<T> {
         writeKey(parent, child, next)
         next = parent
       }
+    if (replaceRoot) {
+      replaceRoot(next as T)
+      return
+    }
     if (equals || !isObjectLike(root)) {
       let equal = false
       try {
@@ -300,7 +309,7 @@ export class SignalHandle<T> extends SignalBase<T> {
 
   updatePath(path: SignalPath, updater: (currentAtPath: unknown) => unknown): void {
     const token = this.resolvePath(path)
-    this.setPath(token, updater(getAtPath(this.readCachedValue(), token.path)))
+    this.setPath(token, updater(this.peekPath(token)))
   }
 
   mutatePath(path: SignalPath, mutator: (currentAtPath: unknown) => void): void {
