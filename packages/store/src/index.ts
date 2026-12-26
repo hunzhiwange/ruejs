@@ -226,6 +226,14 @@ const withStoreRoot = <T>(root: StoreRoot, fn: () => T): T => {
   }
 }
 
+// Node 可为每条 action 调用链保存 root，浏览器沿用同步作用域。
+const AsyncLocalStorage =
+  globalThis.process?.getBuiltinModule?.('node:async_hooks')?.AsyncLocalStorage
+const actionRoots = AsyncLocalStorage ? new AsyncLocalStorage<StoreRoot>() : undefined
+
+const withActionRoot = <T>(root: StoreRoot, fn: () => T): T =>
+  withStoreRoot(root, () => (actionRoots ? actionRoots.run(root, fn) : fn()))
+
 const isServerRendering = () => {
   const count = (globalThis as Record<string, unknown>).__rue_is_server_rendering__
   return typeof count === 'number' ? count > 0 : Boolean(count)
@@ -1137,6 +1145,8 @@ const resolveCurrentStoreRoot = (): StoreRoot | null => {
   if (container) {
     return __storeRootByContainer.get(container) ?? null
   }
+  const actionRoot = actionRoots?.getStore()
+  if (actionRoot) return actionRoot
   if (isServerRendering()) {
     return null
   }
@@ -1328,7 +1338,7 @@ const createStoreInstance = (
         Object.defineProperty(store, key, {
           enumerable: true,
           configurable: true,
-          value: (...args: any[]) => withStoreRoot(root, () => value.apply(store, args)),
+          value: (...args: any[]) => withActionRoot(root, () => value.apply(store, args)),
         })
         return
       }
@@ -1394,7 +1404,7 @@ const createStoreInstance = (
       Object.defineProperty(store, key, {
         enumerable: true,
         configurable: true,
-        value: (...args: any[]) => withStoreRoot(root, () => action.apply(store, args)),
+        value: (...args: any[]) => withActionRoot(root, () => action.apply(store, args)),
       })
     })
   }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref, setReactiveScheduling, signal } from '@rue-js/rue'
 import { adoptOwner, createOwner, disposeOwner, runWithOwner } from '@rue-js/rue/internal/reactive'
 import {
@@ -221,6 +221,99 @@ describe('@rue-js/store edge cases and SSR isolation', () => {
     store.$dispose()
     store.set(['count'], 10)
     expect(disposeEvents).toEqual([8, 9])
+  })
+
+  it('keeps interleaved setup and options actions in their own roots', async () => {
+    const a = createTestRoot()
+    const b = createTestRoot()
+    attachStoreRoot(b)
+    const counter = defineStore('counter', { state: () => ({ n: 0 }) })
+    const setup = defineStore('setup', () => ({
+      async increment(gate: Promise<void>) {
+        counter().n++
+        await gate
+        counter().n++
+      },
+    }))
+    const options = defineStore('options', {
+      actions: {
+        async change(gate: Promise<void>) {
+          counter().n++
+          await gate
+          await setup(b).increment(Promise.resolve())
+          counter().n++
+        },
+      },
+    })
+
+    let resumeA!: () => void
+    let resumeB!: () => void
+    const actionA = options(a).change(
+      new Promise<void>(resolve => {
+        resumeA = resolve
+      }),
+    )
+    const actionB = setup(b).increment(
+      new Promise<void>(resolve => {
+        resumeB = resolve
+      }),
+    )
+    expect(counter()).toBe(counter(b))
+    expect([counter(a).n, counter(b).n]).toEqual([1, 1])
+    resumeA()
+    await actionA
+    expect([counter(a).n, counter(b).n]).toEqual([2, 3])
+    resumeB()
+    await actionB
+    expect([counter(a).n, counter(b).n]).toEqual([2, 4])
+    expect(counter()).toBe(counter(b))
+  })
+
+  it('restores the caller root after rejection and binds a retried setup action', async () => {
+    const a = createTestRoot()
+    const b = createTestRoot()
+    attachStoreRoot(b)
+    const counter = defineStore('counter', { state: () => ({ n: 0 }) })
+    const worker = defineStore('worker', () => ({
+      async change(fail: boolean) {
+        await Promise.resolve()
+        counter().n++
+        if (fail) throw new Error('failed')
+      },
+    }))(a)
+
+    await expect(worker.change(true)).rejects.toThrow('failed')
+    expect(counter()).toBe(counter(b))
+    await worker.change(false)
+    expect([counter(a).n, counter(b).n]).toEqual([2, 0])
+  })
+
+  it('supports captured instances and explicit roots without host async context', async () => {
+    vi.resetModules()
+    vi.stubGlobal('process', Object.create(process, { getBuiltinModule: { value: undefined } }))
+    try {
+      const portable = await import('../src')
+      const a = portable.createStore()
+      const b = portable.createStore()
+      mountedRoots.push(a, b)
+      portable.attachStoreRoot(b)
+      const counter = portable.defineStore('counter', { state: () => ({ n: 0 }) })
+      const worker = portable.defineStore('worker', () => ({
+        async change() {
+          const instance = counter()
+          const root = portable.useStoreRoot()
+          await Promise.resolve()
+          instance.n++
+          counter(root).n++
+          return portable.useStoreRoot()
+        },
+      }))
+      expect(await worker(a).change()).toBe(b)
+      expect([counter(a).n, counter(b).n]).toEqual([2, 0])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    }
   })
 
   it('isolates StoreRoot across concurrent async SSR renders', async () => {

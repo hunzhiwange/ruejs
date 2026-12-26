@@ -211,3 +211,39 @@ userStore.$subscribe((mutation, state) => {
   console.log(mutation.storeId, state)
 })
 ```
+
+### 异步 action 中读取其他 Store
+
+函数式和对象配置式 action 都绑定到实例所属的根。在提供 `process.getBuiltinModule` 和 `AsyncLocalStorage` 的 Node.js 环境中，action 在 `await` 后调用 `useCounterStore()` 仍会取得同一根下的实例。并行执行的 action 各自保留所属根。
+
+浏览器等缺少该能力的宿主只在 action 的同步调用期间绑定根。跨宿主的代码可以在第一次等待前取得实例，或先用 `useStoreRoot()` 保存根，在等待后显式传入。下面两种写法都适用于并发 SSR：
+
+```ts
+import { createStore, defineStore, useStoreRoot } from '@rue-js/store'
+import { useCounterStore } from './stores/counter'
+
+const useJobStore = defineStore('job', () => ({
+  async incrementWhenReady(ready: Promise<void>) {
+    const counter = useCounterStore()
+    await ready
+    counter.increment()
+  },
+  async incrementByRoot(ready: Promise<void>) {
+    const root = useStoreRoot()
+    await ready
+    useCounterStore(root).increment()
+  },
+}))
+
+// 每个 SSR 请求创建自己的根，由请求入口传给 store。
+async function handleRequest(ready: Promise<void>) {
+  const root = createStore()
+  try {
+    const job = useJobStore(root)
+    await Promise.all([job.incrementWhenReady(ready), job.incrementByRoot(ready)])
+    return useCounterStore(root).count
+  } finally {
+    root.dispose()
+  }
+}
+```
