@@ -19,9 +19,37 @@ import {
   marker,
   rawHTML,
   scalar,
-  styleValue,
   voidTags,
 } from './node-plan'
+
+const serializeStyleValue = (value: unknown): string => {
+  if (value == null || typeof value === 'boolean') return ''
+  if (typeof value === 'string') return value
+  return Object.entries(value as Record<string, unknown>)
+    .filter(([, field]) => field != null && field !== false)
+    .map(
+      ([key, field]) =>
+        `${key.startsWith('--') ? key : key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}: ${String(field)}`,
+    )
+    .join('; ')
+}
+
+const matchesSelectValue = (selectValue: unknown, optionValue: string): boolean => {
+  if (selectValue == null) return false
+  if (Array.isArray(selectValue)) return selectValue.some(item => String(item) === optionValue)
+  return String(selectValue) === optionValue
+}
+
+const decodeOptionText = (html: string): string =>
+  html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&')
+    .replace(/[\t\n\f\r ]+/g, ' ')
+    .trim()
 
 export const _$writeIgnoreLifecycle = (..._args: unknown[]): void => {}
 const prefetches = new Map<CompiledOwner, Array<() => unknown>>()
@@ -51,6 +79,7 @@ export interface Writer {
     pending: Promise<void>[]
     nextId: number
     output(html: string): void
+    enqueueResume(html: string): void
     nonce?: string
     onError?: (error: unknown) => unknown
   }
@@ -58,6 +87,7 @@ export interface Writer {
   path?: string
   tag?: string
   svg?: boolean
+  selectValue?: unknown
   clientReference?: ClientReferenceWriter
 }
 export type ServerPlan = (writer: Writer) => void | Promise<void>
@@ -123,12 +153,36 @@ export const _$writeElement = async (
         value: '',
       })
   }
+  const raw = rawHTML(props)
+  let bufferedOptionChildren: string[] | undefined
+  if (tag === 'option' && writer.selectValue !== undefined) {
+    if (props.value != null) {
+      props.selected = matchesSelectValue(writer.selectValue, String(props.value))
+    } else if (raw != null) {
+      props.selected = matchesSelectValue(writer.selectValue, decodeOptionText(String(raw)))
+    } else {
+      bufferedOptionChildren = []
+      await children({
+        ...writer,
+        chunks: bufferedOptionChildren,
+        stream: undefined,
+        tag,
+        svg: writer.svg,
+        selectValue: undefined,
+      })
+      props.selected = matchesSelectValue(
+        writer.selectValue,
+        decodeOptionText(bufferedOptionChildren.join('')),
+      )
+    }
+  }
   comment(writer, `e:${id}`)
   writer.chunks.push(`<${tag}`)
   for (const [key, value] of Object.entries(props)) {
     if (
       ignoredProp(key) ||
-      ((key === 'action' || key === 'formAction') && typeof value === 'function')
+      ((key === 'action' || key === 'formAction') && typeof value === 'function') ||
+      (tag === 'select' && (key === 'value' || key === 'defaultValue'))
     )
       continue
     const name = attributeName(key)
@@ -138,9 +192,19 @@ export const _$writeElement = async (
       continue
     }
     if (value == null) continue
-    writer.chunks.push(
-      ` ${name}="${escapeAttribute(key === 'style' ? styleValue(value) : String(value))}"`,
-    )
+    if (key === 'class' || key === 'className') {
+      if (typeof value === 'boolean') continue
+      writer.chunks.push(` ${name}="${escapeAttribute(String(value))}"`)
+      continue
+    }
+    if (key === 'style') {
+      if (typeof value === 'boolean') continue
+      const serialized = serializeStyleValue(value)
+      if (!serialized) continue
+      writer.chunks.push(` ${name}="${escapeAttribute(serialized)}"`)
+      continue
+    }
+    writer.chunks.push(` ${name}="${escapeAttribute(String(value))}"`)
   }
   writer.chunks.push('>')
   if (voidTags.has(tag)) return
@@ -155,14 +219,23 @@ export const _$writeElement = async (
       )
     }
   }
-  const raw = rawHTML(props)
   const svg = tag === 'svg' ? true : tag === 'foreignObject' ? false : writer.svg
-  if (raw != null) {
+  const selectValue =
+    tag === 'select'
+      ? 'value' in props
+        ? props.value
+        : 'defaultValue' in props
+          ? props.defaultValue
+          : undefined
+      : writer.selectValue
+  if (bufferedOptionChildren !== undefined) {
+    writer.chunks.push(...bufferedOptionChildren)
+  } else if (raw != null) {
     const html = String(raw)
     writer.chunks.push(tag === 'textarea' || tag === 'pre' ? leadingNewline(html) : html)
   } else if (tag === 'textarea' && (props.value != null || props.defaultValue != null))
     writer.chunks.push(leadingNewline(escapeText(scalar(props.value ?? props.defaultValue))))
-  else await children({ ...writer, tag, svg })
+  else await children({ ...writer, tag, svg, selectValue })
   writer.chunks.push(`</${tag}>`)
 }
 export const _$writeText = async (writer: Writer, id: string, read: () => unknown) => {
@@ -305,11 +378,11 @@ export const _$writeSuspense = async (
           state.snapshot[index] = body
           const nonce = state.nonce ? ` nonce="${escapeAttribute(state.nonce)}"` : ''
           if (writer.svg) {
-            state.output(
+            state.enqueueResume(
               `<template data-rue-resume="${boundary}" data-rue-svg="1"><svg>${body}</svg></template><script${nonce}>(()=>{const s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128);let a,b;while(w.nextNode()){if(w.currentNode.data==='r:s:${boundary}')a=w.currentNode;if(w.currentNode.data==='/r:s:${boundary}')b=w.currentNode}if(a&&b&&a.parentNode===b.parentNode){let n=a.nextSibling;while(n&&n!==b){const next=n.nextSibling;n.remove();n=next}const g=t.content.firstChild;if(g)b.before(...g.childNodes);a.remove();b.remove()}t.remove();s.remove()})()</script>`,
             )
           } else {
-            state.output(
+            state.enqueueResume(
               `<template data-rue-resume="${boundary}">${body}</template><script${nonce}>(()=>{const s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128);let a,b;while(w.nextNode()){if(w.currentNode.data==='r:s:${boundary}')a=w.currentNode;if(w.currentNode.data==='/r:s:${boundary}')b=w.currentNode}if(a&&b&&a.parentNode===b.parentNode){let n=a.nextSibling;while(n&&n!==b){const next=n.nextSibling;n.remove();n=next}b.before(t.content);a.remove();b.remove()}t.remove();s.remove()})()</script>`,
             )
           }
@@ -318,7 +391,7 @@ export const _$writeSuspense = async (
           const reported = state.onError?.(error)
           const digest = typeof reported === 'string' ? reported : ''
           const message = error instanceof Error ? error.message : String(error)
-          state.output(
+          state.enqueueResume(
             `<template data-rue-client-render="${boundary}" data-dgst="${escapeAttribute(digest)}" data-msg="${escapeAttribute(message)}">Switched to client rendering</template>`,
           )
         },
@@ -424,9 +497,16 @@ export const renderToReadableStream = async (
   void allReady.catch(() => {})
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
+      let shellDone = false
+      const deferredResume: string[] = []
       const output = (html: string) => {
         if (cancelled) throw new Error('Rue server stream was cancelled')
         controller.enqueue(encoder.encode(html))
+      }
+      const enqueueResume = (html: string) => {
+        if (cancelled) return
+        if (!shellDone) deferredResume.push(html)
+        else output(html)
       }
       const writer: Writer = {
         owner,
@@ -437,6 +517,7 @@ export const renderToReadableStream = async (
           pending,
           nextId: 0,
           output,
+          enqueueResume,
           nonce: options.nonce,
           onError: options.onError,
         },
@@ -461,6 +542,11 @@ export const renderToReadableStream = async (
           await prefetch(owner)
           if (cancelled) return
           await runWithOwner(owner, () => plan(writer))
+          if (cancelled) return
+          shellDone = true
+          if (deferredResume.length) {
+            for (const chunk of deferredResume.splice(0)) output(chunk)
+          }
           resolveShell()
           for (let offset = 0; offset < pending.length; ) {
             const batch = pending.slice(offset)

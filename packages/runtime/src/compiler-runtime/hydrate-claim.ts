@@ -27,10 +27,138 @@ import {
   marker,
   rawHTML,
   scalar,
-  styleValue,
   svgNamespace,
   voidTags,
 } from './node-plan'
+
+const serializeStyleValue = (value: unknown): string => {
+  if (value == null || typeof value === 'boolean') return ''
+  if (typeof value === 'string') return value
+  return Object.entries(value as Record<string, unknown>)
+    .filter(([, field]) => field != null && field !== false)
+    .map(
+      ([key, field]) =>
+        `${key.startsWith('--') ? key : key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}: ${String(field)}`,
+    )
+    .join('; ')
+}
+
+const matchesSerializedSelect = (select: HTMLSelectElement, value: unknown): boolean => {
+  const options = Array.from(select.options)
+  if (!options.length) return false
+  const serialized = options.filter(option => option.hasAttribute('selected'))
+  if (Array.isArray(value)) {
+    const expected = new Set(value.map(String))
+    return (
+      serialized.length === expected.size && serialized.every(option => expected.has(option.value))
+    )
+  }
+  if (value == null) return false
+  return serialized.length === 1 && serialized[0].value === String(value)
+}
+
+const applySelectValue = (select: HTMLSelectElement, value: unknown): void => {
+  if (Array.isArray(value)) {
+    const selected = new Set(value.map(String))
+    for (const option of select.options) {
+      option.selected = selected.has(option.value)
+    }
+    return
+  }
+  if (value == null) {
+    for (const option of select.options) option.selected = false
+    select.selectedIndex = -1
+    return
+  }
+  select.value = String(value)
+}
+
+const isRueOpenComment = (node: Node | null): node is Comment =>
+  node?.nodeType === 8 && (node as Comment).data.startsWith('r:')
+
+const isRueCloseComment = (node: Node | null): node is Comment =>
+  node?.nodeType === 8 && (node as Comment).data.startsWith('/r:')
+
+const isImplicitTbody = (node: Node): node is Element =>
+  node.nodeType === 1 &&
+  (node as Element).localName === 'tbody' &&
+  (node as Element).attributes.length === 0 &&
+  node.firstChild?.nodeType === 1 &&
+  (node.firstChild as Element).localName === 'tr'
+
+const hoistTrailingOpenComments = (table: Element, tbody: Element): void => {
+  const trailing: Node[] = []
+  for (let tail = tbody.lastChild; tail; tail = tail.previousSibling) {
+    if (isRueOpenComment(tail)) trailing.push(tail)
+    else break
+  }
+  if (!trailing.length) return
+  trailing.reverse()
+  const after = tbody.nextSibling
+  for (const node of trailing) table.insertBefore(node, after)
+}
+
+const normalizeImplicitTableBodies = (table: Element, implicitTbodies: WeakSet<Element>): void => {
+  for (const child of Array.from(table.childNodes)) {
+    if (!isImplicitTbody(child)) continue
+    const tbody = child
+    const stack: string[] = []
+    const unmatchedClosers: Comment[] = []
+    for (let node = tbody.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === 8) {
+        const comment = node as Comment
+        if (comment.data.startsWith('r:b:')) stack.push(comment.data)
+        else if (comment.data.startsWith('/r:b:')) {
+          if (stack.length && comment.data === '/' + stack[stack.length - 1]) stack.pop()
+          else unmatchedClosers.push(comment)
+        }
+      }
+    }
+    if (!unmatchedClosers.length) continue
+    const prefix: Comment[] = []
+    for (let prev = tbody.previousSibling; isRueOpenComment(prev); prev = prev.previousSibling) {
+      prefix.push(prev)
+    }
+    prefix.reverse()
+    const matchedClosers = new Set<Comment>()
+    const prefixRangeOpeners = prefix.filter(comment => comment.data.startsWith('r:b:'))
+    let firstMatchedOpener: Comment | null = null
+    for (let i = prefixRangeOpeners.length - 1, j = 0; i >= 0 && j < unmatchedClosers.length; ) {
+      if (unmatchedClosers[j].data === '/' + prefixRangeOpeners[i].data) {
+        matchedClosers.add(unmatchedClosers[j])
+        firstMatchedOpener = prefixRangeOpeners[i]
+        i--
+        j++
+      } else {
+        break
+      }
+    }
+    if (firstMatchedOpener) {
+      const startIndex = prefix.indexOf(firstMatchedOpener)
+      const anchor = tbody.firstChild
+      for (let k = startIndex; k < prefix.length; k++) {
+        tbody.insertBefore(prefix[k], anchor)
+      }
+      implicitTbodies.add(tbody)
+    }
+    const trailing: Node[] = []
+    for (let tail = tbody.lastChild; tail; tail = tail.previousSibling) {
+      if (
+        isRueOpenComment(tail) ||
+        (isRueCloseComment(tail) && !matchedClosers.has(tail) && unmatchedClosers.includes(tail))
+      ) {
+        trailing.push(tail)
+      } else {
+        break
+      }
+    }
+    if (trailing.length) {
+      trailing.reverse()
+      const after = tbody.nextSibling
+      for (const node of trailing) table.insertBefore(node, after)
+    }
+  }
+}
 
 type Props = Record<string, any>
 export type ClaimPlan = (context: ClaimContext) => void
@@ -43,6 +171,7 @@ interface RootState {
   pending: Promise<void>[]
   ends: WeakMap<Comment, Comment>
   skipped: WeakMap<Node, Node | null>
+  implicitTbodies: WeakSet<Element>
 }
 export interface ClaimContext {
   onElement?: (node: Element, props: Readonly<Record<string, unknown>>) => void
@@ -91,16 +220,38 @@ const insert = <T extends Node>(context: ClaimContext, node: T): T => {
   context.parent.insertBefore(node, context.end)
   return node
 }
+const afterNode = (context: ClaimContext, node: Node): Node | null => {
+  if (node.nextSibling) return node.nextSibling
+  const parent = node.parentNode
+  if (parent && parent !== context.parent && context.root.implicitTbodies.has(parent as Element)) {
+    return parent.nextSibling
+  }
+  return null
+}
 const advanceSkipped = (context: ClaimContext): Node | null => {
   let node = context.next
-  while (node && context.root.skipped.has(node)) node = context.root.skipped.get(node) ?? null
+  while (node) {
+    if (context.root.skipped.has(node)) {
+      node = context.root.skipped.get(node) ?? null
+      continue
+    }
+    if (
+      node.nodeType === 1 &&
+      context.root.implicitTbodies.has(node as Element) &&
+      node.parentNode === context.parent
+    ) {
+      node = node.firstChild ?? node.nextSibling
+      continue
+    }
+    break
+  }
   context.next = node
   return node
 }
 const take = (context: ClaimContext, kind: number, expected: string): Node => {
   const node = advanceSkipped(context)
   if (!node || node === context.end || node.nodeType !== kind) return mismatch(context, expected)
-  context.next = node.nextSibling
+  context.next = afterNode(context, node)
   return node
 }
 const claimMarker = (context: ClaimContext, id: string, end = false): Comment => {
@@ -236,7 +387,32 @@ const bindProps = (
       // The select owns serialized option defaults. Removing these during
       // child claim resets selectedness before the parent can preserve edits.
       if (initial && node.localName === 'option' && key === 'selected' && !(key in props)) continue
+      if (node.localName === 'select' && (key === 'value' || key === 'defaultValue')) {
+        if (node.hasAttribute(key)) node.removeAttribute(key)
+        const select = node as HTMLSelectElement
+        if (key === 'value') {
+          const preserveSelect = initial && matchesSerializedSelect(select, value)
+          if (!preserveSelect) applySelectValue(select, value)
+        } else if (initial && !('value' in props) && !matchesSerializedSelect(select, value)) {
+          applySelectValue(select, value)
+        }
+        continue
+      }
       const name = attributeName(key)
+      if (key === 'class' || key === 'className') {
+        if (value == null || typeof value === 'boolean') node.removeAttribute(name)
+        else node.setAttribute(name, String(value))
+        continue
+      }
+      if (key === 'style') {
+        if (value == null || typeof value === 'boolean') node.removeAttribute(name)
+        else {
+          const serialized = serializeStyleValue(value)
+          if (!serialized) node.removeAttribute(name)
+          else node.setAttribute(name, serialized)
+        }
+        continue
+      }
       const preserveInput =
         initial &&
         (key === 'value' || key === 'checked') &&
@@ -246,22 +422,8 @@ const bindProps = (
       if (value == null || (booleanAttribute(name) && !value)) node.removeAttribute(name)
       else if (name.startsWith('xlink:'))
         node.setAttributeNS('http://www.w3.org/1999/xlink', name, String(value))
-      else
-        node.setAttribute(
-          name,
-          booleanAttribute(name) ? '' : key === 'style' ? styleValue(value) : String(value),
-        )
-      if (
-        !preserveInput &&
-        key === 'value' &&
-        node.localName === 'select' &&
-        Array.isArray(value)
-      ) {
-        const selected = new Set(value.map(String))
-        for (const option of (node as HTMLSelectElement).options) {
-          option.selected = selected.has(option.value)
-        }
-      } else if (!preserveInput && (key === 'value' || key === 'checked' || key === 'selected')) {
+      else node.setAttribute(name, booleanAttribute(name) ? '' : String(value))
+      if (!preserveInput && (key === 'value' || key === 'checked' || key === 'selected')) {
         ;(node as any)[key] = value ?? (key === 'value' ? '' : false)
       }
     }
@@ -296,6 +458,14 @@ export const _$claimElement = (
     tag === 'svg' || (parent.namespaceURI === svgNamespace && parent.localName !== 'foreignObject')
       ? svgNamespace
       : htmlNamespace
+  if (current.claim && tag === 'tr' && parent.localName === 'table') {
+    const candidate = advanceSkipped(current)
+    if (candidate && candidate !== current.end && isImplicitTbody(candidate)) {
+      current.root.implicitTbodies.add(candidate)
+      hoistTrailingOpenComments(parent, candidate)
+      current.next = candidate.firstChild
+    }
+  }
   const node = current.claim
     ? (take(current, 1, `<${tag}>`) as Element)
     : insert(current, document.createElementNS(ns, tag))
@@ -303,12 +473,16 @@ export const _$claimElement = (
     current.next = node
     mismatch(current, `<${tag}> in ${ns}`)
   }
+  if (tag === 'table' && current.claim) {
+    normalizeImplicitTableBodies(node, current.root.implicitTbodies)
+  }
   const child: ClaimContext = { ...current, parent: node, next: node.firstChild, end: null }
   const props = untrack(read) ?? {}
   if (tag === 'form' && current.claim && formActionDescriptor(props.action)) {
     while (child.next?.nodeType === 1 && (child.next as Element).matches('input[data-rue-action]'))
       child.next = child.next.nextSibling
   }
+  const pendingBefore = current.root.pending.length
   if (
     !voidTags.has(tag) &&
     !(tag === 'textarea' && (props.value != null || props.defaultValue != null)) &&
@@ -318,6 +492,27 @@ export const _$claimElement = (
     finish(child)
   }
   bindProps(node, read, current.onElement)
+  if (tag === 'select' && current.root.pending.length > pendingBefore && !current.root.committed) {
+    const owner = getCurrentOwner()!
+    let disposed = false
+    onOwnerCleanup(() => {
+      disposed = true
+    })
+    current.root.after.push(() => {
+      if (disposed) return
+      const latest = runWithOwner(owner, () => untrack(read)) ?? {}
+      const select = node as HTMLSelectElement
+      if ('value' in latest && !matchesSerializedSelect(select, latest.value)) {
+        applySelectValue(select, latest.value)
+      } else if (
+        !('value' in latest) &&
+        'defaultValue' in latest &&
+        !matchesSerializedSelect(select, latest.defaultValue)
+      ) {
+        applySelectValue(select, latest.defaultValue)
+      }
+    })
+  }
   sync(context, current)
 }
 export const _$claimText = (context: ClaimContext, id: string, read: () => unknown) => {
@@ -386,9 +581,18 @@ const openRange = (context: ClaimContext, id: string): Range => {
       if (stack.length || !node) mismatch(current, `<!--${marker(label, true)}-->`)
       end = node as Comment
     }
-    context.next = end.nextSibling
+    context.next = afterNode(current, end)
   } else end = insert(current, document.createComment(marker(label, true)))
-  return { start, end, context: { ...current, next: start.nextSibling, end } }
+  return {
+    start,
+    end,
+    context: {
+      ...current,
+      parent: start.parentNode ?? current.parent,
+      next: start.nextSibling,
+      end,
+    },
+  }
 }
 const removeRange = (range: Range, inclusive = true) => {
   let node: Node | null = inclusive ? range.start : range.start.nextSibling
@@ -1032,6 +1236,7 @@ const startRoot = (
     pending: [],
     ends: new WeakMap(),
     skipped: new WeakMap(),
+    implicitTbodies: new WeakSet(),
   }
   const context: ClaimContext = {
     parent: container,
