@@ -126,6 +126,7 @@ export const _$mountCompiledComponent = <Props extends object>(
     try {
       const first =
         runWithOwner(owner, () => {
+          let props!: ReturnType<typeof createCompiledProps<Props>>
           setOwnerEffectBoundary(owner, run =>
             withComponentErrorScope(() => {
               try {
@@ -134,19 +135,24 @@ export const _$mountCompiledComponent = <Props extends object>(
                 }
                 run()
               } catch (error) {
-                if (isSuspenseThenable(error)) throw error
+                if (!props || isSuspenseThenable(error)) throw error
                 const captured = dispatchComponentError(error, owner, 'component effect')
                 if (!mounted && !captured) throw error
               }
             }),
           )
-          const initialProps = untrack(readProps)
-          const props = createCompiledProps(initialProps)
-          recordMountedComponentIdentity(
-            factory.name || undefined,
-            (initialProps as { key?: unknown } | null | undefined)?.key,
-          )
-          onOwnerCleanup(props.dispose)
+          let updateProps: CompiledPropsUpdater<Props> = initial => {
+            props = createCompiledProps(initial)
+            recordMountedComponentIdentity(
+              factory.name || undefined,
+              (initial as { key?: unknown }).key,
+            )
+            onOwnerCleanup(props.dispose)
+          }
+          effect(() => {
+            const next = readProps()
+            untrack(() => updateProps(next))
+          })
           const readSlots = (): CompiledSlots => {
             const named = props.get('__rue_slots') as CompiledSlots | undefined
             return {
@@ -156,25 +162,19 @@ export const _$mountCompiledComponent = <Props extends object>(
           }
           const slots = createCompiledProps(untrack(readSlots))
           onOwnerCleanup(slots.dispose)
+          updateProps = next => {
+            if (mounted) beginComponentUpdate()
+            batch(() => {
+              props.update(next)
+              slots.update(readSlots())
+            })
+          }
           try {
             block =
               factory(props.props as Props, slots.props, owner) ??
               _$compiledRoot(() => [null, null])
             runOwnerLifecycle(owner, 'beforeMount')
             block.__rue_compiled_mount(parent)
-            let initial = true
-            effect(() => {
-              const next = readProps()
-              if (initial) {
-                initial = false
-                return
-              }
-              beginComponentUpdate()
-              batch(() => {
-                props.update(next)
-                slots.update(untrack(readSlots))
-              })
-            })
             if (activeMountBatch !== null) activeMountBatch.push(runMounted)
             else runMounted()
           } catch (error) {

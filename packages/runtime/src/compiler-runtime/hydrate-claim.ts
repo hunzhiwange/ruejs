@@ -14,6 +14,7 @@ import {
   runOwnerLifecycle,
   type CompiledOwner,
 } from '../runtime-core/compiled'
+import { computed } from './compact-reactivity'
 import { createCompiledProps } from './props'
 import { marker, scalar, svgNamespace } from './node-plan'
 import {
@@ -61,10 +62,41 @@ export interface ClaimRootHandle extends RueRootHandle {
   readonly owner: CompiledOwner
   updateProps(props: Props): void
 }
-const installClaimErrors = (owner: CompiledOwner) =>
+// Owners are allocated parent first. Flush descendants before their ancestors even
+// when the parent binding was the first effect invalidated in the batch.
+const pendingUpdates = new Set<CompiledOwner>()
+const flushUpdates = () => {
+  const owners = Array.from(pendingUpdates).sort((a, b) => b - a)
+  try {
+    for (const owner of owners) {
+      if (!pendingUpdates.delete(owner)) continue
+      withComponentErrorScope(() => {
+        try {
+          runOwnerLifecycle(owner, 'updated')
+        } catch (error) {
+          if (!captureClaimError(error, owner)) throw error
+        }
+      })
+    }
+  } finally {
+    if (pendingUpdates.size) queueMicrotask(flushUpdates)
+  }
+}
+
+const installClaimBoundary = (owner: CompiledOwner, isRenderUpdate: () => boolean) =>
   setOwnerEffectBoundary(owner, run =>
     withComponentErrorScope(() => {
       try {
+        if (isRenderUpdate() && !pendingUpdates.has(owner)) {
+          if (pendingUpdates.size === 0) queueMicrotask(flushUpdates)
+          pendingUpdates.add(owner)
+          try {
+            runOwnerLifecycle(owner, 'beforeUpdate')
+          } catch (error) {
+            pendingUpdates.delete(owner)
+            throw error
+          }
+        }
         run()
       } catch (error) {
         if (!captureClaimError(error, owner)) throw error
@@ -162,11 +194,17 @@ export const _$claimComponent = (
   children: ClaimPlan | null,
 ) => {
   const range = openRange(context, id)
-  own(getCurrentOwner(), () => {
-    const props = createCompiledProps({ ...untrack(read), ...(children ? { children } : {}) })
+  const parent = getCurrentOwner()!
+  own(parent, () => {
+    const snapshot = computed(() => ({ ...read(), ...(children ? { children } : {}) }))
+    const props = createCompiledProps(untrack(() => snapshot.get()))
+    const binding = runWithOwner(parent, () => effect(() => props.update(snapshot.get())))!
+    onOwnerCleanup(binding.dispose)
     onOwnerCleanup(props.dispose)
     const owner = getCurrentOwner()!
-    installClaimErrors(owner)
+    let mounted = false
+    installClaimBoundary(owner, () => mounted && getCurrentOwner() !== owner)
+    onOwnerCleanup(() => pendingUpdates.delete(owner))
     const capture = (error: unknown) => {
       if (!withComponentErrorScope(() => captureClaimError(error, owner))) throw error
       range.context.next = range.context.end
@@ -184,17 +222,17 @@ export const _$claimComponent = (
         try {
           // Suspense may have parked this range while setup was pending.
           range.context.parent = range.start.parentNode!
-          plan(range.context)
+          own(owner, () => plan(range.context))
           finish(range.context)
         } catch (error) {
           capture(error)
         }
+        mounted = true
         runOwnerLifecycle(owner, 'mounted')
       })
     }
     if (typeof plan === 'function') execute(plan)
     else trackClaimPlan(range.context, owner, plan, execute, capture)
-    effect(() => props.update({ ...read(), ...(children ? { children } : {}) }))
   })
 }
 export const _$claimSlot = (
@@ -513,7 +551,6 @@ const startRoot = (
     options.parentOwner === undefined
       ? createOwner()
       : runWithOwner(options.parentOwner, createOwner)!
-  installClaimErrors(owner)
   if (options.actionState) installActionStateEnvironment(owner, options.actionState)
   const props = createCompiledProps(options.props ?? {})
   const root: ClaimErrorState = {
@@ -526,6 +563,7 @@ const startRoot = (
     skipped: new WeakMap(),
     implicitTbodies: new WeakSet(),
   }
+  installClaimBoundary(owner, () => root.committed && getCurrentOwner() !== owner)
   const context: ClaimContext = {
     parent: container,
     next: bounds ? bounds.start.nextSibling : container.firstChild,
@@ -539,6 +577,7 @@ const startRoot = (
     provideAppTarget(container)
     onOwnerCleanup(() => {
       disposed = true
+      pendingUpdates.delete(owner)
       props.dispose()
     })
   })
@@ -546,7 +585,7 @@ const startRoot = (
     if (disposed) return
     runWithOwner(owner, () => {
       runOwnerLifecycle(owner, 'beforeMount')
-      plan(context)
+      own(owner, () => plan(context))
       finish(context)
     })
   }
