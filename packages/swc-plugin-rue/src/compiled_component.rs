@@ -2435,9 +2435,22 @@ impl VisitMut for ReactStateUsageRewriter<'_> {
         member.visit_mut_children_with(self);
     }
 
+    fn visit_mut_pat(&mut self, pat: &mut Pat) {
+        // SWC represents member targets in destructuring and loop heads as
+        // expression patterns. Keys and defaults remain ordinary expressions.
+        if let Pat::Expr(expr) = pat
+            && let Some(target) = crate::state_path::member_write_target(expr, &|name| {
+                if self.is_shadowed(name) { None } else { self.bindings.get(name).cloned() }
+            })
+        {
+            **expr = Expr::Member(target);
+        }
+        pat.visit_mut_children_with(self);
+    }
+
     fn visit_mut_assign_expr(&mut self, assign: &mut AssignExpr) {
         let saved = self.suspend_path;
-        self.suspend_path = true;
+        self.suspend_path = matches!(assign.left, AssignTarget::Simple(_));
         assign.left.visit_mut_with(self);
         self.suspend_path = saved;
         assign.right.visit_mut_with(self);

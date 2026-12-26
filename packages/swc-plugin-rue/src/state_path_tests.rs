@@ -107,6 +107,8 @@ fn state_path_rejects_escapes_with_source_positions() {
         "unknown(state)",
         "Object.defineProperty(state, 'x', { value: 1 })",
         "const { rows } = state; rows[0] = 1",
+        "const { rows } = state; [rows[0]] = [1]",
+        "[state] = [{}]",
         "state.rows[method](1)",
     ] {
         let output = transform_module(&format!(
@@ -243,4 +245,58 @@ export function View() {
     assert!(output.contains(r#""push")(next())"#), "{output}");
     assert!(output.contains(r#""reverse")("#), "{output}");
     assert!(output.contains("state.items["), "{output}");
+}
+
+fn assert_reparses(output: &str) {
+    let cm = SourceMap::default();
+    let file = cm.new_source_file(FileName::Anon.into(), output.to_owned());
+    let mut parser = Parser::new(Syntax::Es(Default::default()), StringInput::from(&*file), None);
+    parser.parse_module().expect(output);
+    assert!(parser.take_errors().is_empty(), "{output}");
+}
+
+#[test]
+fn destructuring_member_targets_preserve_defaults_keys_and_locals() {
+    let output = transform_module(
+        r#"
+import {useState} from '@rue-js/rue';
+export function View() {
+ const [state] = useState({n:'A', key:'n', fallback:'B'});
+ const change = (source, local) => ([local.x, {[state.key]: state[next()] = state.fallback}, ...state.rest] = source);
+ const shadow = (state, source) => ([state.n] = source);
+ return <p onClick={change}>{state.n}{shadow}</p>;
+}"#,
+    );
+    assert_reparses(&output);
+    assert!(!output.contains("state-escape"), "{output}");
+    assert_eq!(output.matches("_$compiledStateMember(").count(), 2, "{output}");
+    assert!(output.contains("(next()).value = _$compiledReadPath("), "{output}");
+    assert!(output.contains("[_$compiledReadPath("), "{output}");
+    assert!(output.contains("local.x"), "{output}");
+    assert!(output.contains("[state.n] = source"), "{output}");
+}
+
+#[test]
+fn loop_member_targets_preserve_native_iteration_and_shadowing() {
+    let output = transform_module(
+        r#"
+import {useState} from '@rue-js/rue';
+export function View() {
+ const [state] = useState({n:'A'});
+ const change = (rows) => {
+   for (state.n of rows) { if (stop()) break; }
+   for ([state[next()]] of rows) {}
+   for (state.n in rows) {}
+   for (const state of rows) { [state.n] = rows; }
+ };
+ return <p onClick={change}>{state.n}</p>;
+}"#,
+    );
+    assert_reparses(&output);
+    assert!(!output.contains("state-escape"), "{output}");
+    assert_eq!(output.matches("_$compiledStateMember(").count(), 3, "{output}");
+    assert!(output.contains(r#"("n").value of rows"#), "{output}");
+    assert!(output.contains("(next()).value] of rows"), "{output}");
+    assert!(output.contains(r#"("n").value in rows"#), "{output}");
+    assert!(output.contains("[state.n] = rows"), "{output}");
 }

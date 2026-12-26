@@ -191,6 +191,16 @@ fn reference_value(expr: Expr) -> MemberExpr {
         prop: MemberProp::Ident(IdentName::new("value".into(), DUMMY_SP)),
     }
 }
+pub(crate) fn member_write_target(
+    expr: &Expr,
+    resolve: &impl Fn(&str) -> Option<Ident>,
+) -> Option<MemberExpr> {
+    if !matches!(crate::utils::unwrap_expr(expr), Expr::Member(_)) {
+        return None;
+    }
+    reference(expr, resolve).map(reference_value)
+}
+
 pub(crate) fn array_mutator_name(prop: &MemberProp) -> Option<&str> {
     let name = match prop {
         MemberProp::Ident(key) => key.sym.as_ref(),

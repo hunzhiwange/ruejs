@@ -336,18 +336,24 @@ impl Visit for StateEscapes {
                 }
             }
             AssignTarget::Pat(pattern) => {
-                #[derive(Default)]
-                struct Names(HashSet<String>);
-                impl Visit for Names {
-                    fn visit_ident(&mut self, id: &Ident) {
-                        self.0.insert(id.sym.to_string());
+                struct Targets<'a>(&'a mut StateEscapes);
+                impl Visit for Targets<'_> {
+                    fn visit_binding_ident(&mut self, id: &BindingIdent) {
+                        if self.0.states.contains_key(id.id.sym.as_ref()) {
+                            self.0.reject(id.span(), "destructuring state assignment");
+                        }
+                    }
+                    fn visit_expr(&mut self, _: &Expr) {}
+                    fn visit_pat(&mut self, pat: &Pat) {
+                        if let Pat::Expr(expr) = pat {
+                            self.0.alias_write(expr);
+                        } else {
+                            pat.visit_children_with(self);
+                        }
                     }
                 }
-                let mut names = Names::default();
-                pattern.visit_with(&mut names);
-                if self.tracked(&assign.right)
-                    || names.0.iter().any(|name| self.states.contains_key(name))
-                {
+                pattern.visit_with(&mut Targets(self));
+                if self.tracked(&assign.right) {
                     self.reject(assign.span, "destructuring state assignment");
                 }
             }
