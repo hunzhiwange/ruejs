@@ -198,6 +198,95 @@ describe('compiled Transition CSS duration detection and multi-class splitting',
     expect(done).toHaveBeenCalledTimes(1)
   })
 
+  it('waits for each transitioned property and ignores repeated and descendant events', () => {
+    vi.useFakeTimers()
+    const el = document.body.appendChild(document.createElement('div'))
+    const child = el.appendChild(document.createElement('span'))
+    el.style.transitionProperty = 'opacity, transform'
+    el.style.transitionDuration = '70ms, 600ms'
+    const done = vi.fn()
+    runTransitionPhase(el, {}, 'leave', done)
+    const end = (target: Element, propertyName: string) =>
+      target.dispatchEvent(
+        Object.assign(new Event('transitionend', { bubbles: true }), { propertyName }),
+      )
+    vi.advanceTimersByTime(70)
+    end(el, 'opacity')
+    end(el, 'opacity')
+    end(child, 'transform')
+    expect(el.classList.contains('rue-leave-active')).toBe(true)
+    expect(done).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(530)
+    end(el, 'transform')
+    expect(el.classList.contains('rue-leave-active')).toBe(false)
+    vi.runAllTimers()
+    expect(done).toHaveBeenCalledOnce()
+  })
+
+  it('uses the buffered deadline when a declared property never changes', () => {
+    vi.useFakeTimers()
+    const el = document.body.appendChild(document.createElement('div'))
+    el.style.transitionProperty = 'opacity, transform, color'
+    el.style.transitionDuration = '100ms, 400ms'
+    el.style.transitionDelay = '-50ms'
+    const done = vi.fn()
+    runTransitionPhase(el, {}, 'leave', done)
+    el.dispatchEvent(Object.assign(new Event('transitionend'), { propertyName: 'opacity' }))
+    vi.advanceTimersByTime(399)
+    expect(done).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(done).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a wildcard transition active after a named property reports twice', () => {
+    vi.useFakeTimers()
+    const el = document.body.appendChild(document.createElement('div'))
+    el.style.transitionProperty = 'all, opacity'
+    el.style.transitionDuration = '300ms, 70ms'
+    const done = vi.fn()
+    runTransitionPhase(el, {}, 'leave', done)
+    for (const propertyName of ['opacity', 'opacity', 'transform']) {
+      el.dispatchEvent(Object.assign(new Event('transitionend'), { propertyName }))
+    }
+    expect(done).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(350)
+    expect(done).toHaveBeenCalledOnce()
+  })
+
+  it('cycles animation timings and waits for finite iterations alongside an infinite animation', () => {
+    vi.useFakeTimers()
+    const el = document.body.appendChild(document.createElement('div'))
+    el.style.animationName = 'fast, spin, zoom'
+    el.style.animationDuration = '140ms'
+    el.style.animationIterationCount = '1, infinite, 4'
+    const done = vi.fn()
+    runTransitionPhase(el, {}, 'leave', done)
+    const end = (animationName: string) =>
+      el.dispatchEvent(Object.assign(new Event('animationend'), { animationName }))
+    end('fast')
+    end('spin')
+    vi.advanceTimersByTime(250)
+    expect(done).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(359)
+    expect(done).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    end('zoom')
+    expect(done).toHaveBeenCalledOnce()
+  })
+
+  it('finishes once on a single animation end', () => {
+    vi.useFakeTimers()
+    const el = document.body.appendChild(document.createElement('div'))
+    el.style.animationName = 'zoom'
+    el.style.animationDuration = '90ms'
+    const done = vi.fn()
+    runTransitionPhase(el, {}, 'leave', done)
+    el.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'zoom' }))
+    expect(done).toHaveBeenCalledOnce()
+    vi.runAllTimers()
+    expect(done).toHaveBeenCalledOnce()
+  })
+
   it('cleans up transitionend listener and fallback timer on cancel', () => {
     vi.useFakeTimers()
     const el = document.createElement('div')

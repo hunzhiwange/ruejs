@@ -76,45 +76,60 @@ const splitTopLevelComma = (value: string): string[] => {
   return parts
 }
 
-const resolveLonghandTimeout = (
-  durationsRaw: string | undefined,
-  delaysRaw: string | undefined,
-): number => {
-  if (!durationsRaw) return 0
-  const durations = durationsRaw.split(',').map(parseTimeMs)
-  const delays = delaysRaw ? delaysRaw.split(',').map(parseTimeMs) : [0]
-  let max = 0
-  for (let i = 0; i < durations.length; i++) {
-    const duration = Math.max(0, durations[i] ?? 0)
-    const delay = delays[i % delays.length] ?? 0
-    const total = duration + delay
-    if (total > max) max = total
-  }
-  return max
-}
+type CssTrack = { name: string; timeout: number; activeTime: number }
 
-const parseShorthandTimeout = (shorthand: string | undefined): number => {
-  if (!shorthand) return 0
-  let max = 0
-  for (const part of splitTopLevelComma(shorthand)) {
-    const tokens = part.trim().split(/\s+/)
-    let duration: number | undefined
-    let delay = 0
+const shorthandTracks = (shorthand: string, type: TransitionType): CssTrack[] =>
+  splitTopLevelComma(shorthand).map(part => {
+    // Some DOM implementations expose only the shorthand, including timing functions with spaces.
+    const tokens = part.match(/(?:[^\s("']+|\([^)]*\)|"[^"]*"|'[^']*')+/g) ?? []
+    const times = tokens.filter(token => CSS_TIME_TOKEN_RE.test(token)).map(parseTimeMs)
+    let name = type === 'transition' ? 'all' : 'none'
+    let iterations = 1
     for (const token of tokens) {
-      if (!CSS_TIME_TOKEN_RE.test(token)) continue
-      const ms = parseTimeMs(token)
-      if (duration === undefined) duration = Math.max(0, ms)
-      else {
-        delay = ms
-        break
-      }
+      if (
+        CSS_TIME_TOKEN_RE.test(token) ||
+        token.includes('(') ||
+        /^(ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end)$/.test(token)
+      )
+        continue
+      if (type === 'animation') {
+        if (token === 'infinite' || Number.isFinite(Number(token))) {
+          iterations = token === 'infinite' ? Infinity : Number(token)
+          continue
+        }
+        if (
+          /^(normal|reverse|alternate|alternate-reverse|forwards|backwards|both|running|paused)$/.test(
+            token,
+          )
+        )
+          continue
+      } else if (token === 'normal' || token === 'allow-discrete') continue
+      name = token
     }
-    if (duration !== undefined) {
-      const total = duration + delay
-      if (total > max) max = total
-    }
-  }
-  return max
+    const activeTime = (times[0] ?? 0) * iterations
+    return { name, activeTime, timeout: activeTime + (times[1] ?? 0) }
+  })
+
+const resolveCssTracks = (styles: CSSStyleDeclaration, type: TransitionType): CssTrack[] => {
+  const animation = type === 'animation'
+  const durations = (animation ? styles.animationDuration : styles.transitionDuration)
+    ?.split(',')
+    .map(parseTimeMs) ?? [0]
+  const shorthand = styles[type]
+  if (shorthand && durations.every(value => value === 0)) return shorthandTracks(shorthand, type)
+  const delays = (animation ? styles.animationDelay : styles.transitionDelay)
+    ?.split(',')
+    .map(parseTimeMs) ?? [0]
+  const iterations = styles.animationIterationCount?.split(',').map(Number) ?? [1]
+  const rawNames = animation ? styles.animationName : styles.transitionProperty
+  const names = rawNames
+    ? splitTopLevelComma(rawNames)
+    : durations.map(() => (animation ? '' : 'all'))
+  return names.map((rawName, i) => {
+    const activeTime =
+      durations[i % durations.length] * (animation ? iterations[i % iterations.length] : 1)
+    return { name: rawName.trim(), activeTime, timeout: activeTime + delays[i % delays.length] }
+  })
 }
 
 const getComputedStyles = (element: HTMLElement): CSSStyleDeclaration | undefined => {
@@ -124,44 +139,24 @@ const getComputedStyles = (element: HTMLElement): CSSStyleDeclaration | undefine
   return view.getComputedStyle(element)
 }
 
-const resolveCssTransitionInfo = (
-  element: HTMLElement,
-  expectedType?: TransitionType,
-): { type: TransitionType | null; timeout: number } => {
+const resolveCssTransitionInfo = (element: HTMLElement, expectedType?: TransitionType) => {
   const styles = getComputedStyles(element)
-  const transitionLonghand = resolveLonghandTimeout(
-    styles?.transitionDuration,
-    styles?.transitionDelay,
-  )
-  const transitionTimeout =
-    transitionLonghand > 0
-      ? transitionLonghand
-      : parseShorthandTimeout(styles?.transition || element.style?.transition)
-  const animationLonghand = resolveLonghandTimeout(
-    styles?.animationDuration,
-    styles?.animationDelay,
-  )
-  const animationTimeout =
-    animationLonghand > 0
-      ? animationLonghand
-      : parseShorthandTimeout(styles?.animation || element.style?.animation)
-
-  if (expectedType === 'transition') {
-    return transitionTimeout > 0
-      ? { type: 'transition', timeout: transitionTimeout }
-      : { type: null, timeout: 0 }
+  const info = (type: TransitionType) => {
+    const tracks = styles ? resolveCssTracks(styles, type) : []
+    const pending = tracks.filter(
+      (track, i) =>
+        track.name !== 'none' &&
+        Number.isFinite(track.timeout) &&
+        track.timeout > 0 &&
+        (type === 'animation' ||
+          !tracks.slice(i + 1).some(later => later.name === track.name || later.name === 'all')),
+    )
+    return { type, pending, timeout: Math.max(0, ...pending.map(track => track.timeout)) }
   }
-  if (expectedType === 'animation') {
-    return animationTimeout > 0
-      ? { type: 'animation', timeout: animationTimeout }
-      : { type: null, timeout: 0 }
-  }
-  if (transitionTimeout === 0 && animationTimeout === 0) {
-    return { type: null, timeout: 0 }
-  }
-  return transitionTimeout >= animationTimeout
-    ? { type: 'transition', timeout: transitionTimeout }
-    : { type: 'animation', timeout: animationTimeout }
+  if (expectedType) return info(expectedType)
+  const transition = info('transition')
+  const animation = info('animation')
+  return transition.timeout >= animation.timeout ? transition : animation
 }
 
 const resolveExplicitDuration = (
@@ -287,20 +282,40 @@ export const runTransitionPhase = (
       timer = setTimeout(finish, explicitDuration)
     } else if (props.css !== false) {
       const info = resolveCssTransitionInfo(element, props.type)
-      if (info.type !== null && info.timeout > 0) {
+      if (info.timeout > 0 || props.type !== undefined) {
         const endEvent = info.type === 'transition' ? 'transitionend' : 'animationend'
         if (
           typeof element.addEventListener === 'function' &&
           typeof element.removeEventListener === 'function'
         ) {
+          const { pending } = info
+          const single = pending.length === 1
           const onEnd = (event: Event) => {
-            if (settled || event.target !== element) return
+            const end = event as TransitionEvent & AnimationEvent
+            if (settled || end.target !== element || end.pseudoElement) return
+            const name = info.type === 'transition' ? end.propertyName : end.animationName
+            if (pending.length) {
+              const index =
+                !name && single
+                  ? 0
+                  : pending.findIndex(
+                      track =>
+                        // A wildcard can cover several changed properties. Its deadline
+                        // remains authoritative when the property set is unknown.
+                        track.name === name &&
+                        (end.elapsedTime == null ||
+                          Math.abs(track.activeTime - end.elapsedTime * 1000) < 1),
+                    )
+              if (index < 0) return
+              pending.splice(index, 1)
+              if (pending.length) return
+            }
             finish()
           }
           element.addEventListener(endEvent, onEnd)
           stopEndListener = () => element.removeEventListener(endEvent, onEnd)
         }
-        timer = setTimeout(finish, info.timeout + CSS_END_FALLBACK_BUFFER_MS)
+        timer = setTimeout(finish, info.timeout > 0 ? info.timeout + CSS_END_FALLBACK_BUFFER_MS : 0)
       } else {
         timer = setTimeout(finish, 0)
       }
