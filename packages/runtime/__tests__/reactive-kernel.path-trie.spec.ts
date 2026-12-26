@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ReactiveEffectRuntime } from '../src/runtime-core/reactive-kernel/effect'
+import { createComputed } from '../src/runtime-core/reactive-kernel/computed'
+import { batch, ReactiveEffectRuntime } from '../src/runtime-core/reactive-kernel/effect'
 import { createSignal } from '../src/runtime-core/reactive-kernel/signal'
 
 const setup = () => {
@@ -95,5 +96,107 @@ describe('Signal path Trie', () => {
     expect(signal.pathNodeCount).toBe(0)
     nextEffect.dispose()
     expect(runtime.graph.debugStats().nodeCount).toBe(0)
+  })
+})
+
+describe.each([false, true])('path structure with custom equality = %s', custom => {
+  const setupSignal = <T>(value: T) => {
+    const runtime = setup()
+    const signal = createSignal(runtime, value, custom ? { equals: Object.is } : {})
+    return { runtime, signal }
+  }
+
+  it('invalidates deleted indices and their children once while keeping siblings cached', () => {
+    const { runtime, signal } = setupSignal({ items: [{ n: 1 }, { n: 2 }, { n: 3 }] })
+    let retainedRuns = 0
+    const retained = createComputed(runtime, () => {
+      retainedRuns++
+      return signal.getPath('items.0')
+    })
+    const item = createComputed(runtime, () => signal.getPath('items.2'))
+    const value = createComputed(runtime, () => signal.getPath('items.2.n'))
+    let runs = 0
+    runtime.createEffect(() => {
+      signal.getPath('items.length')
+      signal.getPath('items.2.n')
+      runs++
+    })
+    const first = retained.get()
+    expect(item.get()).toEqual({ n: 3 })
+    expect(value.get()).toBe(3)
+    batch(runtime, () => {
+      signal.setPath('items.length', 1)
+      signal.setPath('items.length', 8)
+    })
+    expect([item.get(), value.get()]).toEqual([undefined, undefined])
+    expect(retained.get()).toBe(first)
+    expect([retainedRuns, runs]).toEqual([1, 2])
+  })
+
+  it('tracks newly created ancestors and distinguishes missing keys from own undefined', () => {
+    const { runtime, signal } = setupSignal({ items: Array(2) })
+    const exists = createComputed(runtime, () => signal.getPath('profile') !== undefined)
+    expect(exists.get()).toBe(false)
+    let siblingRuns = 0
+    runtime.createEffect(() => {
+      signal.getPath('profile.other')
+      siblingRuns++
+    })
+    signal.setPath('profile.contact.name', undefined)
+    expect(exists.get()).toBe(true)
+    expect(Object.hasOwn(signal.peekPath('profile.contact') as object, 'name')).toBe(true)
+    expect(siblingRuns).toBe(1)
+    let runs = 0
+    runtime.createEffect(() => {
+      signal.getPath('items.0')
+      runs++
+    })
+    signal.setPath('items.0', undefined)
+    expect(Object.hasOwn(signal.peek().items, 0)).toBe(true)
+    signal.setPath('items.0', undefined)
+    expect(runs).toBe(2)
+  })
+
+  it('keeps caches aligned with a truncation stopped by a non-configurable index', () => {
+    const items = [0, 1, 2, 3]
+    Object.defineProperty(items, '1', { configurable: false })
+    const { runtime, signal } = setupSignal({ items })
+    const last = createComputed(runtime, () => signal.getPath('items.3'))
+    const length = createComputed(runtime, () => signal.getPath('items.length'))
+    expect([last.get(), length.get()]).toEqual([3, 4])
+    expect(() => signal.setPath('items.length', 0)).toThrow(TypeError)
+    expect([last.get(), length.get()]).toEqual(custom ? [3, 4] : [undefined, 2])
+    expect(length.get()).toBe(signal.peek().items.length)
+  })
+
+  it('preserves the cached identity of an ancestor across in-place writes and updates it on copy', () => {
+    const { runtime, signal } = setupSignal({ profile: { name: 'Ada' } })
+    const profile = createComputed(runtime, () => signal.getPath('profile'))
+    const initial = profile.get()
+    signal.setPath('profile.name', 'Lin')
+    expect(profile.get()).toBe(signal.peek().profile)
+    expect(profile.get() === initial).toBe(!custom)
+  })
+
+  it('preserves the original updater error and leaves failed writes unpublished', () => {
+    const { runtime, signal } = setupSignal({ n: 4, items: [] })
+    let runs = 0
+    runtime.createEffect(() => {
+      signal.get()
+      runs++
+    })
+    const failure = new Error('stop')
+    let caught: unknown
+    try {
+      signal.updatePath('n', () => {
+        throw failure
+      })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBe(failure)
+    expect(() => signal.setPath('items.length', -1)).toThrow(RangeError)
+    expect(signal.peek()).toEqual({ n: 4, items: [] })
+    expect(runs).toBe(1)
   })
 })
