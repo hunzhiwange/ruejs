@@ -88,6 +88,27 @@ describe('router round-2 regressions', () => {
     }
   })
 
+  it('decodes raw captures once after an encoded static prefix', async () => {
+    const prefix = encodeURIComponent('📁文档%')
+    const router = createRouter({
+      history: createMemoryHistory(`/${prefix}/%252F`),
+      routes: [{ path: '/📁文档%/:id', name: 'doc', component: EmptyPage }],
+    })
+    try {
+      expect(router.route.get()?.params.id).toBe('%2F')
+      for (const id of ['/', '%2F']) {
+        await expect(router.push({ name: 'doc', params: { id } })).resolves.toBeUndefined()
+        expect(router.history.location()).toBe(`/📁文档%/${encodeURIComponent(id)}`)
+        expect(router.route.get()?.params.id).toBe(id)
+      }
+      await router.replace(`/${prefix}/%ZZ?q=1#part`)
+      expect(router.route.get()?.params.id).toBe('%ZZ')
+      expect(router.history.location()).toBe(`/${prefix}/%ZZ?q=1#part`)
+    } finally {
+      router.dispose()
+    }
+  })
+
   it('BUG-RT-02: isReady waits for in-flight async guard and lazy component navigations', async () => {
     const router = createRouter({
       history: createMemoryHistory('/'),

@@ -291,27 +291,43 @@ const safeDecodeParam = (raw: string): string => {
   }
 }
 
-const safeDecodePathname = (pathname: string): string => {
+const safeDecodePathname = (pathname: string, preservePercent = false): string => {
   if (!pathname || !pathname.includes('%')) {
     return pathname
   }
-  try {
-    return decodeURI(pathname)
-  } catch {
-    return pathname
-      .split('/')
-      .map(segment => {
-        if (!segment.includes('%')) {
-          return segment
-        }
-        try {
-          return decodeURI(segment)
-        } catch {
-          return segment
-        }
-      })
-      .join('/')
+  // decodeURI 保留 %2F 等分隔符；同时保留 %25，避免下一层转义提前生效。
+  const decodeSegment = (segment: string) => {
+    try {
+      return decodeURI(preservePercent ? segment.replace(/%25/gi, '%2525') : segment)
+    } catch {
+      return segment
+    }
   }
+  return pathname.split('/').map(decodeSegment).join('/')
+}
+
+// decodeURI 保留的字符逐字对应；解码出的码点占用其 UTF-8 百分号序列的长度。
+const rawPathOffsets = (raw: string, decoded: string) => {
+  const offsets = [0]
+  let pos = 0
+  const rawSegments = raw.split('/')
+  for (const [index, segment] of decoded.split('/').entries()) {
+    if (index) offsets.push(++pos)
+    if (segment === rawSegments[index]) {
+      for (let i = 0; i < segment.length; i++) offsets.push(++pos)
+      continue
+    }
+    for (const char of segment) {
+      if (raw[pos] === '%' && (char !== '%' || raw.startsWith('%25', pos))) {
+        if (char.length === 2) offsets.push(pos)
+        pos += Math.max(3, encodeURIComponent(char).length)
+        offsets.push(pos)
+      } else {
+        for (let i = 0; i < char.length; i++) offsets.push(++pos)
+      }
+    }
+  }
+  return offsets
 }
 
 /** 编译后的路由记录，额外保存完整路径和路径正则。 */
@@ -369,7 +385,7 @@ const resolveRecordParams = (
   }
 
   let changed = previousRecord !== record || !previousParams
-  const nextParams: RouteParams = {}
+  const nextParams: RouteParams = Object.create(null)
 
   recordKeys.forEach(key => {
     const value = params[key]
@@ -447,7 +463,7 @@ const normalizeRouteLocationPath = (path: string) => normalizeRouteLocation(path
 const normalizeRouteLocationHref = (path: string) => normalizeRouteLocation(path).href
 
 const isSameRoutePath = (a: string, b: string) =>
-  a === b || safeDecodePathname(a) === safeDecodePathname(b)
+  a === b || safeDecodePathname(a, true) === safeDecodePathname(b, true)
 
 const isSameRouteHref = (a: string, b: string) => {
   if (a === b) {
@@ -814,14 +830,8 @@ export const createWebHistory = () => {
   const normalize = (path: string) => {
     return normalizeRouteLocationHref(path)
   }
-  const rawLoc = () => {
-    const pathname = g && g.location ? String(g.location.pathname || '') : ''
-    const search = g && g.location ? String(g.location.search || '') : ''
-    const hash = g && g.location ? String(g.location.hash || '') : ''
-    return `${pathname || '/'}${search}${hash}`
-  }
   const loc = () => {
-    const pathname = g && g.location ? safeDecodePathname(String(g.location.pathname || '')) : ''
+    const pathname = g && g.location ? String(g.location.pathname || '') : ''
     const search = g && g.location ? String(g.location.search || '') : ''
     const hash = g && g.location ? String(g.location.hash || '') : ''
     return `${pathname || '/'}${search}${hash}`
@@ -831,7 +841,7 @@ export const createWebHistory = () => {
   if (initialPosition === undefined) {
     if (g && g.history && typeof g.history.replaceState === 'function') {
       try {
-        g.history.replaceState(withHistoryPosition(g.history.state, currentPosition), '', rawLoc())
+        g.history.replaceState(withHistoryPosition(g.history.state, currentPosition), '', loc())
       } catch {}
     }
   }
@@ -950,10 +960,11 @@ export type RouterOptions = {
 export const createRouter = (options: RouterOptions): Router => {
   const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+  const paramRe = /\/:([^/()?]+)(?:\(([^)]+)\))?(\?)?/g
+
   const compilePath = (path: string) => {
     // 将 `/users/:id(\\d+)` 这类模式编译成完整正则，静态片段按字面量转义，同时记录捕获组对应的参数名。
     const keys: string[] = []
-    const paramRe = /\/:([^/()]+)(?:\(([^)]+)\))?/g
     let reStr = '^'
     let lastIndex = 0
     let paramMatch: RegExpExecArray | null
@@ -962,12 +973,12 @@ export const createRouter = (options: RouterOptions): Router => {
       if (paramMatch.index > lastIndex) {
         reStr += escapeRegExp(path.slice(lastIndex, paramMatch.index))
       }
-      const [, name, pattern] = paramMatch
+      const [, name, pattern, optional] = paramMatch
       // 累积命名参数键
       keys.push(name)
       // 若提供子模式，则使用该模式作为捕获组，否则匹配非 '/' 的片段
       const group = pattern ? `(${pattern})` : '([^/]+)'
-      reStr += `/${group}`
+      reStr += optional ? `(?:/${group})?` : `/${group}`
       lastIndex = paramMatch.index + paramMatch[0].length
     }
 
@@ -975,16 +986,16 @@ export const createRouter = (options: RouterOptions): Router => {
       reStr += escapeRegExp(path.slice(lastIndex))
     }
 
-    reStr += '$'
+    reStr += '/?$'
     // 生成完整正则与对应键列表
-    return { re: new RegExp(reStr), keys }
+    return { re: new RegExp(reStr, 'd'), keys }
   }
 
   const routeByName = new Map<RouteName, CompiledRouteRecord>()
 
   const normalizeParamsInput = (params?: RouteParamsInput): RouteParams => {
     // 命名路由参数统一转成字符串；null/undefined 不参与路径生成。
-    const nextParams: RouteParams = {}
+    const nextParams: RouteParams = Object.create(null)
 
     if (!params) {
       return nextParams
@@ -1007,9 +1018,13 @@ export const createRouter = (options: RouterOptions): Router => {
     const normalizedParams = normalizeParamsInput(params)
 
     return normalizeRoutePath(
-      path.replace(/\/:([^/()]+)(?:\(([^)]+)\))?/g, (_m, name) => {
+      path.replace(paramRe, (_m, name, pattern, optional) => {
         const value = normalizedParams[name]
-        if (value == null) {
+        if (optional && !value) return ''
+        if (
+          value == null ||
+          (value === '' && !(pattern && new RegExp(`^(?:${pattern})$`).test('')))
+        ) {
           throw new Error(`Missing required param "${name}" for route path ${path}`)
         }
 
@@ -1124,15 +1139,22 @@ export const createRouter = (options: RouterOptions): Router => {
       const branch = branches[i]
       const r = branch.record
       // 顺序匹配，命中即返回（后续规则不再检查）；静态非 ASCII/空格片段同时兼容百分号编码路径。
-      const m =
-        r._c.re.exec(normalizedPath) ||
-        (decodedPath !== normalizedPath ? r._c.re.exec(decodedPath) : null)
+      const rawMatch = r._c.re.exec(normalizedPath)
+      const m = rawMatch ?? (decodedPath !== normalizedPath ? r._c.re.exec(decodedPath) : null)
       if (m) {
-        const params: RouteParams = {}
-        // 将捕获组与命名键对应并安全解码
-        r._c.keys.forEach((k: string, idx: number) => {
-          params[k] = safeDecodeParam(m[idx + 1] || '')
-        })
+        // 静态前缀需要解码才能匹配时，把捕获边界映回原始 URL。
+        const offsets =
+          !rawMatch && r._c.keys.length ? rawPathOffsets(normalizedPath, decodedPath) : null
+        const params = Object.fromEntries(
+          r._c.keys.map((key, idx) => {
+            const range = m.indices?.[idx + 1]
+            const raw =
+              offsets && range
+                ? normalizedPath.slice(offsets[range[0]], offsets[range[1]])
+                : m[idx + 1] || ''
+            return [key, safeDecodeParam(raw)]
+          }),
+        )
 
         const matched = branch.matched as RouteRecord[]
         const meta = matched.reduce<RouteMeta>((acc, record) => {

@@ -127,6 +127,35 @@ describe('rue router', () => {
     expect(router.history.location()).toBe('/products/42?preview=1#details')
   })
 
+  it('rejects missing own or empty required params before committing a named route', async () => {
+    const router = createRouter({
+      history: createMemoryHistory('/?q=1#start'),
+      routes: [
+        { path: '/', component: EmptyPage },
+        { path: '/items', name: 'index', component: EmptyPage },
+        { path: '/items/:slug', name: 'item', component: EmptyPage },
+        { path: '/keys/:constructor', name: 'key', component: EmptyPage },
+        { path: '/docs/:section?', name: 'docs', component: EmptyPage },
+      ],
+    })
+    try {
+      const previous = router.route.get()
+      for (const target of [{ name: 'key' }, { name: 'item', params: { slug: '' } }]) {
+        await expect(router.push(target)).rejects.toThrow(/Missing required param/)
+        expect(router.route.get()).toBe(previous)
+        expect(router.currentPath.get()).toBe('/')
+        expect(router.history.location()).toBe('/?q=1#start')
+      }
+      await router.push({ name: 'key', params: { constructor: 0 } })
+      expect(router.route.get()?.params.constructor).toBe('0')
+      await router.push({ name: 'docs' })
+      expect(router.route.get()?.name).toBe('docs')
+      expect(router.history.location()).toBe('/docs')
+    } finally {
+      router.dispose()
+    }
+  })
+
   it('reports duplicated and aborted navigation failures through guards', async () => {
     const events: string[] = []
     const router = createRouter({
