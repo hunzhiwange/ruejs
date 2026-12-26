@@ -4,7 +4,9 @@ import { _$compiledRoot, type BlockRecord } from '../block'
 import {
   renderEffect as effect,
   getCurrentOwner,
+  isOwnerDeactivated,
   onOwnerCleanup,
+  registerOwnerLifecycle,
   untrack,
 } from '../../runtime-core/compiled'
 import { appendChild, createComment, insertBefore, createElement } from '../dom.browser'
@@ -46,6 +48,7 @@ export const _$transitionGroup = (readProps: () => CompiledTransitionGroupProps)
   let group: ParentNode | undefined
   let observer: MutationObserver | undefined
   let disposed = false
+  let deactivated = false
   const phases = new Set<ActiveTransition>()
   const leaving = new WeakSet<HTMLElement>()
   const leavingSnapshots = new Set<HTMLElement>()
@@ -221,7 +224,16 @@ export const _$transitionGroup = (readProps: () => CompiledTransitionGroupProps)
   }
   const observe = (parent: ParentNode) => {
     observer = new MutationObserver(records => {
-      if (disposed) return
+      if (
+        disposed ||
+        deactivated ||
+        anchor.parentNode !== parent ||
+        !anchor.isConnected ||
+        parent.nodeType === Node.DOCUMENT_FRAGMENT_NODE ||
+        (props.tag == null && start.parentNode !== parent)
+      ) {
+        return
+      }
       const added = new Set<HTMLElement>()
       const firstMutation = new WeakMap<HTMLElement, 'added' | 'removed'>()
       const removed: Array<{
@@ -364,6 +376,7 @@ export const _$transitionGroup = (readProps: () => CompiledTransitionGroupProps)
     if (parent == null) throw new Error('[rue] compiled TransitionGroup requires a parent')
     props = untrack(readProps)
     const owner = getCurrentOwner()!
+    deactivated = isOwnerDeactivated(owner)
     start = createComment('rue:transition-group:start')
     appendChild(parent, start)
     anchor = createComment('rue:compiled-transition-group')
@@ -386,10 +399,44 @@ export const _$transitionGroup = (readProps: () => CompiledTransitionGroupProps)
     effect(() => {
       props = readProps()
     })
-    observe(group)
-    capturePositions()
+    const cancelActiveTransitions = () => {
+      for (const phase of phases) phase.cancel()
+      phases.clear()
+      for (const snapshot of leavingSnapshots) {
+        snapshot.remove()
+        leaving.delete(snapshot)
+      }
+      leavingSnapshots.clear()
+    }
+    registerOwnerLifecycle('deactivated', () => {
+      deactivated = true
+      observer?.takeRecords()
+      observer?.disconnect()
+      observer = undefined
+      cancelActiveTransitions()
+      snapshots.clear()
+      previousOrder = []
+      positions.clear()
+      if (anchor?.parentNode) commitFragment(anchor)
+    })
+    registerOwnerLifecycle('activated', () => {
+      if (!deactivated || disposed) return
+      deactivated = false
+      if (props.tag == null && anchor.parentNode != null) {
+        group = anchor.parentNode
+      }
+      capturePositions()
+      if (group != null && group.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) {
+        observer?.disconnect()
+        observe(group)
+      }
+    })
+    if (!deactivated) {
+      observe(group)
+      capturePositions()
+    }
     queueMicrotask(() => {
-      if (disposed) return
+      if (disposed || deactivated) return
       // A tagless group can be mounted through a fragment that has since been drained.
       if (props.tag == null && anchor.parentNode != null && anchor.parentNode !== group) {
         observer?.disconnect()
@@ -400,7 +447,7 @@ export const _$transitionGroup = (readProps: () => CompiledTransitionGroupProps)
     })
     if (props.appear === true) {
       queueMicrotask(() => {
-        if (disposed) return
+        if (disposed || deactivated) return
         for (const element of currentElements()) {
           track(element, 'enter')
         }
@@ -409,10 +456,7 @@ export const _$transitionGroup = (readProps: () => CompiledTransitionGroupProps)
     onOwnerCleanup(() => {
       disposed = true
       observer?.disconnect()
-      for (const phase of phases) phase.cancel()
-      phases.clear()
-      for (const snapshot of leavingSnapshots) snapshot.remove()
-      leavingSnapshots.clear()
+      cancelActiveTransitions()
       snapshots.clear()
       previousOrder = []
       positions.clear()

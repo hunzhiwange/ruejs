@@ -5,6 +5,7 @@ import {
   renderEffect as effect,
   getCurrentOwner,
   onOwnerCleanup,
+  recordMountedComponentIdentity,
   registerOwnerLifecycle,
   runWithOwner,
   runOwnerLifecycle,
@@ -134,7 +135,12 @@ export const _$mountCompiledComponent = <Props extends object>(
               }
             }),
           )
-          const props = createCompiledProps(untrack(readProps))
+          const initialProps = untrack(readProps)
+          const props = createCompiledProps(initialProps)
+          recordMountedComponentIdentity(
+            factory.name || undefined,
+            (initialProps as { key?: unknown } | null | undefined)?.key,
+          )
           onOwnerCleanup(props.dispose)
           const readSlots = (): CompiledSlots => {
             const named = props.get('__rue_slots') as CompiledSlots | undefined

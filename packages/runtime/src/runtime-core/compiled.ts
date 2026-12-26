@@ -605,6 +605,70 @@ export const runOwnerLifecycle = (
   runWithOwner(owner, () => callbacks.slice().forEach(callback => callback()))
 }
 
+export interface OwnerActivationBoundary {
+  getActiveChildren(): Iterable<CompiledOwner>
+  isChildDeactivated(child: CompiledOwner): boolean
+  isDeactivated(): boolean
+}
+
+const ownerActivationBoundaries = new Map<CompiledOwner, OwnerActivationBoundary>()
+const ownerActivationState = new Map<CompiledOwner, boolean>()
+
+export const setOwnerActivationBoundary = (
+  owner: CompiledOwner,
+  boundary: OwnerActivationBoundary,
+): void => {
+  const record = owners.get(owner)
+  if (record === undefined || record[OwnerField.State] === OwnerState.Disposed) return
+  ownerActivationBoundaries.set(owner, boundary)
+}
+
+export const isOwnerDeactivated = (owner: CompiledOwner | undefined): boolean => {
+  let cursor = owner
+  while (cursor !== undefined) {
+    const record = owners.get(cursor)
+    if (record === undefined) return false
+    const parent = record[OwnerField.Parent]
+    if (parent !== undefined) {
+      const boundary = ownerActivationBoundaries.get(parent)
+      if (boundary !== undefined) {
+        if (boundary.isDeactivated() || boundary.isChildDeactivated(cursor)) return true
+      }
+    }
+    cursor = parent
+  }
+  return false
+}
+
+export interface MountedComponentIdentity {
+  name?: string
+  key?: string
+}
+
+let activeComponentIdentityCollector: MountedComponentIdentity | null = null
+
+export const recordMountedComponentIdentity = (name: string | undefined, key: unknown): void => {
+  if (activeComponentIdentityCollector === null) return
+  const collector = activeComponentIdentityCollector
+  if (typeof key === 'string' && collector.key === undefined) collector.key = key
+  if (name === 'Component') return
+  if (name) collector.name = name
+  activeComponentIdentityCollector = null
+}
+
+export const collectMountedComponentIdentity = <T>(
+  callback: () => T,
+): { value: T; identity: MountedComponentIdentity } => {
+  const identity: MountedComponentIdentity = {}
+  const previous = activeComponentIdentityCollector
+  activeComponentIdentityCollector = identity
+  try {
+    return { value: callback(), identity }
+  } finally {
+    activeComponentIdentityCollector = previous
+  }
+}
+
 export const runOwnerLifecycleTree = (
   owner: CompiledOwner,
   phase: 'activated' | 'deactivated',
@@ -617,8 +681,22 @@ export const runOwnerLifecycleTree = (
     visited.add(current)
     const record = owners.get(current)
     if (record === undefined || record[OwnerField.State] !== OwnerState.Active) continue
-    runOwnerLifecycle(current, phase)
-    pending.push(...record[OwnerField.Children])
+    const activeState = ownerActivationState.get(current)
+    if (phase === 'activated') {
+      if (activeState !== true) {
+        ownerActivationState.set(current, true)
+        runOwnerLifecycle(current, 'activated')
+      }
+    } else if (activeState !== false) {
+      ownerActivationState.set(current, false)
+      runOwnerLifecycle(current, 'deactivated')
+    }
+    const boundary = ownerActivationBoundaries.get(current)
+    if (boundary !== undefined) {
+      for (const child of boundary.getActiveChildren()) pending.push(child)
+    } else {
+      pending.push(...record[OwnerField.Children])
+    }
   }
 }
 
@@ -661,6 +739,8 @@ export const disposeOwner = (owner: CompiledOwner): boolean => {
     record[OwnerField.Lifecycle]?.dispose?.(owner, 'unmounted', attempt)
     if (record[OwnerField.Parent] !== undefined)
       owners.get(record[OwnerField.Parent])?.[OwnerField.Children].delete(owner)
+    ownerActivationBoundaries.delete(owner)
+    ownerActivationState.delete(owner)
     owners.delete(owner)
     if (errors?.length === 1) throw errors[0]
     if (errors !== undefined && errors.length > 1) throw new AggregateError(errors, 'cleanup')
