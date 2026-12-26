@@ -1,3 +1,4 @@
+import { normalizeDOMClassName } from './class-value'
 import { installActionStateEnvironment, type ActionStateEnvironment } from './action-state'
 import { provideAppTarget } from './app'
 import { formActionDescriptor } from './form-action'
@@ -196,8 +197,8 @@ export const _$writeElement = async (
     }
     if (value == null) continue
     if (key === 'class' || key === 'className') {
-      if (typeof value === 'boolean') continue
-      writer.chunks.push(` ${name}="${escapeAttribute(String(value))}"`)
+      if (value === false) continue
+      writer.chunks.push(` ${name}="${escapeAttribute(normalizeDOMClassName(value))}"`)
       continue
     }
     if (key === 'style') {

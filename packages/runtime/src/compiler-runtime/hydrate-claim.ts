@@ -1,3 +1,4 @@
+import { normalizeDOMClassName } from './class-value'
 import { installActionStateEnvironment, type ActionStateEnvironment } from './action-state'
 import { provideAppTarget } from './app'
 import { formActionDescriptor } from './form-action'
@@ -295,6 +296,7 @@ const bindProps = (
   let initial = true
   const events = new Map<string, { name: string; listener: EventListener; capture: boolean }>()
   const owner = getCurrentOwner()!
+  let previousHTML: string | undefined
   let previousRef: unknown
   let releaseRef: (() => void) | undefined
   let disposed = false
@@ -421,8 +423,8 @@ const bindProps = (
       }
       const name = attributeName(key)
       if (key === 'class' || key === 'className') {
-        if (value == null || typeof value === 'boolean') node.removeAttribute(name)
-        else node.setAttribute(name, String(value))
+        if (value == null || value === false) node.removeAttribute(name)
+        else node.setAttribute(name, normalizeDOMClassName(value))
         continue
       }
       if (key === 'style') {
@@ -484,7 +486,12 @@ const bindProps = (
       })
     }
     const html = rawHTML(props)
-    if (html != null && node.innerHTML !== String(html)) node.innerHTML = String(html)
+    const nextHTML = html == null ? undefined : String(html)
+    if (nextHTML !== previousHTML) {
+      const content = nextHTML ?? ''
+      if (node.innerHTML !== content) node.innerHTML = content
+      previousHTML = nextHTML
+    }
     previous = { ...props }
     initial = false
   })
