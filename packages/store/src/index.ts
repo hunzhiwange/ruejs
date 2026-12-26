@@ -22,7 +22,15 @@ Store 架构概述
 - 响应式：底层直接复用 Rue 现有 signal/computed/watchEffect，避免重复造轮子。
 - 变更入口：提供 $patch/$set/$reset/$subscribe，既保留集中管理体验，也补上细粒度路径更新能力。
 */
-import { batch, computed, onScopeDispose, signal, triggerRef, watchEffect } from '@rue-js/rue'
+import {
+  batch,
+  computed,
+  type ref,
+  onScopeDispose,
+  signal,
+  triggerRef,
+  watchEffect,
+} from '@rue-js/rue'
 
 /** Store 状态树，要求顶层是可枚举的对象结构。 */
 export type StateTree = Record<string, any>
@@ -543,6 +551,7 @@ const writePath = (
   source: SignalHandle<any>,
   keys: Array<string | number>,
   value: unknown,
+  beforePublish?: (next: StateTree) => void,
 ): void => {
   if (!keys.length) {
     source.set(value)
@@ -559,6 +568,7 @@ const writePath = (
     current = nextChild
   }
   current[keys[keys.length - 1]!] = value
+  beforePublish?.(root)
   source.set(root)
   if (Object.is(prevRoot, root) && typeof source.trigger === 'function') {
     source.trigger()
@@ -1218,9 +1228,16 @@ const createStoreInstance = (
   id: string,
   input: DefineStoreOptions | SetupStoreFactory,
 ): StoreInstance => {
-  const store = Object.create(null) as StoreInstance
   const stateAccessors = new Map<string, StateAccessor>()
   const state = signal<StateTree>({})
+  // 缺失键从空原型读取，保持对状态的订阅，不产生自有属性或影响 in 判断。
+  const missingKeys = new Proxy(Object.create(null), {
+    get: (_, key) => {
+      if (typeof key === 'string') state.get()
+      return undefined
+    },
+  })
+  const store = Object.create(missingKeys) as StoreInstance
   const sources = new Map<string, SignalHandle<any>>()
   let disposed = false
   const defineStateProperty = (key: string, accessor: StateAccessor) => {
@@ -1232,14 +1249,14 @@ const createStoreInstance = (
       set: accessor.set,
     })
   }
-  const ensureStateKeys = () => {
+  const ensureStateKeys = (next = state.peek()) => {
     for (const key of stateAccessors.keys()) {
-      if (!sources.has(key) && !Object.hasOwn(state.peek(), key)) {
+      if (!sources.has(key) && !Object.hasOwn(next, key)) {
         delete store[key]
         stateAccessors.delete(key)
       }
     }
-    Object.keys(state.peek()).forEach(key => {
+    Object.keys(next).forEach(key => {
       if (stateAccessors.has(key)) return
       defineStateProperty(key, {
         get: () => readPath(state.get(), [key]),
@@ -1297,16 +1314,15 @@ const createStoreInstance = (
           source.set(next[key])
           delete next[key]
         })
+        ensureStateKeys(next)
         state.set(next)
-        ensureStateKeys()
       })
       return
     }
     const source = sources.get(String(keys[0]))
     if (source) writePath(source, keys.slice(1), value)
     else {
-      writePath(state, keys, value)
-      ensureStateKeys()
+      batch(() => writePath(state, keys, value, ensureStateKeys))
     }
   }
   const update = (path: StorePath, updater: (value: any) => unknown) => {
@@ -1318,7 +1334,6 @@ const createStoreInstance = (
     const draft = cloneValue(peekPath(keys))
     mutator(draft)
     set(keys, draft)
-    ensureStateKeys()
   }
 
   Object.defineProperties(store, {
@@ -1365,6 +1380,7 @@ const createStoreInstance = (
             },
           })
         }
+        if (isRef(value) && isSignalHandleLike(value)) propertyRefs.set(descriptor.get!, value)
         Object.defineProperty(store, key, descriptor)
         return
       }
@@ -1386,10 +1402,12 @@ const createStoreInstance = (
       }
       // getter 用 computed 包装，保持 Rue 响应式依赖追踪与缓存语义，同时绑定所属 root。
       const value = computed(() => withStoreRoot(root, () => getter.call(store, store)))
+      const read = () => value.get()
+      propertyRefs.set(read, value)
       Object.defineProperty(store, key, {
         enumerable: true,
         configurable: true,
-        get: () => readReactiveValue(value),
+        get: read,
       })
     })
 
@@ -1544,6 +1562,25 @@ const createStoreInstance = (
   return store
 }
 
+type SetupValue<T> = T extends { get(): infer V; peek(): unknown } ? V : T
+type SetupFields<T> = {
+  [K in keyof T as T[K] extends { readonly __isReadonly__: true } ? never : K]: SetupValue<T[K]>
+} & {
+  readonly [K in keyof T as T[K] extends { readonly __isReadonly__: true } ? K : never]: SetupValue<
+    T[K]
+  >
+}
+
+export function defineStore<T extends Record<string, unknown>>(
+  id: string,
+  setup: () => T,
+): (root?: StoreRoot) => StoreInstance & SetupFields<T>
+
+export function defineStore<G extends NonNullable<DefineStoreOptions['getters']>>(
+  id: string,
+  options: DefineStoreOptions & { getters: G },
+): (root?: StoreRoot) => StoreInstance & { readonly [K in keyof G]: ReturnType<G[K]> }
+
 /** 定义函数式 store，返回可在组件或外部调用的 useStore 函数。 */
 export function defineStore<TStore extends StoreInstance = StoreInstance>(
   id: string,
@@ -1608,7 +1645,44 @@ export function defineStore<TStore extends StoreInstance = StoreInstance>(
   return useDefinedStore
 }
 
-/** 将 store 上的 state/getter 转成 ref-like 对象，方便解构后保持响应式读取。 */
+// 用属性的读取函数定位它的原始句柄，插件替换描述符后不会误取旧句柄。
+const propertyRefs = new WeakMap<() => unknown, RefLike>()
+const fieldRefs = new WeakMap<
+  StoreInstance,
+  Map<string, ReturnType<typeof computed> | ReturnType<typeof ref>>
+>()
+
+const getFieldRef = (store: StoreInstance, key: string, descriptor: PropertyDescriptor) => {
+  const source = descriptor.get && propertyRefs.get(descriptor.get)
+  if (source) return source
+
+  let fields = fieldRefs.get(store)
+  if (!fields) {
+    fields = new Map()
+    fieldRefs.set(store, fields)
+  }
+  const writable = typeof descriptor.set === 'function'
+  const cached = fields.get(key)
+  if (cached && isWritableRefLike(cached) === writable) return cached
+
+  const get = () => store[key]
+  const set = (next: unknown) => {
+    if (Object.hasOwn(store, key)) store[key] = next
+    else store.set(key, next)
+  }
+  const create = () => (writable ? computed({ get, set }) : computed(get))
+  const owner = instanceOwners.get(store)
+  const field = owner === undefined ? create() : runWithOwner(owner, create)!
+  fields.set(key, field)
+  return field
+}
+
+type StoreFieldRef<T, K extends keyof T> =
+  (<U>() => U extends Pick<T, K> ? 1 : 2) extends <U>() => U extends Readonly<Pick<T, K>> ? 1 : 2
+    ? ReturnType<typeof computed<T[K]>>
+    : ReturnType<typeof ref<T[K]>>
+
+/** 将 store 上的 state/getter 暴露为 Rue 引用。 */
 export const storeToRefs = <TStore extends StoreInstance>(store: TStore) => {
   const refs = Object.create(null) as Record<string, RefLike>
   Object.keys(store).forEach(key => {
@@ -1627,26 +1701,13 @@ export const storeToRefs = <TStore extends StoreInstance>(store: TStore) => {
       return
     }
 
-    const refValue = Object.create(null) as RefLike
-    Object.defineProperty(refValue, 'value', {
-      enumerable: true,
-      configurable: true,
-      get: () => store[key],
-      set:
-        typeof descriptor.set === 'function'
-          ? nextValue => {
-              // 只有原 store 属性可写时，生成的 ref 才允许反向写回。
-              ;(store as Record<string, unknown>)[key] = nextValue
-            }
-          : undefined,
-    })
-    refs[key] = refValue
+    refs[key] = getFieldRef(store, key, descriptor)
   })
   return refs as {
     [K in keyof TStore as K extends `$${string}`
       ? never
       : TStore[K] extends (...args: any[]) => any
         ? never
-        : K]: RefLike<TStore[K]>
+        : K]: StoreFieldRef<TStore, K>
   }
 }
