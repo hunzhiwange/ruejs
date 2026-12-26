@@ -765,7 +765,7 @@ export type Selector<T> = ((key: T) => boolean) & {
 
 interface SelectorFlagEntry {
   readonly flag: CompiledSignalHandle<boolean>
-  subscribers: number
+  kernelRefCount: number
 }
 
 export const createSelector = <T>(source: () => T): Selector<T> => {
@@ -775,7 +775,7 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
   let disposed = false
   const releaseFlagIfUnused = (key: T, entry: SelectorFlagEntry): void => {
     if (
-      entry.subscribers <= 0 &&
+      entry.kernelRefCount <= 0 &&
       flags.get(key) === entry &&
       scalarBridge.__rue_s_has__?.(entry.flag) !== true
     ) {
@@ -786,7 +786,7 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
   const notifyKey = (key: T, nextValue: boolean): void => {
     const entry = flags.get(key)
     if (entry === undefined) return
-    if (entry.subscribers <= 0 && scalarBridge.__rue_s_has__?.(entry.flag) !== true) {
+    if (entry.kernelRefCount <= 0 && scalarBridge.__rue_s_has__?.(entry.flag) !== true) {
       flags.delete(key)
       entry.flag.dispose()
       return
@@ -826,7 +826,7 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
       if (!hasKernelEffect && scalarBridge.__rue_s__ === undefined) return Object.is(key, selected)
       const created: SelectorFlagEntry = {
         flag: createSignal(runtime, Object.is(key, selected)),
-        subscribers: 0,
+        kernelRefCount: 0,
       }
       const value = created.flag.get()
       const trackedScalar = !hasKernelEffect && scalarBridge.__rue_s_has__?.(created.flag) === true
@@ -839,11 +839,11 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
       if (
         hasKernelEffect &&
         effects.effectOnCleanup(runtime, () => {
-          created.subscribers -= 1
+          created.kernelRefCount -= 1
           releaseFlagIfUnused(key, created)
         })
       ) {
-        created.subscribers += 1
+        created.kernelRefCount += 1
       }
       return value
     }
@@ -852,11 +852,11 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
       const currentEntry = entry
       if (
         effects.effectOnCleanup(runtime, () => {
-          currentEntry.subscribers -= 1
+          currentEntry.kernelRefCount -= 1
           releaseFlagIfUnused(key, currentEntry)
         })
       ) {
-        currentEntry.subscribers += 1
+        currentEntry.kernelRefCount += 1
       }
     }
     return value
