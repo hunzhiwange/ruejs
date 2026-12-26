@@ -135,3 +135,63 @@ describe('Rue RSC payload symbols', () => {
     expect(text).toContain('NEXT_NOT_FOUND')
   })
 })
+
+describe('Rue RSC payload stream decoding', () => {
+  async function splitPayload(text: string) {
+    const bytes = new Uint8Array(
+      await new Response(renderRuePayloadToReadableStream(text)).arrayBuffer(),
+    )
+    const firstByte = bytes.findIndex(byte => byte >= 0x80)
+    expect(firstByte).toBeGreaterThanOrEqual(0)
+    const boundary = firstByte + 1
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    const stream = new ReadableStream<Uint8Array>({
+      start(source) {
+        controller = source
+        controller.enqueue(bytes.subarray(0, boundary))
+      },
+    })
+    return {
+      stream,
+      finish() {
+        controller.enqueue(bytes.subarray(boundary))
+        controller.close()
+      },
+      fail(error: Error) {
+        controller.error(error)
+      },
+    }
+  }
+
+  test('preserves split UTF-8 characters across consecutive reads', async () => {
+    for (const text of ['山', '水']) {
+      const payload = await splitPayload(text)
+      payload.finish()
+      await expect(decodeRuePayloadReadableStream(payload.stream)).resolves.toBe(text)
+    }
+  })
+
+  test('isolates split UTF-8 characters in concurrent reads', async () => {
+    const [mountain, water] = await Promise.all([splitPayload('山'), splitPayload('水')])
+    const decoded = Promise.all([
+      decodeRuePayloadReadableStream(mountain.stream),
+      decodeRuePayloadReadableStream(water.stream),
+    ])
+    mountain.finish()
+    water.finish()
+    await expect(decoded).resolves.toEqual(['山', '水'])
+  })
+
+  test('continues a split UTF-8 read after another stream fails', async () => {
+    const [mountain, water] = await Promise.all([splitPayload('山'), splitPayload('水')])
+    const mountainRead = decodeRuePayloadReadableStream(mountain.stream)
+    const waterRead = decodeRuePayloadReadableStream(water.stream)
+    const error = new Error('stream failed')
+    mountain.fail(error)
+    await expect(mountainRead).rejects.toBe(error)
+    expect(mountain.stream.locked).toBe(false)
+    water.finish()
+    await expect(waterRead).resolves.toBe('水')
+    expect(water.stream.locked).toBe(false)
+  })
+})

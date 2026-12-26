@@ -16,7 +16,6 @@ const RUE_CONTEXT_PROVIDER_MARKER = '__rue_context_provider__'
 const RUE_CONTEXT_PROVIDER_CONTEXT_PROP = '__rue_context_provider_context__'
 
 const textEncoder = new TextEncoder()
-const textDecoder = new TextDecoder()
 
 type Thenable<T> = PromiseLike<T>
 
@@ -509,6 +508,7 @@ function createErrorThrower(
 }
 
 async function readUtf8Stream(stream: ReadableStream<Uint8Array>): Promise<string> {
+  const textDecoder = new TextDecoder()
   const reader = stream.getReader()
   let text = ''
   try {
