@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { compileNodePlan } from './node-plan-test-utils'
+import { onOwnerCleanup } from '../src/runtime-core/compiled'
 import { fixture } from './node-plan.fixture'
 import {
   mountRueIsland,
@@ -629,7 +630,7 @@ describe('Island protocol and scheduling', () => {
     })
   })
 
-  it('emits a sanitized lifecycle error before invoking onError', async () => {
+  it.each(['throw', 'reject'])('reports a resolver %s before invoking onError', async mode => {
     document.body.innerHTML = createIslandContainerHtml({
       id: 'broken',
       component: '/src/Broken.tsx',
@@ -643,11 +644,16 @@ describe('Island protocol and scheduling', () => {
         events.push({ type, detail: (event as CustomEvent).detail })
       })
     }
-    const onError = vi.fn()
+    const failure = new Error('module failed')
+    const onError = vi.fn(() => {
+      expect(island.getAttribute('data-rue-status')).toBe('error')
+      expect(events.at(-1)?.type).toBe('rue:error')
+    })
 
     registerRueIsland(island, {
-      resolveModule: async () => {
-        throw new Error('module failed')
+      resolveModule: () => {
+        if (mode === 'throw') throw failure
+        return Promise.reject(failure)
       },
       onError,
     })
@@ -659,7 +665,90 @@ describe('Island protocol and scheduling', () => {
       { type: 'rue:before-hydrate', detail: { id: 'broken', strategy: 'load' } },
       { type: 'rue:error', detail: { id: 'broken', strategy: 'load' } },
     ])
-    expect(onError).toHaveBeenCalledWith(expect.any(Error), island, undefined)
+    expect(onError).toHaveBeenCalledWith(failure, island, undefined)
+  })
+
+  it.each(['ready', 'fail', 'stop', 'remove'])(
+    'owns a pending client-only root through %s',
+    async outcome => {
+      const root = document.createElement('main')
+      root.innerHTML = createIslandContainerHtml({
+        id: 'only',
+        component: '/Only',
+        hydrate: 'only',
+      })
+      const island = root.firstElementChild!
+      const events: string[] = []
+      const dispose = vi.fn()
+      const failure = new Error('setup failed')
+      let release!: () => void
+      const gate = new Promise<void>(resolve => {
+        release = resolve
+      })
+      island.addEventListener('rue:hydrate', () => events.push('ready'))
+      island.addEventListener('rue:error', () => events.push('error'))
+      const stop = startRueIslandLoader({
+        root,
+        resolveModule: () => ({
+          default: async () => {
+            onOwnerCleanup(dispose)
+            await gate
+            if (outcome === 'fail') throw failure
+            return () => {
+              events.push('render')
+            }
+          },
+        }),
+        onError(error) {
+          expect(error).toBe(failure)
+          events.push('caught')
+        },
+      })
+      await flush()
+      expect(island.getAttribute('data-rue-status')).toBe('loading')
+      if (outcome === 'stop') stop()
+      if (outcome === 'remove') {
+        island.remove()
+        await flush()
+      }
+      expect(dispose).toHaveBeenCalledTimes(outcome === 'stop' || outcome === 'remove' ? 1 : 0)
+      release()
+      await flush()
+      if (outcome === 'ready') {
+        expect(events).toEqual(['render', 'ready'])
+        expect(island.getAttribute('data-rue-status')).toBe('hydrated')
+      } else if (outcome === 'fail') {
+        expect(events).toEqual(['error', 'caught'])
+        expect(island.getAttribute('data-rue-status')).toBe('error')
+      } else {
+        expect(events).toEqual([])
+      }
+      stop()
+      expect(dispose).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('preserves moved islands and finishes stopping after a cleanup throws', async () => {
+    const root = document.createElement('main')
+    root.innerHTML = ['first', 'second']
+      .map(id => createIslandContainerHtml({ id, component: '/Island', hydrate: 'load' }))
+      .join('')
+    const disposed: string[] = []
+    const failure = new Error('unmount failed')
+    const mount = vi.fn((el: Element) => () => {
+      const id = el.getAttribute('data-rue-id')!
+      disposed.push(id)
+      if (id === 'first') throw failure
+    })
+    const stop = startRueIslandLoader({ root, resolveModule: () => ({ mount }) })
+    await flush()
+    root.appendChild(document.createElement('section')).append(root.firstElementChild!)
+    await flush()
+    expect(mount).toHaveBeenCalledTimes(2)
+    expect(disposed).toEqual([])
+    expect(stop).toThrow(failure)
+    stop()
+    expect(disposed).toEqual(['first', 'second'])
   })
 
   it('observes dynamically inserted islands and invalidates removed or stopped work', async () => {

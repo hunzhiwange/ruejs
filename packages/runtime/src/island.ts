@@ -240,15 +240,19 @@ const prepareInteractionReplay = (
   }
 }
 
-export const mountRueIsland = async (
+export const mountRueIsland = (
   island: Element,
   module: RueIslandClientModule,
   context: RueIslandMountContext,
-  hydrateRootImpl: (
-    container: Element,
-    value: RenderInput,
-    options?: HydrateRootOptions,
-  ) => RueRootHandle | void = hydrateRoot,
+  hydrateRootImpl: NonNullable<RueIslandLoaderOptions['hydrateRoot']> = hydrateRoot,
+) => mountIslandModule(island, module, context, hydrateRootImpl)
+
+const mountIslandModule = async (
+  island: Element,
+  module: RueIslandClientModule,
+  context: RueIslandMountContext,
+  hydrateRootImpl: NonNullable<RueIslandLoaderOptions['hydrateRoot']>,
+  trackRoot?: (handle: RueRootHandle) => void,
 ) => {
   if (typeof module.mount === 'function') {
     return module.mount(island, context.props, context)
@@ -273,10 +277,13 @@ export const mountRueIsland = async (
   island.querySelector(':scope > script[data-rue-props]')?.remove()
   if (context.strategy === 'only') {
     island.replaceChildren()
-    return mountClaimRoot(island, component, { props: context.props })
   }
-  const handle = hydrateRootImpl(island, component, { props: context.props })
-  if (handle) await handle.ready
+  const createRoot = context.strategy === 'only' ? mountClaimRoot : hydrateRootImpl
+  const handle = createRoot(island, component, { props: context.props })
+  if (handle) {
+    trackRoot?.(handle)
+    await handle.ready
+  }
   return handle
 }
 
@@ -472,6 +479,19 @@ const isIslandWithinRoot = (island: Element, root: ParentNode | undefined) => {
     : island.isConnected
 }
 
+const collectCleanupError = (errors: unknown[], cleanup: () => void) => {
+  try {
+    cleanup()
+  } catch (error) {
+    errors.push(error)
+  }
+}
+
+const throwCleanupErrors = (errors: unknown[]) => {
+  if (errors.length === 1) throw errors[0]
+  if (errors.length > 1) throw new AggregateError(errors, 'Rue island cleanup failed')
+}
+
 export const registerRueIsland = (
   island: Element,
   options: RueIslandLoaderOptions = {},
@@ -521,19 +541,6 @@ export const registerRueIsland = (
     }
   }
 
-  const baseHydrateRoot = options.hydrateRoot ?? hydrateRoot
-  const trackedHydrateRoot: NonNullable<RueIslandLoaderOptions['hydrateRoot']> = (
-    container,
-    value,
-    hydrateOptions,
-  ) => {
-    const handle = baseHydrateRoot(container, value, hydrateOptions)
-    if (handle) {
-      trackMountedResult(handle)
-    }
-    return handle
-  }
-
   const runHydration = (replayEvent?: Event) => {
     if (hydrated || strategy === 'none' || !isActive()) {
       return
@@ -546,7 +553,8 @@ export const registerRueIsland = (
     dispatchIslandLifecycleEvent(island, 'rue:before-hydrate', detail)
 
     const load = options.resolveModule ?? defaultResolveModule
-    Promise.resolve(load(specifier, island, manifest))
+    const loadModule = async () => load(specifier, island, manifest)
+    loadModule()
       .then(async module => {
         // Browsers can flush microtasks between native event listeners. Let
         // the original dispatch finish before installing handlers for replay.
@@ -554,7 +562,7 @@ export const registerRueIsland = (
           await new Promise<void>(resolve => setTimeout(resolve, 0))
         }
         if (!isActive()) return undefined
-        return mountRueIsland(
+        return mountIslandModule(
           island,
           module,
           {
@@ -564,7 +572,8 @@ export const registerRueIsland = (
             strategy,
             replayEvent,
           },
-          trackedHydrateRoot,
+          options.hydrateRoot ?? hydrateRoot,
+          trackMountedResult,
         )
       })
       .then(result => {
@@ -604,9 +613,11 @@ export const registerRueIsland = (
   const unregister = () => {
     if (!active) return
     active = false
-    scheduleCleanup()
-    disposeMounted()
     loadedIslandCleanups.delete(island)
+    const errors: unknown[] = []
+    collectCleanupError(errors, scheduleCleanup)
+    collectCleanupError(errors, disposeMounted)
+    throwCleanupErrors(errors)
   }
   loadedIslandCleanups.set(island, unregister)
   if (strategy === 'none') {
@@ -674,13 +685,13 @@ export const startRueIslandLoader = (options: RueIslandLoaderOptions = {}) => {
     for (const island of getIslandsInSubtree(node)) registerCandidate(island)
   }
 
-  const unregisterSubtree = (node: ParentNode | Element) => {
+  const unregisterSubtree = (node: ParentNode | Element, errors: unknown[]) => {
     for (const island of getIslandsInSubtree(node)) {
       if (isIslandWithinRoot(island, root)) continue
       const cleanup = registered.get(island)
       if (!cleanup) continue
-      cleanup()
       registered.delete(island)
+      collectCleanupError(errors, cleanup)
     }
   }
 
@@ -698,14 +709,16 @@ export const startRueIslandLoader = (options: RueIslandLoaderOptions = {}) => {
   const observer =
     typeof Observer === 'function'
       ? new Observer(records => {
+          const errors: unknown[] = []
           for (const record of records) {
             for (const removed of Array.from(record.removedNodes)) {
-              unregisterSubtree(removed as ParentNode)
+              unregisterSubtree(removed as ParentNode, errors)
             }
             for (const added of Array.from(record.addedNodes)) {
               scan(added as ParentNode)
             }
           }
+          throwCleanupErrors(errors)
         })
       : null
   observer?.observe(root as Node, { childList: true, subtree: true })
@@ -717,11 +730,13 @@ export const startRueIslandLoader = (options: RueIslandLoaderOptions = {}) => {
     observer?.disconnect()
     ;(root as ParentNode & EventTarget).removeEventListener?.('rue:hydrate', onAncestorComplete)
     ;(root as ParentNode & EventTarget).removeEventListener?.('rue:error', onAncestorComplete)
-    for (const cleanup of registered.values()) cleanup()
+    const errors: unknown[] = []
+    for (const cleanup of registered.values()) collectCleanupError(errors, cleanup)
     registered.clear()
     if (activeIslandLoaders.get(root) === stop) {
       activeIslandLoaders.delete(root)
     }
+    throwCleanupErrors(errors)
   }
   activeIslandLoaders.set(root, stop)
   return stop
