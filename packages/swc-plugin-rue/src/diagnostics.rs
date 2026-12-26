@@ -386,7 +386,11 @@ impl Visit for StateEscapes {
         let mut dangerous_object = false;
         if let Callee::Expr(callee) = &call.callee {
             if let Expr::Member(member) = callee.as_ref() {
-                dangerous_object = matches!(member.obj.as_ref(), Expr::Ident(id) if id.sym == "Object" || id.sym == "Reflect");
+                let keys_read = call.args.len() == 1
+                    && call.args[0].spread.is_none()
+                    && matches!(&member.prop, MemberProp::Ident(method) if method.sym == "keys");
+                dangerous_object = matches!(member.obj.as_ref(), Expr::Ident(id)
+                    if id.sym == "Reflect" || (id.sym == "Object" && !keys_read));
                 if self.tracked(&member.obj) {
                     if matches!(member.prop, MemberProp::Computed(_)) {
                         self.reject(call.span, "dynamic state method call");

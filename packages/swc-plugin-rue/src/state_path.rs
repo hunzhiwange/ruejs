@@ -27,7 +27,26 @@ fn numeric_key(value: f64) -> Expr {
     }
 }
 
-fn chain<'a>(expr: &'a Expr, keys: &mut Vec<Expr>, optional: &mut Vec<Expr>) -> Option<&'a Ident> {
+pub(crate) fn literal_key(expr: &Expr) -> Option<Expr> {
+    match crate::utils::unwrap_expr(expr) {
+        Expr::Lit(Lit::Str(value)) => {
+            Some(crate::emit::string_expr(&value.value.to_string_lossy()))
+        }
+        Expr::Lit(Lit::Num(value)) if value.value.is_finite() => Some(numeric_key(value.value)),
+        Expr::Unary(unary) if unary.op == UnaryOp::Minus => {
+            let Expr::Lit(Lit::Num(value)) = unary.arg.as_ref() else { return None };
+            Some(numeric_key(-value.value))
+        }
+        _ => None,
+    }
+}
+
+fn chain<'a>(
+    expr: &'a Expr,
+    keys: &mut Vec<Expr>,
+    optional: &mut Vec<Expr>,
+    constant_key: &impl Fn(&Ident) -> Option<Expr>,
+) -> Option<&'a Ident> {
     let (member, short) = match expr {
         Expr::Ident(root) => return Some(root),
         Expr::Member(member) => (member, false),
@@ -38,19 +57,12 @@ fn chain<'a>(expr: &'a Expr, keys: &mut Vec<Expr>, optional: &mut Vec<Expr>) -> 
         // Parentheses delimit an optional chain: (state?.user).name must still throw.
         _ => return None,
     };
-    let root = chain(&member.obj, keys, optional)?;
+    let root = chain(&member.obj, keys, optional, constant_key)?;
     let key = match &member.prop {
         MemberProp::Ident(key) => crate::emit::string_expr(key.sym.as_ref()),
         MemberProp::Computed(key) => match crate::utils::unwrap_expr(&key.expr) {
-            Expr::Lit(Lit::Str(value)) => crate::emit::string_expr(&value.value.to_string_lossy()),
-            Expr::Lit(Lit::Num(value)) if value.value.is_finite() => numeric_key(value.value),
-            Expr::Unary(unary) if unary.op == UnaryOp::Minus => {
-                let Expr::Lit(Lit::Num(value)) = unary.arg.as_ref() else {
-                    return None;
-                };
-                numeric_key(-value.value)
-            }
-            _ => return None,
+            Expr::Ident(id) => constant_key(id)?,
+            expr => literal_key(expr)?,
         },
         _ => return None,
     };
@@ -59,21 +71,25 @@ fn chain<'a>(expr: &'a Expr, keys: &mut Vec<Expr>, optional: &mut Vec<Expr>) -> 
     Some(root)
 }
 
-pub(crate) fn lower_read(expr: &Expr, resolve: impl FnOnce(&str) -> Option<Ident>) -> Option<Expr> {
+pub(crate) fn lower_read(
+    expr: &Expr,
+    descendants: bool,
+    constant_key: impl Fn(&Ident) -> Option<Expr>,
+    resolve: impl FnOnce(&str) -> Option<Ident>,
+) -> Option<Expr> {
     let mut keys = Vec::new();
     let mut optional = Vec::new();
-    let root = chain(crate::utils::unwrap_expr(expr), &mut keys, &mut optional)?;
-    if keys.is_empty() {
+    let root = chain(crate::utils::unwrap_expr(expr), &mut keys, &mut optional, &constant_key)?;
+    if keys.is_empty() && !descendants {
         return None;
     }
     let signal = resolve(root.sym.as_ref())?;
-    Some(crate::emit::call_ident(
-        "_$compiledReadPath",
-        vec![
-            Expr::Ident(signal),
-            crate::emit::call_ident("_$compiledPath", vec![array(keys), array(optional)]),
-        ],
-    ))
+    let descriptor = crate::emit::call_ident("_$compiledPath", vec![array(keys), array(optional)]);
+    let mut args = vec![Expr::Ident(signal), descriptor];
+    if descendants {
+        args.push(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })));
+    }
+    Some(crate::emit::call_ident("_$compiledReadPath", args))
 }
 
 #[derive(Default)]

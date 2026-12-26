@@ -2345,6 +2345,7 @@ impl VisitMut for ReactStateBindingCollector<'_> {
 }
 
 struct ReactStateUsageRewriter<'a> {
+    literal_keys: HashMap<Id, (usize, Expr)>,
     suspend_path: bool,
     bindings: &'a HashMap<String, Ident>,
     scope_stack: Vec<HashSet<String>>,
@@ -2363,6 +2364,30 @@ impl ReactStateUsageRewriter<'_> {
         self.scope_stack.pop();
     }
 
+    fn read_path(&self, expr: &Expr, descendants: bool) -> Option<Expr> {
+        crate::state_path::lower_read(
+            expr,
+            descendants,
+            |id| {
+                let (depth, key) = self.literal_keys.get(&id.to_id())?;
+                (*depth == self.scope_stack.len()).then(|| key.clone())
+            },
+            |name| {
+                if self.is_shadowed(name) { None } else { self.bindings.get(name).cloned() }
+            },
+        )
+    }
+
+    fn track_indexed_base(&self, base: &mut Expr) {
+        if let Expr::OptChain(chain) = base {
+            if let OptChainBase::Member(member) = chain.base.as_mut() {
+                self.track_indexed_base(&mut member.obj);
+            }
+        } else if let Some(read) = self.read_path(base, true) {
+            *base = read;
+        }
+    }
+
     fn rewrite_ident_expr(&self, expr: &mut Expr) -> bool {
         let Expr::Ident(ident) = expr else { return false };
         let name = ident.sym.as_ref();
@@ -2376,6 +2401,40 @@ impl ReactStateUsageRewriter<'_> {
 }
 
 impl VisitMut for ReactStateUsageRewriter<'_> {
+    // Only propagate initialized primitive constants in the current statement
+    // list. Nested functions, branches and loop scopes may run at another time.
+    fn visit_mut_stmts(&mut self, stmts: &mut Vec<Stmt>) {
+        let outer = std::mem::take(&mut self.literal_keys);
+        for stmt in stmts {
+            stmt.visit_mut_with(self);
+            if let Stmt::Decl(Decl::Var(var)) = stmt
+                && var.kind == VarDeclKind::Const
+            {
+                for decl in &var.decls {
+                    if let Pat::Ident(binding) = &decl.name
+                        && let Some(key) =
+                            decl.init.as_deref().and_then(crate::state_path::literal_key)
+                    {
+                        self.literal_keys.insert(binding.id.to_id(), (self.scope_stack.len(), key));
+                    }
+                }
+            }
+        }
+        self.literal_keys = outer;
+    }
+
+    fn visit_mut_member_expr(&mut self, member: &mut MemberExpr) {
+        if !self.suspend_path
+            && let MemberProp::Computed(key) = &member.prop
+            && crate::state_path::literal_key(&key.expr).is_none()
+        {
+            // Subscribe before the key runs. Leave every optional boundary
+            // in the JS chain so short-circuiting also skips computed keys.
+            self.track_indexed_base(&mut member.obj);
+        }
+        member.visit_mut_children_with(self);
+    }
+
     fn visit_mut_assign_expr(&mut self, assign: &mut AssignExpr) {
         let saved = self.suspend_path;
         self.suspend_path = true;
@@ -2391,9 +2450,7 @@ impl VisitMut for ReactStateUsageRewriter<'_> {
         if let Callee::Expr(callee) = &mut call.callee
             && let Expr::Member(member) = callee.as_mut()
             && matches!(&member.prop, MemberProp::Ident(name) if matches!(name.sym.as_ref(), "map" | "filter" | "flatMap"))
-            && let Some(read) = crate::state_path::lower_read(member.obj.as_ref(), |name| {
-                if self.is_shadowed(name) { None } else { self.bindings.get(name).cloned() }
-            })
+            && let Some(read) = self.read_path(&member.obj, false)
         {
             member.obj = Box::new(read);
         }
@@ -2428,13 +2485,17 @@ impl VisitMut for ReactStateUsageRewriter<'_> {
             expr.visit_mut_children_with(self);
             return;
         }
-        if !self.suspend_path
-            && let Some(read) = crate::state_path::lower_read(expr, |name| {
-                if self.is_shadowed(name) { None } else { self.bindings.get(name).cloned() }
-            })
-        {
-            *expr = read;
-            return;
+        if !self.suspend_path {
+            if let Some(read) = self.read_path(expr, false) {
+                *expr = read;
+                return;
+            }
+            if let Expr::Bin(bin) = expr
+                && bin.op == BinaryOp::In
+                && let Some(read) = self.read_path(&bin.right, true)
+            {
+                bin.right = Box::new(read);
+            }
         }
         if self.rewrite_ident_expr(expr) {
             return;
@@ -2817,6 +2878,7 @@ fn rewrite_block(
     if !state_collector.bindings.is_empty() {
         block.visit_mut_children_with(&mut ReactStateUsageRewriter {
             bindings: &state_collector.bindings,
+            literal_keys: HashMap::new(),
             suspend_path: false,
             scope_stack: Vec::new(),
         });
@@ -3361,6 +3423,7 @@ pub(crate) fn lower_custom_hooks(module: &mut Module) {
         }
         body.visit_mut_children_with(&mut ReactStateUsageRewriter {
             bindings: &collector.bindings,
+            literal_keys: HashMap::new(),
             suspend_path: false,
             scope_stack: Vec::new(),
         });
@@ -3583,6 +3646,7 @@ pub(crate) fn lower_unspecialized_hooks(
         body.visit_mut_children_with(&mut collector);
         body.visit_mut_children_with(&mut ReactStateUsageRewriter {
             bindings: &collector.bindings,
+            literal_keys: HashMap::new(),
             suspend_path: false,
             scope_stack: Vec::new(),
         });

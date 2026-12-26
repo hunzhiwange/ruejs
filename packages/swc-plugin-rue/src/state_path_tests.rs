@@ -137,3 +137,91 @@ export function View() {
     assert_eq!(output.matches("_$compiledReadPath(").count(), 2, "{output}");
     assert_eq!(output.matches("_$compiledPath(").count(), 1, "{output}");
 }
+
+#[test]
+fn dynamic_indices_keep_key_evaluation_at_the_member() {
+    let output = transform_module(
+        r#"
+import { useState } from '@rue-js/rue';
+export function View() {
+ const [state] = useState({ items: ['A'], sibling: 'x' });
+ const i = 0, index = () => 0;
+ return <p>{state.items[i]}{state.items[index()]}{state.items?.[index()]}{state.sibling}</p>;
+}"#,
+    );
+    assert!(output.contains("\"items\",\n    \"0\""), "{output}");
+    assert!(!output.contains("[i]"), "{output}");
+    assert!(output.contains(", true)[index()]"), "{output}");
+    assert!(output.contains(", true)?.[index()]"), "{output}");
+    assert_eq!(output.matches("index()").count(), 2, "{output}");
+    assert_eq!(output.matches(", true)").count(), 2, "{output}");
+}
+
+#[test]
+fn enumeration_and_membership_track_the_container() {
+    let output = transform_module(
+        r#"
+import { useState } from '@rue-js/rue';
+export function View() {
+ const [state] = useState({ info: {flag: 1} });
+ const local = (Object) => Object.keys(state.info);
+ return <p>{Object.keys(state.info).length}{'flag' in state.info}{state.info.flag}{local}</p>;
+}"#,
+    );
+    assert!(!output.contains("state-escape"), "{output}");
+    assert_eq!(output.matches(", true)").count(), 2, "{output}");
+    assert!(
+        output
+            .lines()
+            .any(|s| s.contains("Object.keys(_$compiledReadPath(") && s.contains(", true)")),
+        "{output}"
+    );
+    assert!(
+        output
+            .lines()
+            .any(|s| s.contains("Object.keys(_$compiledReadPath(") && !s.contains(", true)")),
+        "{output}"
+    );
+    assert!(
+        output.lines().any(|s| s.contains(" in _$compiledReadPath(") && s.contains(", true)")),
+        "{output}"
+    );
+}
+
+#[test]
+fn imported_object_keys_leaves_state_reads_exact() {
+    let output = transform_module(
+        r#"
+import { useState } from '@rue-js/rue';
+import Object from './enumerator';
+export function View() {
+ const [state] = useState({ info: {} });
+ return <p>{Object.keys(state.info).length}</p>;
+}"#,
+    );
+    assert!(output.contains("Object.keys(_$compiledReadPath("), "{output}");
+    assert!(!output.contains(", true)"), "{output}");
+}
+
+#[test]
+fn indexed_reads_preserve_optional_boundaries_and_static_controls() {
+    let output = transform_module(
+        r#"
+import { useState } from '@rue-js/rue';
+export function View() {
+ const [state] = useState({ rows: [], info: null, value: {value: 1} });
+ const pick = () => 0;
+ const formatted = () => state.rows.join('-');
+ return <p>{state.info?.rows[pick()]}{state?.info[pick()]}{state.value.value}{state[1e-7]}{formatted()}</p>;
+}"#,
+    );
+    assert!(output.contains(", true)?.rows[pick()]"), "{output}");
+    assert!(output.contains(", true)?.info[pick()]"), "{output}");
+    assert_eq!(output.matches("pick()").count(), 2, "{output}");
+    assert!(output.contains(".rows.join("), "{output}");
+    assert!(output.contains("\"value\",\n    \"value\""), "{output}");
+    assert!(
+        output.contains("1e-7") || output.contains("1e-07") || output.contains("0.0000001"),
+        "{output}"
+    );
+}

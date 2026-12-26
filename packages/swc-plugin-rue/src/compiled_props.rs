@@ -95,6 +95,10 @@ pub(crate) fn lower(module: &mut Module, components: Vec<Span>) {
     module.visit_mut_with(&mut PropsReads {
         components,
         emit_names,
+        imports_object: module.body.iter().any(|item| matches!(item,
+            ModuleItem::ModuleDecl(ModuleDecl::Import(import)) if !import.type_only &&
+            import.specifiers.iter().any(|spec| !spec.is_type_only() && spec.local().sym == "Object")
+        )),
         scopes: Vec::new(),
         component_props: Vec::new(),
         snapshot_only: false,
@@ -103,6 +107,7 @@ pub(crate) fn lower(module: &mut Module, components: Vec<Span>) {
 struct PropsReads {
     components: Vec<Span>,
     emit_names: HashSet<Id>,
+    imports_object: bool,
     scopes: Vec<HashSet<String>>,
     component_props: Vec<Option<Ident>>,
     snapshot_only: bool,
@@ -996,6 +1001,35 @@ impl VisitMut for PropsReads {
             return;
         }
 
+        if let Expr::Call(call) = expr
+            && call.args.len() == 1
+            && call.args[0].spread.is_none()
+            && let Callee::Expr(callee) = &call.callee
+            && let Expr::Member(member) = callee.as_ref()
+            && matches!(member.obj.as_ref(), Expr::Ident(id) if id.sym == "Object")
+            && matches!(&member.prop, MemberProp::Ident(id) if id.sym == "keys")
+            && !self.imports_object
+            && !provenance::has_binding(&self.scopes, "Object")
+        {
+            if !self.snapshot_only && self.is_props(&call.args[0].expr) {
+                *expr = crate::emit::call_ident(
+                    "_$compiledPropsKeys",
+                    vec![*call.args[0].expr.clone()],
+                );
+                return;
+            }
+            if let Expr::Call(read) = call.args[0].expr.as_mut()
+                && read.span == DUMMY_SP
+                && matches!(&read.callee, Callee::Expr(callee) if matches!(callee.as_ref(), Expr::Ident(id) if id.sym == "_$compiledReadPath"))
+                && read.args.len() == 2
+            {
+                read.args.push(ExprOrSpread {
+                    spread: None,
+                    expr: Box::new(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true }))),
+                });
+            }
+        }
+
         if self.snapshot_only {
             if self.is_props(expr) {
                 *expr = crate::emit::call_ident("_$compiledPropsSnapshot", vec![expr.clone()]);
@@ -1080,20 +1114,6 @@ impl VisitMut for PropsReads {
                 "_$compiledPropsHas",
                 vec![*bin.right.clone(), *bin.left.clone()],
             );
-            return;
-        }
-        if let Expr::Call(call) = expr
-            && call.args.len() == 1
-            && call.args[0].spread.is_none()
-            && self.is_props(&call.args[0].expr)
-            && let Callee::Expr(callee) = &call.callee
-            && let Expr::Member(member) = callee.as_ref()
-            && !provenance::has_binding(&self.scopes, "Object")
-            && matches!(member.obj.as_ref(), Expr::Ident(id) if id.sym == "Object")
-            && matches!(&member.prop, MemberProp::Ident(id) if id.sym == "keys")
-        {
-            *expr =
-                crate::emit::call_ident("_$compiledPropsKeys", vec![*call.args[0].expr.clone()]);
             return;
         }
         if self.is_props(expr) {
