@@ -81,6 +81,8 @@ const propsByHost = new WeakMap<HTMLElement, Record<string, unknown>>()
 const propsStateByHost = new WeakMap<HTMLElement, Record<string, unknown>>()
 const propsVersionByHost = new WeakMap<HTMLElement, PropsVersionHandle>()
 const pendingPropsVersionHosts = new WeakSet<HTMLElement>()
+const pendingDisconnectByHost = new WeakMap<HTMLElement, object>()
+const injectedStylesByHost = new WeakMap<HTMLElement, HTMLStyleElement[]>()
 const targetByHost = new WeakMap<HTMLElement, CustomElementMountTarget>()
 const hostByContainer = new WeakMap<object, HTMLElement>()
 const shadowRootByContainer = new WeakMap<object, ShadowRoot>()
@@ -350,17 +352,26 @@ const createMountTarget = (host: HTMLElement, useShadowRoot: boolean): ShadowRoo
   return host.shadowRoot ?? host.attachShadow({ mode: 'open' })
 }
 
-const removeInjectedStyles = (target: ShadowRoot | HTMLElement) => {
-  target.querySelectorAll('style[data-rue-ce-style]').forEach(style => style.remove())
+const removeInjectedStyles = (host: HTMLElement) => {
+  const styles = injectedStylesByHost.get(host)
+  if (!styles) {
+    return
+  }
+  for (const style of styles) {
+    style.remove()
+  }
+  injectedStylesByHost.delete(host)
 }
 
 const injectStyles = (
+  host: HTMLElement,
   target: ShadowRoot | HTMLElement,
   styles: readonly string[] | undefined,
   nonce: string | undefined,
 ) => {
-  removeInjectedStyles(target)
+  removeInjectedStyles(host)
   if (!styles?.length) return
+  const injected: HTMLStyleElement[] = []
   for (const styleText of styles) {
     const style = document.createElement('style')
     style.setAttribute('data-rue-ce-style', '')
@@ -369,7 +380,9 @@ const injectStyles = (
     }
     style.textContent = styleText
     target.appendChild(style)
+    injected.push(style)
   }
+  injectedStylesByHost.set(host, injected)
 }
 
 const shouldIgnoreAttributeMutation = (record: MutationRecord) =>
@@ -458,10 +471,10 @@ export function useCustomElement<P = Record<string, unknown>>(
     setApp(host, app)
     app.mount(target as any)
     queueTask(() => {
-      if (!getApp(host)) {
+      if (getApp(host) !== app || !host.isConnected) {
         return
       }
-      injectStyles(target, styles, nonce)
+      injectStyles(host, target, styles, nonce)
     })
   }
 
@@ -473,6 +486,7 @@ export function useCustomElement<P = Record<string, unknown>>(
     setPropsState(host, null)
     setPropsVersion(host, null)
     propsVersion?.dispose?.()
+    removeInjectedStyles(host)
     clearMountTarget(host)
   }
 
@@ -511,7 +525,11 @@ export function useCustomElement<P = Record<string, unknown>>(
     }
 
     connectedCallback() {
+      pendingDisconnectByHost.delete(this)
       if (getApp(this)) {
+        if (!getObserver(this)) {
+          startObserver(this)
+        }
         return
       }
       mountHost(this)
@@ -519,9 +537,20 @@ export function useCustomElement<P = Record<string, unknown>>(
     }
 
     disconnectedCallback() {
-      getObserver(this)?.disconnect()
-      setObserver(this, null)
-      unmountHost(this)
+      const token = {}
+      pendingDisconnectByHost.set(this, token)
+      queueTask(() => {
+        if (pendingDisconnectByHost.get(this) !== token) {
+          return
+        }
+        pendingDisconnectByHost.delete(this)
+        if (this.isConnected) {
+          return
+        }
+        getObserver(this)?.disconnect()
+        setObserver(this, null)
+        unmountHost(this)
+      })
     }
   }
 }
