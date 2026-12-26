@@ -1,5 +1,5 @@
 import { normalizeDOMClassName } from './class-value'
-import { formActionDescriptor } from './form-action'
+import { formActionDescriptor, formActionFields } from './form-action'
 import { withComponentErrorScope } from './component-errors'
 import {
   renderEffect as effect,
@@ -217,7 +217,9 @@ const bindProps = (
       props.onSubmit = (event: SubmitEvent) => {
         onSubmit?.(event)
         if (event.defaultPrevented) return
-        const callback = (event.submitter && submitActions.get(event.submitter)) ?? actionValue
+        const override = event.submitter && submitActions.get(event.submitter)
+        if (!override && event.submitter?.hasAttribute('formaction')) return
+        const callback = override ?? actionValue
         if (typeof callback !== 'function') return
         event.preventDefault()
         const data = new FormData(node as HTMLFormElement, event.submitter)
@@ -234,12 +236,7 @@ const bindProps = (
       }
       for (const field of node.querySelectorAll(':scope > input[data-rue-action]')) field.remove()
       if (action) {
-        const fields: Array<[string, string]> = [[action.name, '']]
-        for (const [name, value] of action.data ?? []) {
-          if (typeof value !== 'string')
-            throw new Error('Rue progressive form fields must be strings')
-          fields.push([name, value])
-        }
+        const fields = [[action.name, ''], ...formActionFields(action)]
         for (const [name, value] of fields.reverse()) {
           const field = document.createElement('input')
           field.type = 'hidden'
@@ -460,13 +457,13 @@ export const _$claimElement = (
   if (tag === 'table' && current.claim) {
     normalizeImplicitTableBodies(node, current.root.implicitTbodies)
   }
+  if (tag === 'form' && current.claim) {
+    // Drop progressive controls before positioning the cursor at the first authored child.
+    for (const field of node.querySelectorAll(':scope > input[data-rue-action]')) field.remove()
+  }
   const child: ClaimContext = { ...current, parent: node, next: node.firstChild, end: null }
   const snapshot = computed(() => ({ ...read() }))
   const props = untrack(() => snapshot.get())
-  if (tag === 'form' && current.claim && formActionDescriptor(props.action)) {
-    while (child.next?.nodeType === 1 && (child.next as Element).matches('input[data-rue-action]'))
-      child.next = child.next.nextSibling
-  }
   const pendingBefore = current.root.pending.length
   if (
     !voidTags.has(tag) &&

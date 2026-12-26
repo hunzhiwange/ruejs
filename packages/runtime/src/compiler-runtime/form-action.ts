@@ -5,6 +5,15 @@ export interface FormActionDescriptor {
   encType?: string
   data?: FormData | null
 }
+export function formActionFields(action: FormActionDescriptor): Array<[string, string]> {
+  const fields: Array<[string, string]> = []
+  for (const [name, value] of action.data ?? []) {
+    if (typeof value !== 'string') throw new Error('Rue progressive form fields must be strings')
+    fields.push([name, value])
+  }
+  return fields
+}
+
 export function formActionDescriptor(value: unknown): FormActionDescriptor | null {
   if (typeof value !== 'function') return null
   const reference = value as Function & {

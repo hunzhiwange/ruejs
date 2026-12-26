@@ -62,3 +62,89 @@ it('honors submitter actions and user cancellation', async () => {
   expect(override).toHaveBeenCalledTimes(1)
   root.unmount()
 })
+
+function boundAction(id: string, data: FormData) {
+  return Object.assign(vi.fn(), {
+    $$FORM_ACTION: () => ({ name: `$RUE_ACTION_ID_${id}`, method: 'POST', data }),
+  })
+}
+
+it('submits escaped repeated bound fields before hydration and releases them on claim', async () => {
+  const source = `export {nextTick} from '@rue-js/rue';export const View=p=><form action={p.parent}><input name="title"/><button name="mode" value="save" formAction={p.action}><span>Save</span></button></form>`
+  const server = compileNodePlan(source, 'server')
+  const client = compileNodePlan(source, 'hydrate')
+  const data = new FormData()
+  data.append('$RUE_ACTION_STATE', 'pending-draft')
+  data.append('a"&', '<one>')
+  data.append('a"&', '"two"')
+  const action = boundAction('save', data)
+  const parent = vi.fn()
+  const props = { action, parent }
+  const host = document.createElement('div')
+  host.innerHTML = await server.renderToString(server.View, { props })
+  const form = host.querySelector('form')!
+  const button = form.querySelector('button')!
+  const span = button.firstElementChild
+  const before = new FormData(form, button)
+  expect(before.has('$RUE_ACTION_ID_save')).toBe(true)
+  expect(before.get('$RUE_ACTION_STATE')).toBe('pending-draft')
+  expect(before.getAll('a"&')).toEqual(['<one>', '"two"'])
+  const root = client.hydrateRoot(host, client.View, { props })
+  await root.ready
+  const submit = () =>
+    form.dispatchEvent(new SubmitEvent('submit', { cancelable: true, submitter: button }))
+  expect(button.firstElementChild).toBe(span)
+  expect(submit()).toBe(false)
+  expect([...action.mock.calls[0]![0]]).toEqual([['title', '']])
+  for (const url of ['/preview', '']) {
+    root.updateProps({ action: url, parent })
+    await client.nextTick()
+    expect(button.getAttribute('formaction')).toBe(url)
+    expect(submit()).toBe(true)
+  }
+  expect(parent).not.toHaveBeenCalled()
+  root.updateProps({ action: null, parent })
+  await client.nextTick()
+  expect(button.hasAttribute('formaction')).toBe(false)
+  expect(submit()).toBe(false)
+  expect([...parent.mock.calls[0]![0]]).toEqual([
+    ['title', ''],
+    ['mode', 'save'],
+  ])
+  expect(action).toHaveBeenCalledTimes(1)
+  root.unmount()
+})
+
+it('keeps submitter IDs distinct when no-script actions share a bound field name', async () => {
+  const source = `export const View=p=><form action={p.parent}><button formAction={p.save}>save</button><input type="submit" formAction={p.post}/></form>`
+  const server = compileNodePlan(source, 'server')
+  const make = (id: string) => {
+    const data = new FormData()
+    data.append('$RUE_ACTION_STATE', id)
+    return boundAction(id, data)
+  }
+  const host = document.createElement('div')
+  host.innerHTML = await server.renderToString(server.View, {
+    props: { parent: make('parent'), save: make('save'), post: make('post') },
+  })
+  const form = host.querySelector('form')!
+  for (const [selector, id] of [
+    ['button', 'save'],
+    ['input[type=submit]', 'post'],
+  ]) {
+    const data = new FormData(form, form.querySelector(selector))
+    expect([...data.keys()]).toEqual([`$RUE_ACTION_ID_${id}`, '$RUE_ACTION_ID_parent'])
+  }
+})
+
+it('rejects binary progressive submitter fields during server rendering', async () => {
+  const server = compileNodePlan(
+    'export const View=p=><form><input type="submit" formAction={p.action}/></form>',
+    'server',
+  )
+  const data = new FormData()
+  data.append('file', new Blob(['draft']))
+  await expect(
+    server.renderToString(server.View, { props: { action: boundAction('save', data) } }),
+  ).rejects.toThrow('progressive form fields must be strings')
+})

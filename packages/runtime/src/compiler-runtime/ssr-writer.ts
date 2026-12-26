@@ -1,7 +1,7 @@
 import { normalizeDOMClassName } from './class-value'
 import { installActionStateEnvironment, type ActionStateEnvironment } from './action-state'
 import { provideAppTarget } from './app'
-import { formActionDescriptor } from './form-action'
+import { formActionDescriptor, formActionFields } from './form-action'
 import {
   createOwner,
   getCurrentOwner,
@@ -89,6 +89,7 @@ export interface Writer {
   path?: string
   tag?: string
   svg?: boolean
+  form?: { submitters: number; hasOverride?: boolean; fields?: Array<[string, string]> }
   select?: { value: unknown; multiple: boolean; matched: boolean }
   clientReference?: ClientReferenceWriter
 }
@@ -139,6 +140,19 @@ export const _$writeElement = async (
   const props = { ...runWithOwner(writer.owner, read) }
   writer.onElement?.(tag, props)
   const action = formActionDescriptor(tag === 'form' ? props.action : props.formAction)
+  const form: Writer['form'] = tag === 'form' ? { submitters: 0 } : writer.form
+  if (form && (tag === 'button' || tag === 'input') && props.form == null) {
+    const type = String(props.type ?? '').toLowerCase()
+    const submitter =
+      tag === 'button'
+        ? type !== 'button' && type !== 'reset'
+        : type === 'submit' || type === 'image'
+    if (submitter) {
+      form.submitters++
+      if (props.formAction != null || props.formaction != null) form.hasOverride = true
+      if (action) form.fields = formActionFields(action)
+    }
+  }
   if (action) {
     if (tag === 'form')
       Object.assign(props, {
@@ -218,17 +232,6 @@ export const _$writeElement = async (
   }
   writer.chunks.push('>')
   if (voidTags.has(tag)) return
-  if (action && tag === 'form') {
-    writer.chunks.push(
-      `<input type="hidden" data-rue-action="" name="${escapeAttribute(action.name)}" value="">`,
-    )
-    for (const [name, value] of action.data ?? []) {
-      if (typeof value !== 'string') throw new Error('Rue progressive form fields must be strings')
-      writer.chunks.push(
-        `<input type="hidden" data-rue-action="" name="${escapeAttribute(name)}" value="${escapeAttribute(value)}">`,
-      )
-    }
-  }
   const svg = tag === 'svg' ? true : tag === 'foreignObject' ? false : writer.svg
   if (bufferedOptionChildren !== undefined) {
     writer.chunks.push(...bufferedOptionChildren)
@@ -246,7 +249,21 @@ export const _$writeElement = async (
             matched: false,
           }
         : select
-    await children({ ...writer, tag, svg, select: childSelect })
+    await children({ ...writer, tag, svg, form, select: childSelect })
+  }
+  if (tag === 'form' && form) {
+    // The decoder reads the first action ID. A selected button precedes the form fallback.
+    const fields: Array<[string, string]> = action ? [[action.name, '']] : []
+    const defaults = action ? formActionFields(action) : []
+    // Hidden fields are successful for every submitter. Shared names cannot
+    // represent different bound arguments in a no-script multi-action form.
+    if (form.submitters === 1 && form.fields) fields.push(...form.fields)
+    else if (!form.hasOverride) fields.push(...defaults)
+    for (const [name, value] of fields) {
+      writer.chunks.push(
+        `<input type="hidden" data-rue-action="" name="${escapeAttribute(name)}" value="${escapeAttribute(value)}">`,
+      )
+    }
   }
   writer.chunks.push(`</${tag}>`)
 }
@@ -359,6 +376,11 @@ export const _$writeSuspense = async (
       if (!writer.stream) {
         await children(writer)
         return
+      }
+      // Deferred children can introduce additional submitters after the form closes.
+      if (writer.form) {
+        writer.form.submitters = Infinity
+        writer.form.hasOverride = true
       }
       const state = writer.stream
       const index = state.snapshot.length
