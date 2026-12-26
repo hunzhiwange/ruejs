@@ -518,91 +518,121 @@ const isPlainObject = (value: object): boolean => {
 const shallowArrayEqual = (previous: readonly unknown[], next: readonly unknown[]): boolean =>
   previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]))
 
-const cloneDeepAndTrack = <T>(
-  value: T,
-  depth: number,
-  seen = new WeakMap<object, unknown>(),
-): T => {
-  if (typeof value !== 'object' || value === null) return value
-  if (isSignalLike(value)) {
-    const inner = readSignalLike(value)
-    return (depth > 0 ? cloneDeepAndTrack(inner, depth - 1, seen) : inner) as T
-  }
-  if (isRef(value)) {
-    const inner = value.value
-    return (depth > 0 ? cloneDeepAndTrack(inner, depth - 1, seen) : inner) as T
-  }
-  if (depth <= 0) return value
-  const cached = seen.get(value)
-  if (cached !== undefined) return cached as T
+const enumerableKeys = (value: object) =>
+  Reflect.ownKeys(value).filter(key => Object.prototype.propertyIsEnumerable.call(value, key))
 
-  if (Array.isArray(value)) {
-    const cloned: unknown[] = []
-    cloned.length = value.length
-    seen.set(value, cloned)
-    for (let index = 0; index < value.length; index++) {
-      if (index in value) cloned[index] = cloneDeepAndTrack(value[index], depth - 1, seen)
+// At the depth boundary, recognize data properties without invoking an arbitrary accessor.
+const dataProperty = (value: object, key: PropertyKey): unknown => {
+  if (!(key in value)) return undefined
+  for (let obj: object | null = value; obj; obj = Object.getPrototypeOf(obj)) {
+    const descriptor = Object.getOwnPropertyDescriptor(obj, key)
+    if (descriptor) return descriptor.value
+  }
+  return undefined
+}
+
+const cloneDeepAndTrack = <T>(root: T, limit: number, snapshots: WeakSet<object>): T => {
+  // An alias reached with a different remaining depth needs a different snapshot.
+  const levels = new Map<number, WeakMap<object, unknown>>()
+  const visit = (input: unknown, depth: number): unknown => {
+    if (typeof input !== 'object' || input === null) return input
+    let value: unknown = input
+    let wrappers: Map<object, WeakMap<object, unknown>> | undefined
+    const finish = (result: unknown) => {
+      if (wrappers) for (const [wrapper, cache] of wrappers) cache.set(wrapper, result)
+      return result
     }
-    return cloned as T
-  }
+    while (typeof value === 'object' && value !== null) {
+      let seen = levels.get(depth)
+      if (!seen) levels.set(depth, (seen = new WeakMap()))
+      if (wrappers?.has(value)) return finish(value)
+      if (seen.has(value)) return finish(seen.get(value))
 
-  if (value instanceof Date) return new Date(value.getTime()) as T
-  if (value instanceof RegExp) return new RegExp(value.source, value.flags) as T
+      const get = depth <= 0 ? dataProperty(value, 'get') : undefined
+      const signal =
+        depth <= 0
+          ? typeof get === 'function' &&
+            get.length === 0 &&
+            !(value instanceof Map || value instanceof WeakMap)
+          : isSignalLike(value)
+      const refLike =
+        !signal && (depth <= 0 ? dataProperty(value, '__rue_ref__') === true : isRef(value))
+      if (signal || refLike) {
+        // A chain consisting entirely of wrappers ends at its first repeated handle.
+        seen.set(value, value)
+        wrappers ??= new Map()
+        wrappers.set(value, seen)
+        value = signal ? readSignalLike(value) : Reflect.get(value, 'value')
+        if (depth <= 0) return finish(value)
+        depth--
+        continue
+      }
+      if (depth <= 0) break
 
-  if (value instanceof Map) {
-    const cloned = new Map<unknown, unknown>()
-    seen.set(value, cloned)
-    for (const [key, entry] of value.entries()) {
-      cloned.set(cloneDeepAndTrack(key, depth - 1, seen), cloneDeepAndTrack(entry, depth - 1, seen))
+      let copy: object
+      if (Array.isArray(value)) {
+        const array: unknown[] = []
+        array.length = value.length
+        copy = array
+      } else if (value instanceof Date) copy = new Date(value.getTime())
+      else if (value instanceof RegExp) copy = new RegExp(value.source, value.flags)
+      else if (value instanceof Map) copy = new Map()
+      else if (value instanceof Set) copy = new Set()
+      else if (isPlainObject(value)) copy = Object.create(Object.getPrototypeOf(value))
+      else break
+
+      seen.set(value, copy)
+      finish(copy)
+      snapshots.add(copy)
+      if (value instanceof Map && copy instanceof Map) {
+        for (const [key, entry] of value) copy.set(visit(key, depth - 1), visit(entry, depth - 1))
+      } else if (value instanceof Set && copy instanceof Set) {
+        for (const entry of value) copy.add(visit(entry, depth - 1))
+      }
+      for (const key of enumerableKeys(value)) {
+        Object.defineProperty(copy, key, {
+          value: visit(Reflect.get(value, key), depth - 1),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        })
+      }
+      return copy
     }
-    return cloned as T
+    return finish(value)
   }
-
-  if (value instanceof Set) {
-    const cloned = new Set<unknown>()
-    seen.set(value, cloned)
-    for (const entry of value.values()) {
-      cloned.add(cloneDeepAndTrack(entry, depth - 1, seen))
-    }
-    return cloned as T
-  }
-
-  if (isPlainObject(value)) {
-    const proto = Object.getPrototypeOf(value)
-    const cloned: Record<string, unknown> = proto === null ? Object.create(null) : {}
-    seen.set(value, cloned)
-    for (const key of Object.keys(value)) {
-      cloned[key] = cloneDeepAndTrack((value as Record<string, unknown>)[key], depth - 1, seen)
-    }
-    return cloned as T
-  }
-
-  return value
+  return visit(root, limit) as T
 }
 
 const deepEqual = (
   previous: unknown,
   next: unknown,
-  seen = new WeakMap<object, object>(),
+  snapshots: WeakSet<object>,
+  seen = new WeakMap<object, WeakSet<object>>(),
 ): boolean => {
   if (Object.is(previous, next)) return true
   if (typeof previous !== typeof next || previous === null || next === null) return false
   if (typeof previous !== 'object' || typeof next !== 'object') return false
-  const previousSeen = seen.get(previous)
-  if (previousSeen === next) return true
-  seen.set(previous, next)
+  if (!snapshots.has(previous) || !snapshots.has(next)) return false
+  let partners = seen.get(previous)
+  if (partners?.has(next)) return true
+  if (!partners) seen.set(previous, (partners = new WeakSet()))
+  partners.add(next)
 
   try {
-    const previousArray = Array.isArray(previous)
-    if (previousArray !== Array.isArray(next)) return false
-    if (previousArray) {
-      const nextArray = next as unknown[]
-      if (previous.length !== nextArray.length) return false
-      for (let index = 0; index < previous.length; index++) {
-        if (index in previous !== index in nextArray) return false
-        if (!deepEqual(previous[index], nextArray[index], seen)) return false
-      }
-      return true
+    const keys = enumerableKeys(previous)
+    if (
+      keys.length !== enumerableKeys(next).length ||
+      !keys.every(
+        key =>
+          Object.prototype.propertyIsEnumerable.call(next, key) &&
+          deepEqual(Reflect.get(previous, key), Reflect.get(next, key), snapshots, seen),
+      )
+    )
+      return false
+
+    if (Array.isArray(previous) || Array.isArray(next)) {
+      return Array.isArray(previous) && Array.isArray(next) && previous.length === next.length
     }
 
     if (previous instanceof Date || next instanceof Date) {
@@ -630,7 +660,7 @@ const deepEqual = (
       const unmatchedNext: Array<[unknown, unknown]> = []
       for (const [key, prevValue] of previous.entries()) {
         if (next.has(key)) {
-          if (!deepEqual(prevValue, next.get(key), seen)) return false
+          if (!deepEqual(prevValue, next.get(key), snapshots, seen)) return false
         } else {
           unmatchedPrev.push([key, prevValue])
         }
@@ -643,7 +673,8 @@ const deepEqual = (
       for (const [prevKey, prevValue] of unmatchedPrev) {
         const matchIndex = unmatchedNext.findIndex(
           ([nextKey, nextValue]) =>
-            deepEqual(prevKey, nextKey, seen) && deepEqual(prevValue, nextValue, seen),
+            deepEqual(prevKey, nextKey, snapshots, seen) &&
+            deepEqual(prevValue, nextValue, snapshots, seen),
         )
         if (matchIndex === -1) return false
         unmatchedNext.splice(matchIndex, 1)
@@ -667,7 +698,7 @@ const deepEqual = (
       if (unmatchedPrev.length !== unmatchedNext.length) return false
       for (const prevValue of unmatchedPrev) {
         const matchIndex = unmatchedNext.findIndex(nextValue =>
-          deepEqual(prevValue, nextValue, seen),
+          deepEqual(prevValue, nextValue, snapshots, seen),
         )
         if (matchIndex === -1) return false
         unmatchedNext.splice(matchIndex, 1)
@@ -675,19 +706,9 @@ const deepEqual = (
       return true
     }
 
-    if (!isPlainObject(previous) || !isPlainObject(next)) return false
-
-    const previousKeys = Object.keys(previous)
-    const nextRecord = next as Record<string, unknown>
-    if (previousKeys.length !== Object.keys(nextRecord).length) return false
-    return previousKeys.every(
-      key =>
-        Object.prototype.hasOwnProperty.call(nextRecord, key) &&
-        deepEqual((previous as Record<string, unknown>)[key], nextRecord[key], seen),
-    )
+    return isPlainObject(previous) && isPlainObject(next)
   } finally {
-    if (previousSeen === undefined) seen.delete(previous)
-    else seen.set(previous, previousSeen)
+    partners.delete(next)
   }
 }
 
@@ -705,12 +726,20 @@ const resolveSourceItem = (source: unknown): unknown => {
   return source
 }
 
-/** Getter-only watch helper kept separate from multi-source and deep normalization for tree-shaking. */
+/** Getter-only watch helper also used by the public single-source overloads. */
 export const watchFn = <T>(
   read: () => T,
   callback: WatchCallback<T>,
   options?: WatchOptions<T> | null,
-): EffectHandle => runCompactWatch(read, callback, options ?? {})
+): EffectHandle => {
+  const depth = resolveDeepDepth(options?.deep) ?? 0
+  if (!(depth > 0)) return runCompactWatch(read, callback, options ?? {})
+  const snapshots = new WeakSet<object>()
+  return runCompactWatch(read, callback, options ?? {}, {
+    snapshot: value => cloneDeepAndTrack(value, depth, snapshots),
+    fallbackEquals: (previous, next) => deepEqual(previous, next, snapshots),
+  })
+}
 
 export const watchSignal = <T>(
   source: CompiledSignalHandle<T>,
@@ -753,21 +782,20 @@ export function watch(
   options?: WatchOptions<any> | null,
 ): EffectHandle {
   const resolvedOptions = options ?? {}
-  const explicitDepth = resolveDeepDepth(resolvedOptions.deep)
 
   if (Array.isArray(source)) {
     const hasDirectObject =
       resolvedOptions.deep !== false && source.some(item => isDirectObjectSource(item))
-    const depth = explicitDepth ?? (hasDirectObject ? Infinity : 0)
-    const useDeep = depth > 0
+    const depth = resolveDeepDepth(resolvedOptions.deep) ?? (hasDirectObject ? Infinity : 0)
+    const snapshots = depth > 0 ? new WeakSet<object>() : undefined
     return runCompactWatch(
       () => source.map(resolveSourceItem),
       callback,
       resolvedOptions,
-      useDeep
+      snapshots
         ? {
-            fallbackEquals: deepEqual,
-            snapshot: values => values.map((value: unknown) => cloneDeepAndTrack(value, depth)),
+            fallbackEquals: (previous, next) => deepEqual(previous, next, snapshots),
+            snapshot: values => cloneDeepAndTrack(values, depth + 1, snapshots),
             initialOld: () => Array.from({ length: source.length }, () => undefined),
           }
         : {
@@ -777,34 +805,15 @@ export function watch(
     )
   }
 
-  let getter: () => unknown
-  let depth: number
-  if (typeof source === 'function') {
-    getter = () => Reflect.apply(source, undefined, [])
-    depth = explicitDepth ?? 0
-  } else if (isSignalLike(source)) {
-    getter = () => readSignalLike(source)
-    depth = explicitDepth ?? 0
-  } else if (isRef(source)) {
-    getter = () => source.value
-    depth = explicitDepth ?? 0
-  } else if (typeof source === 'object' && source !== null) {
-    getter = () => source
-    depth = explicitDepth ?? Infinity
-  } else {
-    getter = () => source
-    depth = 0
-  }
-
-  return runCompactWatch(
-    getter,
+  if (typeof source === 'function')
+    return watchFn(() => Reflect.apply(source, undefined, []), callback, options)
+  if (isSignalLike(source)) return watchFn(() => readSignalLike(source), callback, options)
+  if (isRef(source)) return watchFn(() => source.value, callback, options)
+  return watchFn(
+    () => source,
     callback,
-    resolvedOptions,
-    depth > 0
-      ? {
-          fallbackEquals: deepEqual,
-          snapshot: value => cloneDeepAndTrack(value, depth),
-        }
-      : {},
+    typeof source === 'object' && source !== null && resolvedOptions.deep === undefined
+      ? { ...resolvedOptions, deep: true }
+      : resolvedOptions,
   )
 }
