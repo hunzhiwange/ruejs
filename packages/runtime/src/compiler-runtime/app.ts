@@ -25,11 +25,13 @@ export const provideAppTarget = (target: ParentNode | object): void => {
   appTargetValues.set(owner, () => target as ParentNode)
   onOwnerCleanup(() => appTargetValues.delete(owner))
 }
-export const getCurrentAppTarget = (): ParentNode | null => {
+export function getCurrentAppTarget(mode: 'owner'): CompiledOwner | null
+export function getCurrentAppTarget(): ParentNode | null
+export function getCurrentAppTarget(mode?: 'owner'): ParentNode | CompiledOwner | null {
   let owner = getCurrentOwner()
   while (owner) {
     const read = appTargetValues.get(owner)
-    if (read) return read()
+    if (read) return mode === 'owner' ? owner : read()
     owner = getOwnerParent(owner)
   }
   return null

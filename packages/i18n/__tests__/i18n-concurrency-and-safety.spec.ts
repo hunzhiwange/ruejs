@@ -3,7 +3,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { computed, setReactiveScheduling, watchEffect } from '@rue-js/rue'
 
-import { createComposer } from '../src'
+import { createOwner, disposeOwner, runWithOwner } from '@rue-js/rue/internal/reactive'
+import { renderToString } from '../../runtime/src/compiler-runtime/ssr-writer'
+import { createComposer, createI18n, getActiveI18n, useI18n } from '../src'
 
 afterEach(() => {
   setReactiveScheduling('microtask')
@@ -218,5 +220,67 @@ describe('i18n concurrency, module namespace, prototype safety, and availableLoc
     expect(snapshots).toEqual([['en'], ['en', 'ja'], ['de', 'en', 'ja'], ['zh']])
 
     effect.dispose()
+  })
+})
+
+describe('SSR fallback composer', () => {
+  it('isolates consecutive renders including a failed render on the same target', async () => {
+    const options = { appTarget: {} }
+    const read = (message?: string) =>
+      renderToString(() => {
+        const composer = useI18n()
+        if (message) composer.setLocaleMessage('en', { headline: message })
+        return writer => {
+          writer.chunks.push(composer._('headline'))
+        }
+      }, options)
+    expect(await read('request A')).toBe('request A')
+    expect(await read()).toBe('headline')
+    await expect(
+      renderToString(() => {
+        useI18n().setLocaleMessage('en', { headline: 'failed' })
+        throw new Error('render failed')
+      }, options),
+    ).rejects.toThrow('render failed')
+    expect(await read()).toBe('headline')
+  })
+
+  it('shares a root composer after its first child is disposed during overlapping renders', async () => {
+    const run = (name: string) =>
+      renderToString(() => {
+        const child = createOwner()
+        runWithOwner(child, () => {
+          const composer = useI18n()
+          expect(composer.availableLocales.value).toEqual([])
+          composer.setLocaleMessage('en', { headline: name })
+        })
+        disposeOwner(child)
+        return writer => {
+          const composer = useI18n()
+          composer.setLocaleMessage('fr', {})
+          expect(composer.availableLocales.value).toEqual(['en', 'fr'])
+          writer.chunks.push(composer._('headline'))
+        }
+      })
+    expect(await Promise.all([run('left'), run('right')])).toEqual(['left', 'right'])
+  })
+
+  it('keeps client fallback and installed messages separate from ownerless SSR calls', async () => {
+    expect(useI18n()).toBe(useI18n())
+    const client = createI18n({ messages: { en: { headline: 'client' } } })
+    client.install(null, [])
+    expect(useI18n()).toBe(client.global)
+    await renderToString(() => {
+      expect(useI18n({ i18n: client })).toBe(client.global)
+      expect(useI18n()._('headline')).toBe('headline')
+      return async () => {
+        await Promise.resolve()
+        createI18n().install(null, [])
+        expect(getActiveI18n()).toBeNull()
+        useI18n().setLocaleMessage('en', { headline: 'detached' })
+        expect(useI18n()._('headline')).toBe('headline')
+      }
+    })
+    expect(useI18n()._('headline')).toBe('client')
   })
 })

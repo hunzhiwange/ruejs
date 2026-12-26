@@ -1,7 +1,7 @@
 import type { BlockFactory } from '@rue-js/rue/internal/block'
 import { _$compiledComponent } from '@rue-js/rue/internal/component'
 import { computed, createContext, ref, useRef, useContext, type FC } from '@rue-js/rue'
-import { useSetup } from '@rue-js/rue/internal/reactive'
+import { onOwnerCleanup, runWithOwner, useSetup } from '@rue-js/rue/internal/reactive'
 import { getCurrentAppTarget, provideContext } from '@rue-js/rue/internal/app'
 
 type Awaitable<T> = T | Promise<T>
@@ -201,7 +201,7 @@ export const I18nContext = createContext<Composer | null>(null)
 // 进程级活动实例：createI18n().install() 后，未显式传入 provider 的 useI18n()
 // 也可以解析到全局 composer。
 let activeI18n: I18n | null = null
-let activeComposer: Composer | null = null
+const requestComposers = new Map<number, Composer>()
 // 没有 install、provider 或入参时使用的兜底 composer，避免 useI18n() 返回空值。
 let fallbackComposer: Composer | null = null
 
@@ -421,13 +421,24 @@ const interpolate = (template: string, values?: InterpolationValues): string => 
   })
 }
 
-const getFallbackComposer = (): Composer => {
-  // 延迟创建兜底 composer，只有真正调用 useI18n() 且没有任何上下文时才分配。
-  if (!fallbackComposer) {
-    fallbackComposer = createComposer({})
-  }
+const isServerRendering = (): boolean => {
+  const count = (globalThis as Record<string, unknown>).__rue_is_server_rendering__
+  return typeof count === 'number' ? count > 0 : Boolean(count)
+}
 
-  return fallbackComposer
+const getFallbackComposer = (): Composer => {
+  if (!isServerRendering()) return activeI18n?.global ?? (fallbackComposer ??= createComposer({}))
+
+  const root = getCurrentAppTarget('owner')
+  if (root === null) return createComposer({})
+  const existing = requestComposers.get(root)
+  if (existing) return existing
+  return runWithOwner(root, () => {
+    const composer = createComposer({})
+    requestComposers.set(root, composer)
+    onOwnerCleanup(() => requestComposers.delete(root))
+    return composer
+  })!
 }
 
 // 抽取 composer 相关配置，避免 provider/useI18n 把 i18n、composer、children 等外层属性
@@ -966,10 +977,7 @@ export const createI18n = (options: ComposerOptions = {}): I18n => {
     install() {
       // Rue 的安装逻辑保持轻量：记录全局 composer 后，useI18n() 即可解析到它。
       if (getCurrentAppTarget()) provideContext(I18nContext, () => global)
-      else {
-        activeI18n = i18n
-        activeComposer = global
-      }
+      else if (!isServerRendering()) activeI18n = i18n
     },
   }
 
@@ -1006,8 +1014,7 @@ export const I18nProvider: FC<I18nProviderProps> = props => {
  */
 export const useI18n = (options: UseI18nOptions = {}): Composer => {
   const contextComposer = useContext(I18nContext)
-  const globalComposer =
-    options.i18n?.global ?? contextComposer ?? activeComposer ?? getFallbackComposer()
+  const globalComposer = options.i18n?.global ?? contextComposer ?? getFallbackComposer()
   const shouldUseLocalComposer = options.useScope === 'local' || hasComposerOptions(options)
 
   if (!shouldUseLocalComposer || options.useScope === 'global') {
@@ -1026,4 +1033,4 @@ export const useI18n = (options: UseI18nOptions = {}): Composer => {
 }
 
 /** 获取当前通过 install 注册的活动 i18n 实例；未注册时返回 null。 */
-export const getActiveI18n = (): I18n | null => activeI18n
+export const getActiveI18n = (): I18n | null => (isServerRendering() ? null : activeI18n)
