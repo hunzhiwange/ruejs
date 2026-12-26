@@ -20,6 +20,119 @@ describe('Island lifecycle, named exports, DOM moves, and props protocol', () =>
     document.body.innerHTML = ''
   })
 
+  describe('first interaction', () => {
+    function setup(html: string, mount: (el: Element) => void, interaction = 'click') {
+      const root = document.body.appendChild(document.createElement('main'))
+      root.innerHTML = createIslandContainerHtml({
+        id: 'control',
+        entry: 'control.js',
+        component: 'Control',
+        hydrate: 'interaction',
+        interaction,
+        html,
+      })
+      const stop = startRueIslandLoader({ root, resolveModule: () => ({ mount }) })
+      return { island: root.firstElementChild!, stop }
+    }
+
+    it('delivers the activated checkbox state and leaves subsequent clicks native', async () => {
+      const seen: boolean[] = []
+      const { island, stop } = setup('<input type="checkbox">', el => {
+        const box = el.querySelector('input')!
+        box.addEventListener('click', () => seen.push(box.checked))
+      })
+      const box = island.querySelector('input')!
+      box.click()
+      expect(box.checked).toBe(true)
+      await flush()
+      expect(box.checked).toBe(true)
+      box.click()
+      expect(seen).toEqual([true, false])
+      stop()
+    })
+
+    it('delivers the click to the mounted listener and submits the form once', async () => {
+      const click = vi.fn()
+      const { island, stop } = setup('<form><button>Send</button></form>', el => {
+        el.querySelector('button')!.addEventListener('click', click)
+      })
+      const submit = vi.fn((event: Event) => event.preventDefault())
+      island.addEventListener('submit', submit)
+      island.querySelector('button')!.click()
+      await flush()
+      expect(click).toHaveBeenCalledTimes(1)
+      expect(submit).toHaveBeenCalledTimes(1)
+      stop()
+    })
+
+    it('preserves keyboard fields and the initial target across hydration', async () => {
+      const seen: unknown[] = []
+      const { island, stop } = setup(
+        '<button>Open</button><input>',
+        el => {
+          el.querySelector('button')!.addEventListener('keydown', e => {
+            seen.push([e.target, e.key, e.code, e.shiftKey, e.altKey])
+          })
+        },
+        'keydown',
+      )
+      const button = island.querySelector('button')!
+      const key = new KeyboardEvent('keydown', {
+        bubbles: true,
+        key: 'Enter',
+        code: 'Enter',
+        shiftKey: true,
+        altKey: true,
+      })
+      button.dispatchEvent(key)
+      island.querySelector('input')!.dispatchEvent(key)
+      await flush()
+      expect(seen).toEqual([[button, 'Enter', 'Enter', true, true]])
+      stop()
+    })
+
+    it('captures focus on a child and delivers the non-bubbling focus event', async () => {
+      const focus = vi.fn()
+      const { island, stop } = setup(
+        '<input>',
+        el => {
+          el.querySelector('input')!.addEventListener('focus', focus)
+        },
+        'focus',
+      )
+      const input = island.querySelector('input')!
+      input.focus()
+      await flush()
+      expect(document.activeElement).toBe(input)
+      expect(focus).toHaveBeenCalledTimes(1)
+      stop()
+    })
+
+    it.each(['move target', 'detach target', 'move island', 'stop'])(
+      'discards pending replay after %s during hydration notification',
+      async action => {
+        const { island, stop } = setup('<button>Open</button>', () => {})
+        const button = island.querySelector('button')!
+        const click = vi.fn()
+        document.body.addEventListener('click', click)
+        island.addEventListener('rue:hydrate', () => {
+          if (action === 'move target') document.body.append(button)
+          else if (action === 'detach target') button.remove()
+          else if (action === 'move island') document.body.append(island)
+          else stop()
+        })
+        try {
+          button.click()
+          await flush()
+          expect(click).toHaveBeenCalledTimes(1)
+        } finally {
+          document.body.removeEventListener('click', click)
+          stop()
+        }
+      },
+    )
+  })
+
   describe('BUG-SSR-05: unmount handles on removal and loader stop', () => {
     it('unmounts an island removed during pending async hydration exactly once', async () => {
       const root = document.createElement('div')

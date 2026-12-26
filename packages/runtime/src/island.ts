@@ -188,42 +188,56 @@ const defaultResolveModule = async (specifier: string) => {
 }
 
 const cloneEventForReplay = (event: Event) => {
-  const init = {
-    bubbles: event.bubbles,
-    cancelable: event.cancelable,
-    composed: event.composed,
+  // A MouseEvent click would run native activation a second time, including
+  // the checkbox toggle that precedes click listeners. Deliver only the notification.
+  if (
+    event.type === 'click' &&
+    'getModifierState' in event &&
+    typeof event.getModifierState === 'function'
+  ) {
+    const click = event as MouseEvent
+    return Object.assign(new Event(click.type, click), {
+      button: click.button,
+      buttons: click.buttons,
+      detail: click.detail,
+      clientX: click.clientX,
+      clientY: click.clientY,
+      altKey: click.altKey,
+      ctrlKey: click.ctrlKey,
+      metaKey: click.metaKey,
+      shiftKey: click.shiftKey,
+      getModifierState: click.getModifierState.bind(click),
+    })
   }
 
   try {
-    const EventCtor = (
-      event as unknown as {
-        constructor: new (type: string, init?: EventInit) => Event
-      }
-    ).constructor
-    return new EventCtor(event.type, init)
+    const EventCtor = event.constructor as new (type: string, init: EventInit) => Event
+    return new EventCtor(event.type, event)
   } catch {
-    return new Event(event.type, init)
+    return new Event(event.type, event)
   }
 }
 
-const replayInteractionEvent = (island: Element, event: Event | undefined) => {
-  if (!event) {
-    return
-  }
+const prepareInteractionReplay = (
+  island: Element,
+  event: Event | undefined,
+  isActive: () => boolean,
+) => {
+  const target = event?.target as Node | null
+  if (!event || !target) return
 
-  queueMicrotask(() => {
-    const target = event.target
-    const clone = cloneEventForReplay(event)
+  const clone = cloneEventForReplay(event)
+  const originalRoot = target.getRootNode()
+  return () => {
     if (
-      target &&
-      typeof (target as EventTarget).dispatchEvent === 'function' &&
-      (!('isConnected' in (target as Node)) || (target as Node).isConnected)
+      isActive() &&
+      target.getRootNode() === originalRoot &&
+      target.isConnected &&
+      island.contains(target)
     ) {
-      ;(target as EventTarget).dispatchEvent(clone)
-      return
+      target.dispatchEvent(clone)
     }
-    island.dispatchEvent(clone)
-  })
+  }
 }
 
 export const mountRueIsland = async (
@@ -377,15 +391,20 @@ const scheduleInteraction = (
     cleanup()
     cb(event)
   }
+  const onCapture = (event: Event) => {
+    if (!event.bubbles && event.target !== island) onInteraction(event)
+  }
   const cleanup = () => {
     active = false
     for (const eventName of eventNames) {
+      island.removeEventListener(eventName, onCapture, true)
       island.removeEventListener(eventName, onInteraction)
     }
   }
 
   for (const eventName of eventNames) {
-    island.addEventListener(eventName, onInteraction, { once: true })
+    island.addEventListener(eventName, onCapture, true)
+    island.addEventListener(eventName, onInteraction)
   }
   return cleanup
 }
@@ -479,6 +498,9 @@ export const registerRueIsland = (
   let mountedUnmount: (() => void) | null = null
   let unmounted = false
 
+  const root = options.root ?? (island.getRootNode() as ParentNode)
+  const isActive = () => active && isIslandWithinRoot(island, root)
+
   const disposeMounted = () => {
     if (unmounted) return
     const unmount = mountedUnmount
@@ -494,7 +516,7 @@ export const registerRueIsland = (
     if (!unmount) return
     mountedResult = result
     mountedUnmount = unmount
-    if (!active || !isIslandWithinRoot(island, options.root)) {
+    if (!isActive()) {
       disposeMounted()
     }
   }
@@ -513,10 +535,11 @@ export const registerRueIsland = (
   }
 
   const runHydration = (replayEvent?: Event) => {
-    if (hydrated || strategy === 'none' || !active || !isIslandWithinRoot(island, options.root)) {
+    if (hydrated || strategy === 'none' || !isActive()) {
       return
     }
 
+    const replay = prepareInteractionReplay(island, replayEvent, isActive)
     hydrated = true
     scheduleCleanup()
     island.setAttribute('data-rue-status', 'loading')
@@ -524,8 +547,13 @@ export const registerRueIsland = (
 
     const load = options.resolveModule ?? defaultResolveModule
     Promise.resolve(load(specifier, island, manifest))
-      .then(module => {
-        if (!active || !isIslandWithinRoot(island, options.root)) return undefined
+      .then(async module => {
+        // Browsers can flush microtasks between native event listeners. Let
+        // the original dispatch finish before installing handlers for replay.
+        if (replayEvent?.eventPhase === Event.CAPTURING_PHASE) {
+          await new Promise<void>(resolve => setTimeout(resolve, 0))
+        }
+        if (!isActive()) return undefined
         return mountRueIsland(
           island,
           module,
@@ -541,17 +569,17 @@ export const registerRueIsland = (
       })
       .then(result => {
         trackMountedResult(result)
-        if (!active || !isIslandWithinRoot(island, options.root)) {
+        if (!isActive()) {
           disposeMounted()
           return
         }
         hydratedIslands.add(island)
         island.setAttribute('data-rue-status', 'hydrated')
         dispatchIslandLifecycleEvent(island, 'rue:hydrate', detail)
-        replayInteractionEvent(island, replayEvent)
+        if (replay) queueMicrotask(replay)
       })
       .catch(error => {
-        if (!active || !isIslandWithinRoot(island, options.root)) {
+        if (!isActive()) {
           disposeMounted()
           return
         }
@@ -583,7 +611,7 @@ export const registerRueIsland = (
   loadedIslandCleanups.set(island, unregister)
   if (strategy === 'none') {
     queueMicrotask(() => {
-      if (active && isIslandWithinRoot(island, options.root)) {
+      if (isActive()) {
         dispatchIslandLifecycleEvent(island, 'rue:hydrate', detail)
       }
     })
