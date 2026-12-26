@@ -22,6 +22,8 @@ import {
   releaseClaimedControlValue,
   syncFormControlForMutationParent,
 } from './form-controls'
+import { computed } from './compact-reactivity'
+import { parseEventProp } from '../dom/props'
 import { createCompiledProps } from './props'
 import {
   attributeName,
@@ -293,11 +295,24 @@ const bindProps = (
   let initial = true
   const events = new Map<string, { name: string; listener: EventListener; capture: boolean }>()
   const owner = getCurrentOwner()!
-  let previousRef: any
-  const ref = (value: any, target: Element | null) => {
-    if (typeof value === 'function') value(target)
-    else if (value) value.current = target
+  let previousRef: unknown
+  let releaseRef: (() => void) | undefined
+  let disposed = false
+  const detachRef = () => {
+    const release = releaseRef
+    releaseRef = undefined
+    if (release) untrack(release)
   }
+  onOwnerCleanup(() => {
+    disposed = true
+    if ('value' in previous && ['input', 'textarea', 'select'].includes(node.localName)) {
+      releaseClaimedControlValue(node)
+    }
+    submitActions.delete(node)
+    for (const { name, listener, capture } of events.values())
+      node.removeEventListener(name, listener, capture)
+    detachRef()
+  })
   effect(() => {
     const props = { ...read() }
     onElement?.(node, props)
@@ -359,10 +374,8 @@ const bindProps = (
     for (const key of new Set([...Object.keys(previous), ...Object.keys(props)])) {
       const value = props[key]
       if (/^on[:A-Z]/.test(key)) {
-        const capture = key.endsWith('Capture')
-        const event = (key.startsWith('on:') ? key.slice(3) : key.slice(2))
-          .replace(/Capture$/, '')
-          .toLowerCase()
+        if (previous[key] === value) continue
+        const { name: event, capture } = parseEventProp(key)
         const old = events.get(key)
         if (old) node.removeEventListener(old.name, old.listener, old.capture)
         events.delete(key)
@@ -453,23 +466,27 @@ const bindProps = (
       }
     }
     if (props.ref !== previousRef) {
-      ref(previousRef, null)
-      previousRef = props.ref
-      ref(previousRef, node)
+      const target = props.ref
+      previousRef = target
+      detachRef()
+      if (disposed) return
+      untrack(() => {
+        if (typeof target === 'function') {
+          const cleanup = target(node)
+          releaseRef = typeof cleanup === 'function' ? () => cleanup() : () => target(null)
+        } else if (target && typeof target === 'object') {
+          target.current = node
+          releaseRef = () => {
+            target.current = null
+          }
+        }
+        if (disposed) detachRef()
+      })
     }
     const html = rawHTML(props)
     if (html != null && node.innerHTML !== String(html)) node.innerHTML = String(html)
     previous = { ...props }
     initial = false
-  })
-  onOwnerCleanup(() => {
-    if ('value' in previous && ['input', 'textarea', 'select'].includes(node.localName)) {
-      releaseClaimedControlValue(node)
-    }
-    submitActions.delete(node)
-    for (const { name, listener, capture } of events.values())
-      node.removeEventListener(name, listener, capture)
-    ref(previousRef, null)
   })
 }
 export const _$claimElement = (
@@ -505,7 +522,8 @@ export const _$claimElement = (
     normalizeImplicitTableBodies(node, current.root.implicitTbodies)
   }
   const child: ClaimContext = { ...current, parent: node, next: node.firstChild, end: null }
-  const props = untrack(read) ?? {}
+  const snapshot = computed(() => ({ ...read() }))
+  const props = untrack(() => snapshot.get())
   if (tag === 'form' && current.claim && formActionDescriptor(props.action)) {
     while (child.next?.nodeType === 1 && (child.next as Element).matches('input[data-rue-action]'))
       child.next = child.next.nextSibling
@@ -521,7 +539,12 @@ export const _$claimElement = (
   }
   const pendingSelect =
     tag === 'select' && current.root.pending.length > pendingBefore && !current.root.committed
-  bindProps(node, read, current.onElement, pendingSelect ? () => current.root.committed : undefined)
+  bindProps(
+    node,
+    () => snapshot.get(),
+    current.onElement,
+    pendingSelect ? () => current.root.committed : undefined,
+  )
   if (pendingSelect) {
     const owner = getCurrentOwner()!
     let disposed = false
@@ -530,7 +553,8 @@ export const _$claimElement = (
     })
     current.root.after.push(() => {
       if (disposed) return
-      const latest = runWithOwner(owner, () => untrack(read)) ?? {}
+      const latest = runWithOwner(owner, () => snapshot.get())
+      if (!latest) return
       const select = node as HTMLSelectElement
       if ('value' in latest) {
         setFormControlValue(select, latest.value, {

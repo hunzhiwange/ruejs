@@ -27,8 +27,9 @@ export type DOMEventOperations = {
 const isEventPropName = (name: string) =>
   name.length > 2 && name.startsWith('on') && /[A-Z]/.test(name[2] ?? '')
 
-const parseEventProp = (name: string): { name: string; capture: boolean } => {
-  const raw = name.slice(2)
+export const parseEventProp = (name: string): { name: string; capture: boolean } => {
+  const native = name.startsWith('on:')
+  const raw = name.slice(native ? 3 : 2)
   let base = raw
   let capture = false
   if (
@@ -41,6 +42,7 @@ const parseEventProp = (name: string): { name: string; capture: boolean } => {
     capture = true
   }
   const event = base.toLowerCase()
+  if (native) return { name: event, capture }
   if (event === 'doubleclick') return { name: 'dblclick', capture }
   // JSX focus handlers are expected to observe focus changes from descendants.
   // Native focus/blur do not bubble, while focusin/focusout preserve that semantic.
