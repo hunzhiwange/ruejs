@@ -159,15 +159,36 @@ export function stateRunScheduledJob<T>(
 export function statePushScope(storage: ReactiveRuntimeStateStorage, scopeId: number): void {
   storage.scopeStack.push({ scopeId })
 }
+export function statePushScopeFrame(
+  storage: ReactiveRuntimeStateStorage,
+  scopeId: number,
+): ScopeStackFrame {
+  const frame: ScopeStackFrame = { scopeId }
+  storage.scopeStack.push(frame)
+  return frame
+}
 export function statePopScope(
   storage: ReactiveRuntimeStateStorage,
   expectedScopeId?: number,
 ): number | undefined {
   if (expectedScopeId !== undefined) {
-    const top = storage.scopeStack[storage.scopeStack.length - 1]
-    if (top === undefined || top.scopeId !== expectedScopeId) return undefined
+    for (let index = storage.scopeStack.length - 1; index >= 0; index--) {
+      if (storage.scopeStack[index]!.scopeId === expectedScopeId) {
+        return storage.scopeStack.splice(index, 1)[0]?.scopeId
+      }
+    }
+    return undefined
   }
   return storage.scopeStack.pop()?.scopeId
+}
+export function statePopScopeFrame(
+  storage: ReactiveRuntimeStateStorage,
+  frame: ScopeStackFrame,
+): boolean {
+  const stackIndex = storage.scopeStack.lastIndexOf(frame)
+  if (stackIndex < 0) return false
+  storage.scopeStack.splice(stackIndex, 1)
+  return true
 }
 export function stateRemoveScope(storage: ReactiveRuntimeStateStorage, scopeId: number): void {
   storage.scopeStack = storage.scopeStack.filter(frame => frame.scopeId !== scopeId)

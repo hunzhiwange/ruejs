@@ -1,4 +1,5 @@
 import type { ReactiveEffectRuntimeStorage } from './effect-core.js'
+import * as stateCore from './runtime-state-core.js'
 import * as scopes from './scope-core.js'
 
 /** Attach public scopes to the same runtime; compiler-only owners need no scope manager. */
@@ -12,7 +13,8 @@ export function installScopeRuntime(runtime: ReactiveEffectRuntimeStorage): void
     current: () => scopes.scopeCurrent(storage),
     create: () => scopes.scopeCreateDetached(storage),
     push: id => scopes.scopePush(storage, id),
-    pop: () => scopes.scopePop(storage),
+    pop: (expectedScopeId?: scopes.EffectScopeId) =>
+      stateCore.statePopScope(storage.state, expectedScopeId),
     dispose: id => scopes.scopeDispose(storage, id),
     register: (callback, id) => scopes.scopeRegisterEffectDisposer(storage, callback, id),
     unregister: (callback, id) => scopes.scopeUnregisterEffectDisposer(storage, callback, id),

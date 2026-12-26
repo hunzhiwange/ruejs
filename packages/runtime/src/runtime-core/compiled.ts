@@ -17,8 +17,14 @@ import {
 } from './reactive-kernel/shared-runtime.js'
 import {
   createRootSignal as createSignal,
+  scalarBridge,
   type RootSignalHandle,
 } from './reactive-kernel/signal-base.js'
+import {
+  statePopScope,
+  statePopScopeFrame,
+  type ScopeStackFrame,
+} from './reactive-kernel/runtime-state-core.js'
 
 export type CompiledOwner = number
 export type ReactiveSchedulingMode = 'sync' | 'microtask' | 'frame'
@@ -65,12 +71,18 @@ type OwnerLifecycle = Partial<Record<CompiledLifecyclePhase, EffectCleanup[]>> &
   ) => void
 }
 
+const enum OwnerState {
+  Active = 0,
+  Disposing = 1,
+  Disposed = 2,
+}
+
 const enum OwnerField {
   Parent,
   Children,
   Scope,
   Cleanups,
-  Disposed,
+  State,
   Lifecycle,
   Effects,
   SetupValues,
@@ -81,25 +93,35 @@ type OwnerRecord = [
   Set<CompiledOwner>,
   number | undefined,
   EffectCleanup[],
-  boolean,
+  OwnerState,
   OwnerLifecycle?,
   Set<EffectHandle>?,
   Map<string, unknown>?,
   ((run: () => void) => void)?,
 ]
 
+interface OwnerFrame {
+  record: OwnerRecord
+  entered: boolean
+  scopeFrame?: ScopeStackFrame
+}
+
 let currentOwner: CompiledOwner | undefined
 let currentOwnerCleanupCollector: EffectCleanup[] | undefined
 let ownerDisposalDepth = 0
 let nextOwnerId = 1
-const ownerFrames: { record: OwnerRecord; entered: boolean }[] = []
+const ownerFrames: OwnerFrame[] = []
 const enterOwnerScopes = (runtime: ReturnType<typeof getSharedReactiveStorage>) => {
   const scopeOps = runtime.scopeOps
   if (!scopeOps) return
   for (const frame of ownerFrames) {
-    if (frame.entered) continue
-    frame.record[OwnerField.Scope] ??= scopeOps.create()
-    frame.entered = scopeOps.push(frame.record[OwnerField.Scope])
+    if (frame.entered || frame.record[OwnerField.State] === OwnerState.Disposed) continue
+    const scopeId = (frame.record[OwnerField.Scope] ??= scopeOps.create())
+    const previousLength = runtime.state.scopeStack.length
+    frame.entered = scopeOps.push(scopeId)
+    if (frame.entered && runtime.state.scopeStack.length > previousLength) {
+      frame.scopeFrame = runtime.state.scopeStack[runtime.state.scopeStack.length - 1]
+    }
   }
 }
 const reactiveRuntime = () => {
@@ -108,7 +130,6 @@ const reactiveRuntime = () => {
   return runtime
 }
 const owners = new Map<CompiledOwner, OwnerRecord>()
-let pendingRootLifecycle: OwnerLifecycle | undefined
 
 export interface CompiledReactiveDebugState {
   nodeCount: number
@@ -476,8 +497,7 @@ export const _$collectCompiledOwnerCleanups = <T>(
 
 export const createOwner = (): CompiledOwner => {
   const owner = nextOwnerId++
-  owners.set(owner, [currentOwner, new Set(), undefined, [], false, pendingRootLifecycle])
-  pendingRootLifecycle = undefined
+  owners.set(owner, [currentOwner, new Set(), undefined, [], OwnerState.Active])
   if (currentOwner !== undefined) owners.get(currentOwner)?.[OwnerField.Children].add(owner)
   return owner
 }
@@ -501,7 +521,11 @@ export const isDisposingOwnerTree = (): boolean => ownerDisposalDepth > 0
 export const adoptOwner = (owner: CompiledOwner, parent: CompiledOwner | undefined): void => {
   if (owner === parent) return
   const record = owners.get(owner)
-  if (record === undefined || record[OwnerField.Disposed] || record[OwnerField.Parent] === parent)
+  if (
+    record === undefined ||
+    record[OwnerField.State] !== OwnerState.Active ||
+    record[OwnerField.Parent] === parent
+  )
     return
   if (record[OwnerField.Parent] !== undefined)
     owners.get(record[OwnerField.Parent])?.[OwnerField.Children].delete(owner)
@@ -511,18 +535,25 @@ export const adoptOwner = (owner: CompiledOwner, parent: CompiledOwner | undefin
 
 export const withOwnerContext = <T>(owner: CompiledOwner, callback: () => T): T | undefined => {
   const record = owners.get(owner)
-  if (record === undefined || record[OwnerField.Disposed]) return undefined
+  if (record === undefined || record[OwnerField.State] === OwnerState.Disposed) return undefined
   const previous = currentOwner
   currentOwner = owner
-  const frame = { record, entered: false }
+  const frame: OwnerFrame = { record, entered: false }
   ownerFrames.push(frame)
   try {
     const runtime = peekSharedReactiveStorage()
     if (runtime !== undefined) enterOwnerScopes(runtime)
     return callback()
   } finally {
-    if (frame.entered) peekSharedReactiveStorage()!.scopeOps!.pop()
-    ownerFrames.pop()
+    const runtime = peekSharedReactiveStorage()
+    if (frame.scopeFrame !== undefined && runtime !== undefined) {
+      statePopScopeFrame(runtime.state, frame.scopeFrame)
+    } else if (frame.entered && runtime !== undefined) {
+      const scopeId = frame.record[OwnerField.Scope]
+      if (scopeId !== undefined) statePopScope(runtime.state, scopeId)
+    }
+    const frameIndex = ownerFrames.lastIndexOf(frame)
+    if (frameIndex >= 0) ownerFrames.splice(frameIndex, 1)
     currentOwner = previous
   }
 }
@@ -534,14 +565,9 @@ export const registerOwnerLifecycle = (
   phase: CompiledLifecyclePhase,
   callback: EffectCleanup,
 ): boolean => {
-  if (currentOwner === undefined) {
-    const lifecycle = (pendingRootLifecycle ??= {})
-    lifecycle.dispose = disposeLifecycle
-    ;(lifecycle[phase] ??= []).push(callback)
-    return true
-  }
+  if (currentOwner === undefined) return false
   const record = owners.get(currentOwner)
-  if (record === undefined || record[OwnerField.Disposed]) return false
+  if (record === undefined || record[OwnerField.State] === OwnerState.Disposed) return false
   const lifecycle = (record[OwnerField.Lifecycle] ??= {})
   lifecycle.dispose = disposeLifecycle
   ;(lifecycle[phase] ??= []).push(callback)
@@ -590,7 +616,7 @@ export const runOwnerLifecycleTree = (
     if (visited.has(current)) continue
     visited.add(current)
     const record = owners.get(current)
-    if (record === undefined || record[OwnerField.Disposed]) continue
+    if (record === undefined || record[OwnerField.State] !== OwnerState.Active) continue
     runOwnerLifecycle(current, phase)
     pending.push(...record[OwnerField.Children])
   }
@@ -610,7 +636,8 @@ export const _$compiledSetup = <T>(id: string, factory: () => T): T => {
 
 export const disposeOwner = (owner: CompiledOwner): boolean => {
   const record = owners.get(owner)
-  if (record === undefined || record[OwnerField.Disposed]) return false
+  if (record === undefined || record[OwnerField.State] !== OwnerState.Active) return false
+  record[OwnerField.State] = OwnerState.Disposing
   let errors: unknown[] | undefined
   const attempt = <T>(cleanup: (value: T) => unknown, value: T) => {
     try {
@@ -622,7 +649,7 @@ export const disposeOwner = (owner: CompiledOwner): boolean => {
   ownerDisposalDepth += 1
   try {
     record[OwnerField.Lifecycle]?.dispose?.(owner, 'beforeUnmount', attempt)
-    record[OwnerField.Disposed] = true
+    record[OwnerField.State] = OwnerState.Disposed
     // eslint-disable-next-line unicorn/no-useless-spread -- disposal mutates the iterated owner set
     for (const child of [...record[OwnerField.Children]]) attempt(disposeOwner, child)
     // eslint-disable-next-line unicorn/no-useless-spread -- disposal mutates the iterated owner set
@@ -652,34 +679,103 @@ export type Selector<T> = ((key: T) => boolean) & {
   subscribeKeyUnique(key: T, callback: EffectCallback): EffectCleanup
 }
 
+interface SelectorFlagEntry {
+  readonly flag: CompiledSignalHandle<boolean>
+  subscribers: number
+}
+
 export const createSelector = <T>(source: () => T): Selector<T> => {
-  const flags = new Map<T, CompiledSignalHandle<boolean>>()
+  const flags = new Map<T, SelectorFlagEntry>()
   const subscriptions = createSelectorSubscriptions<T>(untrack)
   let selected: T
+  let disposed = false
+  const releaseFlagIfUnused = (key: T, entry: SelectorFlagEntry): void => {
+    if (
+      entry.subscribers <= 0 &&
+      flags.get(key) === entry &&
+      scalarBridge.__rue_s_has__?.(entry.flag) !== true
+    ) {
+      flags.delete(key)
+      entry.flag.dispose()
+    }
+  }
+  const notifyKey = (key: T, nextValue: boolean): void => {
+    const entry = flags.get(key)
+    if (entry === undefined) return
+    if (entry.subscribers <= 0 && scalarBridge.__rue_s_has__?.(entry.flag) !== true) {
+      flags.delete(key)
+      entry.flag.dispose()
+      return
+    }
+    entry.flag.set(nextValue)
+  }
+  const disposeSelector = (): void => {
+    if (disposed) return
+    disposed = true
+    for (const entry of flags.values()) entry.flag.dispose()
+    flags.clear()
+    subscriptions.dispose()
+  }
   effect(() => {
     const next = source()
     const previous = selected
     selected = next
     if (Object.is(previous, next)) return
     batch(() => {
-      flags.get(previous)?.set(false)
-      flags.get(next)?.set(true)
+      notifyKey(previous, false)
+      notifyKey(next, true)
       subscriptions.notify(previous, next)
     })
   })
-  onOwnerCleanup(() => {
-    for (const flag of flags.values()) flag.dispose()
-    flags.clear()
-    subscriptions.dispose()
-  })
+  if (currentOwnerCleanupCollector !== undefined || currentOwner !== undefined) {
+    onOwnerCleanup(disposeSelector)
+  } else {
+    peekSharedReactiveStorage()?.scopeOps?.cleanup(disposeSelector)
+  }
   const read = (key: T): boolean => {
     if (subscriptions.track(key)) return Object.is(key, selected)
-    let flag = flags.get(key)
-    if (flag === undefined) {
-      flag = signal(Object.is(key, selected))
-      flags.set(key, flag)
+    if (disposed) return Object.is(key, selected)
+    const runtime = reactiveRuntime()
+    const hasKernelEffect = runtime.state.currentEffectId !== undefined
+    let entry = flags.get(key)
+    if (entry === undefined) {
+      if (!hasKernelEffect && scalarBridge.__rue_s__ === undefined) return Object.is(key, selected)
+      const created: SelectorFlagEntry = {
+        flag: createSignal(runtime, Object.is(key, selected)),
+        subscribers: 0,
+      }
+      const value = created.flag.get()
+      const trackedScalar = !hasKernelEffect && scalarBridge.__rue_s_has__?.(created.flag) === true
+      if (!hasKernelEffect && !trackedScalar) {
+        created.flag.dispose()
+        return value
+      }
+      flags.set(key, created)
+      entry = created
+      if (
+        hasKernelEffect &&
+        effects.effectOnCleanup(runtime, () => {
+          created.subscribers -= 1
+          releaseFlagIfUnused(key, created)
+        })
+      ) {
+        created.subscribers += 1
+      }
+      return value
     }
-    return flag.get()
+    const value = entry.flag.get()
+    if (hasKernelEffect) {
+      const currentEntry = entry
+      if (
+        effects.effectOnCleanup(runtime, () => {
+          currentEntry.subscribers -= 1
+          releaseFlagIfUnused(key, currentEntry)
+        })
+      ) {
+        currentEntry.subscribers += 1
+      }
+    }
+    return value
   }
   return Object.assign(read, {
     subscribe: subscriptions.subscribe,
