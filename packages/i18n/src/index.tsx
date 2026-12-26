@@ -617,11 +617,11 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
     localeLoadVersions.set(localeKey, requestVersion)
     const isLatestRequest = () => localeLoadVersions.get(localeKey) === requestVersion
 
-    updateLocaleLoading(localeKey, true)
-
-    // 统一把同步/异步 loader 转成 Promise，并在加载完成后按请求版本号写回 messages。
-    const loadTask = new Promise<LocaleMessageLoaderResult>(resolve => {
-      resolve(loader(localeKey))
+    let resolveLoad!: (result: Awaitable<LocaleMessageLoaderResult>) => void
+    let rejectLoad!: (error: unknown) => void
+    const loadTask = new Promise<LocaleMessageLoaderResult>((resolve, reject) => {
+      resolveLoad = resolve
+      rejectLoad = reject
     })
       .then(result => normalizeLocaleMessageLoaderResult(result))
       .then(message => {
@@ -652,8 +652,13 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
         updateLocaleLoading(localeKey, false)
       })
 
-    if (isLatestRequest()) {
-      pendingLocaleLoads.set(localeKey, loadTask)
+    // loading 通知和 loader 都可能同步重入，先登记完整任务再启动。
+    pendingLocaleLoads.set(localeKey, loadTask)
+    try {
+      updateLocaleLoading(localeKey, true)
+      resolveLoad(loader(localeKey))
+    } catch (error) {
+      rejectLoad(error)
     }
     return loadTask
   }

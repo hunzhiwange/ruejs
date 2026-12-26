@@ -12,6 +12,61 @@ afterEach(() => {
 })
 
 describe('i18n concurrency, module namespace, prototype safety, and availableLocales', () => {
+  it('shares a load with a synchronous loading observer while another locale loads independently', async () => {
+    setReactiveScheduling('sync')
+    const calls: string[] = []
+    const composer = createComposer({
+      messageLoader: locale => {
+        calls.push(locale)
+        return { hello: locale }
+      },
+    })
+    let nested: Promise<unknown> | undefined
+    const effect = watchEffect(() => {
+      if (composer.isLocaleLoading('fr') && !nested) nested = composer.loadLocaleMessages('fr')
+    })
+    try {
+      const first = composer.loadLocaleMessages('fr')
+      const other = composer.loadLocaleMessages('de')
+      expect(calls).toEqual(['fr', 'de'])
+      expect(composer.loadingLocales.value).toEqual(['fr', 'de'])
+      expect(await Promise.all([first, nested, other])).toEqual([
+        { hello: 'fr' },
+        { hello: 'fr' },
+        { hello: 'de' },
+      ])
+      expect(composer.loadingLocales.value).toEqual([])
+    } finally {
+      effect.dispose()
+    }
+  })
+
+  it.each(['throw', 'reject'])('shares a loader reentry on %s and allows retry', async failure => {
+    let calls = 0
+    let nested: Promise<unknown> | undefined
+    const error = new Error('loader failed')
+    const composer = createComposer({
+      messageLoader: () => {
+        if (++calls === 1) {
+          nested = composer.loadLocaleMessages('fr')
+          if (failure === 'throw') throw error
+          return Promise.reject(error)
+        }
+        return { hello: 'retry' }
+      },
+    })
+
+    const first = composer.loadLocaleMessages('fr')
+    expect(await Promise.allSettled([first, nested])).toEqual([
+      { status: 'rejected', reason: error },
+      { status: 'rejected', reason: error },
+    ])
+    expect(calls).toBe(1)
+    expect(composer.isLocaleLoading('fr')).toBe(false)
+    expect(await composer.loadLocaleMessages('fr')).toEqual({ hello: 'retry' })
+    expect(calls).toBe(2)
+  })
+
   it('BUG-ST-09: keeps loading state and pending dedupe active until the latest forced reload settles', async () => {
     const resolvers: Array<(value: Record<string, string>) => void> = []
     const composer = createComposer({
