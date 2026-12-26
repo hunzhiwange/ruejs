@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import {
+  RUE_CLIENT_REFERENCE_SYMBOL,
   RUE_ELEMENT_SYMBOL,
   RUE_FRAGMENT_SYMBOL,
   RUE_SERVER_REFERENCE_SYMBOL,
@@ -100,12 +101,60 @@ describe('Rue RSC payload symbols', () => {
     expect(decoded[0].$$bound).toEqual(['draft'])
   })
 
+  test('preserves bound server actions in nested event fields', async () => {
+    const action = Object.assign(vi.fn(), {
+      $$typeof: RUE_SERVER_REFERENCE_SYMBOL,
+      $$id: 'form#save',
+      $$bound: ['draft'],
+    })
+    const fields = { save: action, onSave: action, onClick: vi.fn() }
+    const decoded = await decodeRuePayloadReadableStream<{ fields: typeof fields }>(
+      renderRuePayloadToReadableStream({ fields }),
+    )
+
+    for (const ref of [decoded.fields.save, decoded.fields.onSave]) {
+      expect(ref.$$id).toBe('form#save')
+      expect(ref.$$bound).toEqual(['draft'])
+    }
+    expect(decoded.fields).not.toHaveProperty('onClick')
+    expect(fields.onClick).not.toHaveBeenCalled()
+    expect(action).not.toHaveBeenCalled()
+  })
+
+  test('resolves client references under ordinary and event field names', async () => {
+    const component = Object.assign(vi.fn(), {
+      $$typeof: RUE_CLIENT_REFERENCE_SYMBOL,
+      $$id: 'views#Card',
+    })
+    const Card = vi.fn()
+    const requireClient = vi.fn(() => ({ Card }))
+    vi.stubGlobal('__rue_rsc_client_require__', requireClient)
+    try {
+      const decoded = await decodeRuePayloadReadableStream<{
+        component: unknown
+        onRender: unknown
+      }>(renderRuePayloadToReadableStream({ component, onRender: component }))
+      expect(decoded.component).toBe(Card)
+      expect(decoded.onRender).toBe(Card)
+      expect(requireClient).toHaveBeenCalledWith('views')
+      expect(component).not.toHaveBeenCalled()
+      expect(Card).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   test('rejects non-Rue function values', async () => {
     function action() {}
 
     await expect(
       decodeRuePayloadReadableStream(renderRuePayloadToReadableStream(action)),
     ).rejects.toThrow('[rue-rsc] Cannot encode function values in a payload')
+
+    const decoded = await decodeRuePayloadReadableStream<{ save: () => void }>(
+      renderRuePayloadToReadableStream({ save: action }),
+    )
+    expect(decoded.save).toThrow('[rue-rsc] Cannot encode function values in a payload')
   })
 
   test('encodes redirect and notFound digest errors as Rue payload control frames', async () => {

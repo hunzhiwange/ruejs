@@ -275,7 +275,12 @@ async function encodeValue(
     const record: EncodedRecord = {}
     for (const [key, entryValue] of Object.entries(resolved)) {
       try {
-        if (/^on[A-Z]/.test(key) && typeof entryValue === 'function') {
+        if (
+          /^on[A-Z]/.test(key) &&
+          typeof entryValue === 'function' &&
+          !isClientReference(entryValue) &&
+          !isServerReference(entryValue)
+        ) {
           continue
         }
         record[key] = await encodeValue(entryValue, options)
