@@ -23,6 +23,7 @@ enum StaticTemplateKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct TextHolePlan {
     index: usize,
+    order: usize,
     path: Vec<usize>,
     parent_path: Option<Vec<usize>>,
     before_path: Option<Vec<usize>>,
@@ -39,11 +40,13 @@ enum TemplateHoleKind {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct AttrTargetPlan {
+    order: usize,
     path: Vec<usize>,
 }
 
 pub(crate) struct MarkedTextHole<'a> {
     pub(crate) index: usize,
+    pub(crate) order: usize,
     pub(crate) path: Vec<usize>,
     pub(crate) parent_path: Option<Vec<usize>>,
     pub(crate) before_path: Option<Vec<usize>>,
@@ -58,6 +61,7 @@ pub(crate) enum MarkedHoleSource<'a> {
 }
 
 pub(crate) struct MarkedAttrTarget<'a> {
+    pub(crate) order: usize,
     pub(crate) path: Vec<usize>,
     pub(crate) opening: &'a JSXOpeningElement,
 }
@@ -84,6 +88,7 @@ impl StaticTemplate {
         let mut attr_targets = Vec::new();
         let mut has_static_expr_text = false;
         let mut path = Vec::new();
+        let mut next_order = 0;
         serialize_element(
             element,
             &mut html,
@@ -91,6 +96,7 @@ impl StaticTemplate {
             &mut attr_targets,
             &mut has_static_expr_text,
             &mut path,
+            &mut next_order,
         )?;
         if text_holes.is_empty() && has_static_expr_text {
             return None;
@@ -354,13 +360,27 @@ pub(crate) fn is_boolean_attr(name: &str) -> bool {
 fn static_expr_attr_value(name: &str, expr: &Expr) -> Option<Option<String>> {
     let expr = crate::utils::unwrap_expr(expr);
     if is_boolean_attr(name) {
+        if crate::attrs::is_static_nullish_expr(expr) {
+            return Some(None);
+        }
         return match expr {
             Expr::Lit(Lit::Bool(value)) => Some(value.value.then(String::new)),
             Expr::Lit(Lit::Str(value)) => Some((!value.value.is_empty()).then(String::new)),
             Expr::Lit(Lit::Num(value)) => {
                 Some((value.value != 0.0 && !value.value.is_nan()).then(String::new))
             }
-            Expr::Lit(Lit::Null(_)) => Some(None),
+            _ => None,
+        };
+    }
+
+    if crate::attrs::is_static_nullish_expr(expr) {
+        return Some(None);
+    }
+
+    if name == "style" {
+        return match expr {
+            Expr::Lit(Lit::Bool(value)) if !value.value => Some(None),
+            Expr::Lit(Lit::Str(value)) => Some(Some(value.value.as_str()?.to_string())),
             _ => None,
         };
     }
@@ -369,17 +389,21 @@ fn static_expr_attr_value(name: &str, expr: &Expr) -> Option<Option<String>> {
         Expr::Lit(Lit::Str(value)) => Some(Some(value.value.as_str()?.to_string())),
         Expr::Lit(Lit::Num(value)) => Some(Some(value.value.to_string())),
         Expr::Lit(Lit::Bool(value)) => {
-            Some(Some(if value.value { "true" } else { "false" }.to_string()))
+            if name.starts_with("data-") || name.starts_with("aria-") {
+                Some(Some(if value.value { "true" } else { "false" }.to_string()))
+            } else if value.value {
+                Some(Some("true".to_string()))
+            } else {
+                Some(None)
+            }
         }
         _ => None,
     }
 }
 
 fn attr_needs_runtime(tag: &str, attr: &JSXAttr) -> Option<bool> {
-    let JSXAttrName::Ident(name) = &attr.name else {
-        return None;
-    };
-    let name = name.sym.as_ref();
+    let name = crate::attrs::jsx_attr_name(&attr.name);
+    let name = name.as_ref();
     if name == TEMPLATE_MARKER_ATTR || name == "key" {
         return Some(false);
     }
@@ -413,10 +437,8 @@ fn serialize_attr(tag: &str, attr: &JSXAttr, out: &mut String) -> Option<bool> {
         return Some(true);
     }
 
-    let JSXAttrName::Ident(name) = &attr.name else {
-        return None;
-    };
-    let name = name.sym.as_ref();
+    let name = crate::attrs::jsx_attr_name(&attr.name);
+    let name = name.as_ref();
     if name == TEMPLATE_MARKER_ATTR || name == "key" {
         return Some(false);
     }
@@ -426,7 +448,7 @@ fn serialize_attr(tag: &str, attr: &JSXAttr, out: &mut String) -> Option<bool> {
             if is_boolean_attr(name) {
                 Some(String::new())
             } else {
-                Some(value.value.as_str()?.to_string())
+                Some(crate::attrs::decode_jsx_attr_entities(value.value.as_str()?).into_owned())
             }
         }
         Some(JSXAttrValue::JSXExprContainer(container)) => {
@@ -483,6 +505,7 @@ fn serialize_children(
     attr_targets: &mut Vec<AttrTargetPlan>,
     has_static_expr_text: &mut bool,
     path: &mut Vec<usize>,
+    next_order: &mut usize,
 ) -> Option<()> {
     let mut child_node_index = 0;
     let mut previous_is_text = false;
@@ -494,6 +517,7 @@ fn serialize_children(
         attr_targets,
         has_static_expr_text,
         path,
+        next_order,
         &mut child_node_index,
         &mut previous_is_text,
     )
@@ -507,6 +531,7 @@ fn serialize_children_at(
     attr_targets: &mut Vec<AttrTargetPlan>,
     has_static_expr_text: &mut bool,
     path: &mut Vec<usize>,
+    next_order: &mut usize,
     child_node_index: &mut usize,
     previous_is_text: &mut bool,
 ) -> Option<()> {
@@ -541,6 +566,7 @@ fn serialize_children_at(
                 let hole_len = text_holes.len();
                 let target_len = attr_targets.len();
                 let previous_static_expr = *has_static_expr_text;
+                let order_start = *next_order;
                 if serialize_element(
                     element,
                     out,
@@ -548,6 +574,7 @@ fn serialize_children_at(
                     attr_targets,
                     has_static_expr_text,
                     path,
+                    next_order,
                 )
                 .is_none()
                 {
@@ -555,9 +582,13 @@ fn serialize_children_at(
                     text_holes.truncate(hole_len);
                     attr_targets.truncate(target_len);
                     *has_static_expr_text = previous_static_expr;
+                    *next_order = order_start;
                     let hole_index = text_holes.len();
+                    let order = *next_order;
+                    *next_order += 1;
                     text_holes.push(TextHolePlan {
                         index: hole_index,
+                        order,
                         path: path.clone(),
                         parent_path: None,
                         before_path: None,
@@ -580,6 +611,7 @@ fn serialize_children_at(
                     attr_targets,
                     has_static_expr_text,
                     path,
+                    next_order,
                     child_node_index,
                     previous_is_text,
                 )?;
@@ -632,8 +664,11 @@ fn serialize_children_at(
                 } else if !real_boundary {
                     hole_path.push(*child_node_index);
                 }
+                let order = *next_order;
+                *next_order += 1;
                 text_holes.push(TextHolePlan {
                     index: hole_index,
+                    order,
                     path: hole_path,
                     parent_path: real_boundary.then(|| path.clone()),
                     before_path: real_boundary.then_some(next_static_path).flatten(),
@@ -712,6 +747,7 @@ fn serialize_element(
     attr_targets: &mut Vec<AttrTargetPlan>,
     has_static_expr_text: &mut bool,
     path: &mut Vec<usize>,
+    next_order: &mut usize,
 ) -> Option<()> {
     let tag = html_tag_name(&element.opening.name)?;
     if !path.is_empty() && crate::element_expr::extract_reactive_jsx_key_expr(element).is_some() {
@@ -727,17 +763,29 @@ fn serialize_element(
 
     out.push('<');
     out.push_str(tag);
+    let last_spread_index = element
+        .opening
+        .attrs
+        .iter()
+        .rposition(|attr| matches!(attr, JSXAttrOrSpread::SpreadElement(_)));
     let mut has_runtime_attrs = false;
-    for attr in &element.opening.attrs {
+    for (attr_index, attr) in element.opening.attrs.iter().enumerate() {
         match attr {
             JSXAttrOrSpread::JSXAttr(attr) => {
-                has_runtime_attrs |= serialize_attr(tag, attr, out)?;
+                if last_spread_index.is_some_and(|last| attr_index < last) {
+                    attr_needs_runtime(tag, attr)?;
+                    has_runtime_attrs = true;
+                } else {
+                    has_runtime_attrs |= serialize_attr(tag, attr, out)?;
+                }
             }
             JSXAttrOrSpread::SpreadElement(_) => has_runtime_attrs = true,
         }
     }
     if has_runtime_attrs {
-        attr_targets.push(AttrTargetPlan { path: path.clone() });
+        let order = *next_order;
+        *next_order += 1;
+        attr_targets.push(AttrTargetPlan { order, path: path.clone() });
     }
     out.push('>');
 
@@ -751,6 +799,7 @@ fn serialize_element(
         attr_targets,
         has_static_expr_text,
         path,
+        next_order,
     )?;
     if matches!(tag, "pre" | "textarea" | "listing") {
         let inner = &out[children_start..];
@@ -919,6 +968,7 @@ pub(crate) fn marked_dynamic_template(
         let mut holes = Vec::new();
         let mut targets = Vec::new();
         let mut has_static_expr_text = false;
+        let mut next_order = 0;
         serialize_element(
             element,
             &mut html,
@@ -926,6 +976,7 @@ pub(crate) fn marked_dynamic_template(
             &mut targets,
             &mut has_static_expr_text,
             &mut Vec::new(),
+            &mut next_order,
         )
         .is_some()
     }
@@ -988,6 +1039,7 @@ pub(crate) fn marked_dynamic_template(
             };
             (plan.kind == source_kind).then_some(MarkedTextHole {
                 index: plan.index,
+                order: plan.order,
                 path: plan.path,
                 parent_path: plan.parent_path,
                 before_path: plan.before_path,
@@ -1044,7 +1096,7 @@ pub(crate) fn marked_dynamic_template(
     let marked_targets = targets
         .into_iter()
         .zip(openings)
-        .map(|(plan, opening)| MarkedAttrTarget { path: plan.path, opening })
+        .map(|(plan, opening)| MarkedAttrTarget { order: plan.order, path: plan.path, opening })
         .collect::<Vec<_>>();
     Some((id, marked_holes, marked_targets))
 }
@@ -1494,40 +1546,57 @@ pub(crate) fn emit_marked_template_child(
         "appendChild",
         vec![Expr::Ident(fragment)],
     )));
-    for (target, target_ident) in &target_idents {
-        emit_marked_target_attrs(transform, stmts, target_ident, target.opening);
-    }
-    for (expected_index, (hole, hole_parent, anchor, direct_text)) in
-        hole_idents.into_iter().enumerate()
-    {
-        if hole.index != expected_index {
-            return false;
-        }
-        match &hole.source {
-            MarkedHoleSource::Expression(container) if direct_text => {
-                if emit_marked_text_effect(transform, &anchor, hole, stmts).is_none() {
-                    return false;
+    let mut target_index = 0;
+    let mut hole_index = 0;
+    while target_index < target_idents.len() || hole_index < hole_idents.len() {
+        let emit_target = match (target_idents.get(target_index), hole_idents.get(hole_index)) {
+            (Some((target, _)), Some((hole, _, _, _))) => target.order < hole.order,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => break,
+        };
+        if emit_target {
+            let (target, target_ident) = &target_idents[target_index];
+            emit_marked_target_attrs(transform, stmts, target_ident, target.opening);
+            target_index += 1;
+        } else {
+            let (hole, hole_parent, anchor, direct_text) = &hole_idents[hole_index];
+            if hole.index != hole_index {
+                return false;
+            }
+            match &hole.source {
+                MarkedHoleSource::Expression(_) if *direct_text => {
+                    if emit_marked_text_effect(transform, anchor, hole, stmts).is_none() {
+                        return false;
+                    }
+                }
+                MarkedHoleSource::Expression(_) if marked_hole_is_text(transform, hole) => {
+                    if replace_marked_hole_with_text(transform, hole, hole_parent, anchor, stmts)
+                        .is_none()
+                    {
+                        return false;
+                    }
+                }
+                MarkedHoleSource::Expression(container) => {
+                    crate::element_expr::emit_element_expr_container_child_at(
+                        transform,
+                        hole_parent,
+                        anchor,
+                        container,
+                        stmts,
+                    );
+                }
+                MarkedHoleSource::OpaqueElement(element) => {
+                    crate::elements::build_element_at(
+                        transform,
+                        element,
+                        hole_parent,
+                        anchor,
+                        stmts,
+                    );
                 }
             }
-            MarkedHoleSource::Expression(_) if marked_hole_is_text(transform, hole) => {
-                if replace_marked_hole_with_text(transform, hole, &hole_parent, &anchor, stmts)
-                    .is_none()
-                {
-                    return false;
-                }
-            }
-            MarkedHoleSource::Expression(container) => {
-                crate::element_expr::emit_element_expr_container_child_at(
-                    transform,
-                    &hole_parent,
-                    &anchor,
-                    container,
-                    stmts,
-                );
-            }
-            MarkedHoleSource::OpaqueElement(element) => {
-                crate::elements::build_element_at(transform, element, &hole_parent, &anchor, stmts);
-            }
+            hole_index += 1;
         }
     }
     transform.next_el +=
@@ -1564,40 +1633,57 @@ pub(crate) fn dynamic_template_to_vapor_block(
         })
         .collect::<Vec<_>>();
     stmts.append(&mut hole_mutations);
-    for (target, target_ident) in &target_idents {
-        emit_marked_target_attrs(transform, &mut stmts, target_ident, target.opening);
-    }
-    for (expected_index, (hole, hole_parent, anchor, direct_text)) in
-        hole_idents.into_iter().enumerate()
-    {
-        if hole.index != expected_index {
-            return None;
-        }
-        match &hole.source {
-            MarkedHoleSource::Expression(container) if direct_text => {
-                emit_marked_text_effect(transform, &anchor, hole, &mut stmts)?;
+    let mut target_index = 0;
+    let mut hole_index = 0;
+    while target_index < target_idents.len() || hole_index < hole_idents.len() {
+        let emit_target = match (target_idents.get(target_index), hole_idents.get(hole_index)) {
+            (Some((target, _)), Some((hole, _, _, _))) => target.order < hole.order,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => break,
+        };
+        if emit_target {
+            let (target, target_ident) = &target_idents[target_index];
+            emit_marked_target_attrs(transform, &mut stmts, target_ident, target.opening);
+            target_index += 1;
+        } else {
+            let (hole, hole_parent, anchor, direct_text) = &hole_idents[hole_index];
+            if hole.index != hole_index {
+                return None;
             }
-            MarkedHoleSource::Expression(_) if marked_hole_is_text(transform, hole) => {
-                replace_marked_hole_with_text(transform, hole, &hole_parent, &anchor, &mut stmts)?;
+            match &hole.source {
+                MarkedHoleSource::Expression(_) if *direct_text => {
+                    emit_marked_text_effect(transform, anchor, hole, &mut stmts)?;
+                }
+                MarkedHoleSource::Expression(_) if marked_hole_is_text(transform, hole) => {
+                    replace_marked_hole_with_text(
+                        transform,
+                        hole,
+                        hole_parent,
+                        anchor,
+                        &mut stmts,
+                    )?;
+                }
+                MarkedHoleSource::Expression(container) => {
+                    crate::element_expr::emit_element_expr_container_child_at(
+                        transform,
+                        hole_parent,
+                        anchor,
+                        container,
+                        &mut stmts,
+                    );
+                }
+                MarkedHoleSource::OpaqueElement(element) => {
+                    crate::elements::build_element_at(
+                        transform,
+                        element,
+                        hole_parent,
+                        anchor,
+                        &mut stmts,
+                    );
+                }
             }
-            MarkedHoleSource::Expression(container) => {
-                crate::element_expr::emit_element_expr_container_child_at(
-                    transform,
-                    &hole_parent,
-                    &anchor,
-                    container,
-                    &mut stmts,
-                );
-            }
-            MarkedHoleSource::OpaqueElement(element) => {
-                crate::elements::build_element_at(
-                    transform,
-                    element,
-                    &hole_parent,
-                    &anchor,
-                    &mut stmts,
-                );
-            }
+            hole_index += 1;
         }
     }
     transform.next_el +=

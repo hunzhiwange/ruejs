@@ -280,4 +280,52 @@ describe('spreadAttributes', () => {
     expect(el.getAttribute('title')).toBe('explicit')
     expect(el.getAttribute('data-phase')).toBe('two')
   })
+
+  it('preserves later compiled spread precedence across reactive updates', () => {
+    const el = document.createElement('div')
+    let first: Record<string, string> = { id: 'a1', title: 't1' }
+    let second: Record<string, string> = { id: 'b1', title: 't2' }
+
+    const applyFirst = _$compiledSpreadAttributes(el, () => first)
+    const applySecond = _$compiledSpreadAttributes(el, () => second)
+
+    expect(el.id).toBe('b1')
+    expect(el.title).toBe('t2')
+
+    first = { id: 'a2' }
+    applyFirst()
+
+    expect(el.id).toBe('b1')
+    expect(el.title).toBe('t2')
+
+    second = { id: 'b2' }
+    applySecond()
+
+    expect(el.id).toBe('b2')
+    expect(el.hasAttribute('title')).toBe(false)
+  })
+
+  it('restores earlier base attributes and resolves class/className aliases in compiled spreads', () => {
+    const el = document.createElement('div')
+    let cls = 'a'
+    let extra: Record<string, string> = { id: 'from-spread', class: 'from-spread' }
+
+    const apply = _$compiledSpreadAttributes(el, () => ({
+      id: 'base',
+      className: cls,
+      ...extra,
+    }))
+
+    expect(el.id).toBe('from-spread')
+    expect(el.getAttribute('class')).toBe('from-spread')
+
+    cls = 'b'
+    apply()
+    expect(el.getAttribute('class')).toBe('from-spread')
+
+    extra = {}
+    apply()
+    expect(el.id).toBe('base')
+    expect(el.getAttribute('class')).toBe('b')
+  })
 })

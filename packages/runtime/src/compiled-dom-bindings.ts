@@ -94,6 +94,55 @@ const resolveLegacySpreadRecord = (
   return record
 }
 
+type CompiledSpreadEntry = {
+  values: Record<string, unknown>
+}
+
+type CompiledSpreadState = {
+  entries: CompiledSpreadEntry[]
+  merged: Record<string, unknown>
+}
+
+const compiledSpreadStates = new WeakMap<Element, CompiledSpreadState>()
+
+const normalizeSpreadKey = (key: string): string =>
+  key === 'class' ? 'className' : key === 'for' ? 'htmlFor' : key
+
+const createExcludedSet = (excluded: readonly string[]): Set<string> => {
+  const set = new Set<string>()
+  for (const key of excluded) {
+    set.add(key)
+    set.add(normalizeSpreadKey(key))
+  }
+  return set
+}
+
+const collectNormalizedSpread = (
+  source: SpreadValue,
+  excludedKeys: Set<string>,
+  base?: SpreadValue,
+): Record<string, unknown> => {
+  const next: Record<string, unknown> = {}
+  const applyLayer = (layer: SpreadValue) => {
+    if (!layer || typeof layer !== 'object') return
+    for (const key of Object.keys(layer)) {
+      if (key === 'key' || excludedKeys.has(key)) continue
+      const normalized = normalizeSpreadKey(key)
+      if (excludedKeys.has(normalized)) continue
+      next[normalized] = layer[key]
+    }
+  }
+  applyLayer(base)
+  applyLayer(source)
+  return next
+}
+
+const mergeCompiledSpreadEntries = (entries: CompiledSpreadEntry[]): Record<string, unknown> => {
+  const merged: Record<string, unknown> = {}
+  for (const entry of entries) Object.assign(merged, entry.values)
+  return merged
+}
+
 /** Compatibility spread entry; incremental state lives beside the compiled binding lifecycle. */
 export const spreadAttributes = (
   element: Element,
@@ -102,11 +151,12 @@ export const spreadAttributes = (
 ): void => {
   const next = props && typeof props === 'object' ? props : {}
   const state = getLegacySpreadState(element)
-  const excluded = excludedKeys.length > 0 ? new Set(excludedKeys) : undefined
-  const keys = excluded ? Object.keys(next).filter(key => !excluded.has(key)) : Object.keys(next)
+  const excluded = excludedKeys.length > 0 ? createExcludedSet(excludedKeys) : undefined
+  const normalized = collectNormalizedSpread(next, excluded ?? new Set())
+  const keys = Object.keys(normalized)
   const record = resolveLegacySpreadRecord(state, next, keys)
   record.keys = keys
-  record.values = Object.fromEntries(keys.map(key => [key, next[key]]))
+  record.values = normalized
   record.signature = spreadSignature(keys)
 
   const merged = mergeSpreadRecords(state.records)
@@ -119,26 +169,42 @@ export const _$compiledSpreadAttributes = (
   element: Element,
   sourceOrRead: SpreadValue | (() => SpreadValue),
   excluded: readonly string[] = [],
+  base?: SpreadValue,
 ): (() => void) => {
-  const excludedKeys = new Set(excluded)
-  let previous: Record<string, unknown> = {}
+  const excludedKeys = createExcludedSet(excluded)
+  let state = compiledSpreadStates.get(element)
+  if (!state) {
+    state = { entries: [], merged: {} }
+    compiledSpreadStates.set(element, state)
+  }
+  const entry: CompiledSpreadEntry = { values: {} }
+  state.entries.push(entry)
+
+  const sync = () => {
+    const merged = mergeCompiledSpreadEntries(state!.entries)
+    patchDOMProps(element, merged, state!.merged)
+    state!.merged = merged
+  }
 
   const apply = () => {
-    const source = (typeof sourceOrRead === 'function' ? sourceOrRead() : sourceOrRead) ?? {}
-    const next: Record<string, unknown> = {}
-    for (const key of Object.keys(source)) {
-      if (!excludedKeys.has(key) && key !== 'key') next[key] = source[key]
-    }
-    patchDOMProps(element, next, previous)
-    previous = next
+    const source = typeof sourceOrRead === 'function' ? sourceOrRead() : sourceOrRead
+    entry.values = collectNormalizedSpread(source, excludedKeys, base)
+    sync()
   }
   const stop = effect(apply)
 
   onOwnerCleanup(() => {
     stop.dispose()
-    for (const [key, value] of Object.entries(previous)) {
-      cleanupDOMPropLifecycle(element, key, value)
+    const index = state!.entries.indexOf(entry)
+    if (index !== -1) state!.entries.splice(index, 1)
+    if (state!.entries.length === 0) {
+      for (const [key, value] of Object.entries(state!.merged)) {
+        cleanupDOMPropLifecycle(element, key, value)
+      }
+      compiledSpreadStates.delete(element)
+      return
     }
+    sync()
   })
   return apply
 }

@@ -597,12 +597,11 @@ const SpreadView = props => (
     assert!(vapor.contains("_$template("), "{vapor_output}");
     assert!(!vapor.contains("_$createElement(\"article\""), "{vapor_output}");
     assert!(!vapor.contains("_$createElement(\"span\""), "{vapor_output}");
-    let before = vapor.find("_el1.setAttribute(\"data-phase\",\"before\")").expect("before attr");
     let spread = vapor
-        .find("_$compiledSpreadAttributes(_el1,()=>_$compiledPropsGet(props,\"spread\"),[\"title\",\"ref\",\"__rue_static_template_id__\"])")
+        .find("_$compiledSpreadAttributes(_el1,()=>({\"data-phase\":\"before\",..._$compiledPropsGet(props,\"spread\")}),[\"title\",\"ref\"])")
         .expect("spread attr");
     let after = vapor.find("_el1.setAttribute(\"title\",\"after\")").expect("after attr");
-    assert!(before < spread && spread < after, "{vapor_output}");
+    assert!(spread < after, "{vapor_output}");
 
     let compiled_executable = without_imports(&compiled_output);
     let compiled_script = format!(
@@ -646,6 +645,7 @@ const _$template = html => {{
   }};
 }};
 const signal = value => ({{ get: () => value, set: next => {{ value = next; }} }});
+const _$setClassName = (el, value) => {{ el.className = value == null ? "" : String(value); }};
 const _$setStyle = (el, value) => {{ el.style.cssText = value == null ? "" : String(value); }};
 const _$setValue = (el, value) => {{ el.value = value == null ? "" : String(value); }};
 const onOwnerCleanup = fn => cleanups.push(fn);
@@ -810,7 +810,7 @@ const View = props => (
     let compact = compact(&output);
 
     assert!(
-        compact.contains("_$compiledSpreadAttributes(_el1,()=>_$compiledPropsGet(props,\"spread\"),[\"title\",\"data-after\",\"__rue_static_template_id__\"]);"),
+        compact.contains("_$compiledSpreadAttributes(_el1,()=>({\"data-before\":\"fixed\",..._$compiledPropsGet(props,\"spread\")}),[\"title\",\"data-after\"]);"),
         "{output}"
     );
     assert!(compact.contains("_el1.setAttribute(\"title\",\"explicit\")"), "{output}");
@@ -1451,4 +1451,103 @@ const view = <div key={selection.value}>owned</div>;
     let result =
         Command::new("node").args(["-e", &script]).output().expect("execute key metadata fixture");
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+}
+
+#[test]
+fn hoisted_template_preserves_namespaced_attrs_and_decodes_entities_once() {
+    let output = transform_module(
+        r##"
+import { ref } from '@rue-js/rue';
+export const View = () => {
+  const label = ref('x');
+  return (
+    <div>
+      <svg><use xlink:href="#icon" /><text xml:lang="en">{label.value}</text></svg>
+      <span title="a &amp; b &quot;c&quot;" data-x="&lt;tag&gt;">{label.value}</span>
+    </div>
+  );
+};
+"##,
+    );
+    assert!(output.contains(r##"xlink:href="#icon""##), "{output}");
+    assert!(output.contains(r##"xml:lang="en""##), "{output}");
+    assert!(output.contains(r##"title="a &amp; b &quot;c&quot;""##), "{output}");
+    assert!(output.contains(r##"data-x="&lt;tag&gt;""##), "{output}");
+    assert!(!output.contains("&amp;amp;"), "{output}");
+    assert!(!output.contains("&amp;quot;"), "{output}");
+    assert!(!output.contains("&amp;lt;"), "{output}");
+}
+
+#[test]
+fn hoisted_template_evaluates_child_and_attribute_expressions_in_source_order() {
+    let output = transform_module(
+        r#"
+export const log = [];
+const read = (name) => { log.push(name); return name; };
+export function View() {
+  return <div><span>{read('child')}</span><i title={read('attr')} /></div>;
+}
+export function Nested() {
+  return <div title={read('parent')}><span>{read('child2')}</span><i title={read('attr2')} /></div>;
+}
+"#,
+    );
+    let executable = without_imports(&output)
+        .replace("export const ", "const ")
+        .replace("export function ", "function ");
+    let script = format!(
+        r#"
+const {{ JSDOM }} = require("jsdom");
+const dom = new JSDOM("<!doctype html><body></body>");
+global.document = dom.window.document;
+const effect = fn => fn();
+const _$template = html => {{
+  let cached;
+  return () => {{
+    if (!cached) {{
+      cached = document.createElement("template");
+      cached.innerHTML = html;
+    }}
+    return cached;
+  }};
+}};
+const _$compiledCreateTextNode = text => document.createTextNode(text);
+const _$compiledText = (node, read) => effect(() => {{ node.textContent = String(read() ?? ""); }});
+const _$compiledValueFactory = value => (target) => {{
+  target.parent.insertBefore(document.createTextNode(String(value ?? "")), target.before);
+}};
+const _$mountCompiledSlotAt = (target, read) => effect(() => {{
+  const value = read();
+  if (typeof value === "function") value(target, {{}}, null);
+  else target.parent.insertBefore(document.createTextNode(String(value ?? "")), target.before);
+}});
+const _$compiledRoot = setup => ({{
+  __rue_compiled_mount: parent => setup(parent)[0],
+  dispose() {{}}
+}});
+{executable}
+const host = document.createElement("main");
+View().__rue_compiled_mount(host);
+if (JSON.stringify(log) !== JSON.stringify(["child", "attr"])) {{
+  throw new Error(`wrong View order: ${{JSON.stringify(log)}}`);
+}}
+log.length = 0;
+Nested().__rue_compiled_mount(host);
+if (JSON.stringify(log) !== JSON.stringify(["parent", "child2", "attr2"])) {{
+  throw new Error(`wrong Nested order: ${{JSON.stringify(log)}}`);
+}}
+"#,
+    );
+    let result = Command::new("node")
+        .args(["-e", &script])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("execute source-order template fixture");
+    assert!(
+        result.status.success(),
+        "stdout:\n{}\nstderr:\n{}\ngenerated:\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr),
+        output,
+    );
 }

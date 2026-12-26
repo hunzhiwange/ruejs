@@ -641,11 +641,21 @@ fn compiled_dynamic_template_to_block(
         })
         .collect::<Vec<_>>();
 
-    for (target, ident) in targets {
-        crate::attrs::emit_compiled_attrs_for(vt, &mut stmts, &ident, target.opening);
-    }
+    let mut target_index = 0;
     let mut anchor_index = 0;
-    while anchor_index < anchors.len() {
+    while target_index < targets.len() || anchor_index < anchors.len() {
+        let emit_target = match (targets.get(target_index), anchors.get(anchor_index)) {
+            (Some((target, _)), Some((hole, _, _, _, _))) => target.order < hole.order,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => break,
+        };
+        if emit_target {
+            let (target, ident) = &targets[target_index];
+            crate::attrs::emit_compiled_attrs_for(vt, &mut stmts, ident, target.opening);
+            target_index += 1;
+            continue;
+        }
         let (hole, parent, before, anchor, direct_text) = &anchors[anchor_index];
         let expected_index = anchor_index;
         if hole.index != expected_index {

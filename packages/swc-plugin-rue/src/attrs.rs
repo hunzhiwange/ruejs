@@ -13,6 +13,138 @@ fn push_expr_stmt(stmts: &mut Vec<Stmt>, expr: Expr) {
     stmts.push(Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(expr) }));
 }
 
+pub(crate) fn jsx_attr_name(name: &JSXAttrName) -> std::borrow::Cow<'_, str> {
+    match name {
+        JSXAttrName::Ident(ident) => std::borrow::Cow::Borrowed(ident.sym.as_ref()),
+        JSXAttrName::JSXNamespacedName(ns) => {
+            std::borrow::Cow::Owned(format!("{}:{}", ns.ns.sym, ns.name.sym))
+        }
+    }
+}
+
+fn xml_attr_namespace(name: &str) -> Option<(&'static str, &str)> {
+    if let Some(local) = name.strip_prefix("xlink:") {
+        Some(("http://www.w3.org/1999/xlink", local))
+    } else if let Some(local) = name.strip_prefix("xml:") {
+        Some(("http://www.w3.org/XML/1998/namespace", local))
+    } else if let Some(local) = name.strip_prefix("xmlns:") {
+        Some(("http://www.w3.org/2000/xmlns/", local))
+    } else {
+        None
+    }
+}
+
+fn decode_numeric_entity(raw: &str, radix: u32) -> Option<char> {
+    if raw.is_empty() {
+        return None;
+    }
+    let code = u32::from_str_radix(raw, radix).ok()?;
+    if code == 0 || code > 0x10_FFFF || (0xD800..=0xDFFF).contains(&code) {
+        Some('\u{FFFD}')
+    } else {
+        char::from_u32(code)
+    }
+}
+
+fn decode_named_entity(name: &str) -> Option<&'static str> {
+    match name {
+        "amp" => Some("&"),
+        "lt" => Some("<"),
+        "gt" => Some(">"),
+        "quot" => Some("\""),
+        "apos" => Some("'"),
+        "nbsp" => Some("\u{00A0}"),
+        "copy" => Some("©"),
+        "reg" => Some("®"),
+        "trade" => Some("™"),
+        "mdash" => Some("—"),
+        "ndash" => Some("–"),
+        "hellip" => Some("…"),
+        "lsquo" => Some("‘"),
+        "rsquo" => Some("’"),
+        "ldquo" => Some("“"),
+        "rdquo" => Some("”"),
+        "laquo" => Some("«"),
+        "raquo" => Some("»"),
+        "bull" => Some("•"),
+        "middot" => Some("·"),
+        "times" => Some("×"),
+        "divide" => Some("÷"),
+        "plusmn" => Some("±"),
+        "larr" => Some("←"),
+        "rarr" => Some("→"),
+        "uarr" => Some("↑"),
+        "darr" => Some("↓"),
+        "euro" => Some("€"),
+        "pound" => Some("£"),
+        "yen" => Some("¥"),
+        "cent" => Some("¢"),
+        "sect" => Some("§"),
+        "deg" => Some("°"),
+        _ => None,
+    }
+}
+
+pub(crate) fn decode_jsx_attr_entities(value: &str) -> std::borrow::Cow<'_, str> {
+    if !value.contains('&') {
+        return std::borrow::Cow::Borrowed(value);
+    }
+    let bytes = value.as_bytes();
+    let mut out = String::with_capacity(value.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'&' {
+            let rest = &value[i + 1..];
+            let max_scan = rest.len().min(32);
+            if let Some(semi_offset) = rest[..max_scan].find(';') {
+                let entity = &rest[..semi_offset];
+                if !entity.is_empty() && !entity.contains('&') {
+                    let decoded = if let Some(hex) =
+                        entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X"))
+                    {
+                        decode_numeric_entity(hex, 16).map(|ch| ch.to_string())
+                    } else if let Some(dec) = entity.strip_prefix('#') {
+                        decode_numeric_entity(dec, 10).map(|ch| ch.to_string())
+                    } else {
+                        decode_named_entity(entity).map(str::to_string)
+                    };
+                    if let Some(decoded) = decoded {
+                        out.push_str(&decoded);
+                        i += 1 + semi_offset + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        let ch = value[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+fn decoded_jsx_attr_str(value: &Str) -> Str {
+    let Some(raw) = value.value.as_str() else {
+        return value.clone();
+    };
+    let decoded = decode_jsx_attr_entities(raw);
+    Str { span: value.span, value: decoded.as_ref().into(), raw: None }
+}
+
+fn is_static_void_expr(unary: &UnaryExpr) -> bool {
+    matches!(unary.op, UnaryOp::Void)
+        && matches!(unwrap_expr(unary.arg.as_ref()), Expr::Lit(_) | Expr::Ident(_))
+}
+
+pub(crate) fn is_static_nullish_expr(e: &Expr) -> bool {
+    match unwrap_expr(e) {
+        Expr::Lit(Lit::Null(_)) => true,
+        Expr::Ident(id) if id.sym.as_ref() == "undefined" => true,
+        Expr::Unary(u) if is_static_void_expr(u) => true,
+        _ => false,
+    }
+}
+
 fn get_static_literal_value_expr(e: &Expr) -> Option<Expr> {
     match unwrap_expr(e) {
         Expr::Lit(Lit::Str(s)) => Some(Expr::Lit(Lit::Str(s.clone()))),
@@ -20,19 +152,38 @@ fn get_static_literal_value_expr(e: &Expr) -> Option<Expr> {
         Expr::Lit(Lit::Bool(b)) => Some(Expr::Lit(Lit::Bool(*b))),
         Expr::Lit(Lit::Null(n)) => Some(Expr::Lit(Lit::Null(*n))),
         Expr::Ident(id) if id.sym.as_ref() == "undefined" => Some(Expr::Ident(id.clone())),
-        Expr::Unary(u) if matches!(u.op, UnaryOp::Void) => Some(Expr::Unary(u.clone())),
+        Expr::Unary(u) if is_static_void_expr(u) => Some(Expr::Unary(u.clone())),
         _ => None,
     }
 }
 
+fn get_static_attr_expr(name: &str, e: &Expr) -> Option<Option<Expr>> {
+    let inner = unwrap_expr(e);
+    if is_static_nullish_expr(inner) {
+        return Some(None);
+    }
+    match inner {
+        Expr::Lit(Lit::Str(s)) => Some(Some(Expr::Lit(Lit::Str(s.clone())))),
+        Expr::Lit(Lit::Num(n)) => Some(Some(string_expr(&n.value.to_string()))),
+        Expr::Lit(Lit::Bool(b)) => {
+            if is_string_boolean_attr(name) {
+                Some(Some(string_expr(if b.value { "true" } else { "false" })))
+            } else if b.value {
+                Some(Some(string_expr("true")))
+            } else {
+                Some(None)
+            }
+        }
+        _ => None,
+    }
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
 fn get_static_stringified_expr(e: &Expr) -> Option<Expr> {
     match unwrap_expr(e) {
         Expr::Lit(Lit::Str(s)) => Some(Expr::Lit(Lit::Str(s.clone()))),
         Expr::Lit(Lit::Num(n)) => Some(string_expr(&n.value.to_string())),
-        Expr::Lit(Lit::Bool(b)) => Some(string_expr(if b.value { "true" } else { "false" })),
-        Expr::Lit(Lit::Null(_)) => Some(string_expr("null")),
-        Expr::Ident(id) if id.sym.as_ref() == "undefined" => Some(string_expr("undefined")),
-        Expr::Unary(u) if matches!(u.op, UnaryOp::Void) => Some(string_expr("undefined")),
+        Expr::Lit(Lit::Bool(b)) if b.value => Some(string_expr("true")),
         _ => None,
     }
 }
@@ -215,6 +366,11 @@ fn try_emit_static_expr_attr(
     inner: &Expr,
 ) -> bool {
     if name == "style" {
+        if is_static_nullish_expr(inner)
+            || matches!(unwrap_expr(inner), Expr::Lit(Lit::Bool(b)) if !b.value)
+        {
+            return true;
+        }
         if let Some(style_expr) = get_static_style_expr(inner) {
             push_expr_stmt(
                 stmts,
@@ -222,12 +378,14 @@ fn try_emit_static_expr_attr(
             );
             return true;
         }
-    } else if name == "className" {
-        if let Some(class_name) = get_static_stringified_expr(inner) {
-            push_expr_stmt(
-                stmts,
-                call_ident("_$setClassName", vec![Expr::Ident(target.clone()), class_name]),
-            );
+    } else if name == "className" || name == "class" {
+        if let Some(class_name) = get_static_attr_expr(name, inner) {
+            if let Some(class_name) = class_name {
+                push_expr_stmt(
+                    stmts,
+                    call_ident("_$setClassName", vec![Expr::Ident(target.clone()), class_name]),
+                );
+            }
             return true;
         }
     } else if name == "value" {
@@ -271,19 +429,29 @@ fn try_emit_static_expr_attr(
             );
             return true;
         }
-    } else if let Some(attr_value) = get_static_stringified_expr(inner) {
-        let attr_name = crate::vapor::template::normalized_attr_name(name);
-        push_expr_stmt(
-            stmts,
-            call_ident(
-                "_$setAttribute",
-                vec![
-                    Expr::Ident(target.clone()),
-                    string_expr(attr_name),
-                    normalized_static_attr_expr(attr_name, attr_value),
-                ],
-            ),
-        );
+    } else if let Some(attr_value) = get_static_attr_expr(name, inner) {
+        if let Some(attr_value) = attr_value {
+            let attr_name = crate::vapor::template::normalized_attr_name(name);
+            let value = normalized_static_attr_expr(attr_name, attr_value);
+            if let Some((ns, _)) = xml_attr_namespace(attr_name) {
+                push_expr_stmt(
+                    stmts,
+                    compiled_call_member(
+                        Expr::Ident(target.clone()),
+                        "setAttributeNS",
+                        vec![string_expr(ns), string_expr(attr_name), value],
+                    ),
+                );
+            } else {
+                push_expr_stmt(
+                    stmts,
+                    call_ident(
+                        "_$setAttribute",
+                        vec![Expr::Ident(target.clone()), string_expr(attr_name), value],
+                    ),
+                );
+            }
+        }
         return true;
     }
 
@@ -420,7 +588,7 @@ fn boolean_property_name(name: &str) -> &str {
 
 fn attr_binding_kind(name: &str) -> CompiledDomBinding {
     match name {
-        "className" => CompiledDomBinding::ClassName,
+        "className" | "class" => CompiledDomBinding::ClassName,
         "style" => CompiledDomBinding::Style,
         "value" => CompiledDomBinding::Value,
         name if crate::vapor::template::is_boolean_attr(name) => {
@@ -605,10 +773,8 @@ fn classify_dom_attr_with_shadows(
     attr: &JSXAttr,
     shadowed_names: &std::collections::HashSet<String>,
 ) -> DomBindingClass {
-    let JSXAttrName::Ident(name) = &attr.name else {
-        return DomBindingClass::Vapor;
-    };
-    let name = name.sym.as_ref();
+    let name = jsx_attr_name(&attr.name);
+    let name = name.as_ref();
     if name == "key" || name == "__rue_static_template_id__" {
         return DomBindingClass::Static;
     }
@@ -650,7 +816,7 @@ fn classify_dom_attr_with_shadows(
             } else if name == "value" {
                 get_static_literal_value_expr(inner).is_some()
             } else {
-                get_static_stringified_expr(inner).is_some()
+                get_static_attr_expr(name, inner).is_some()
             };
             if is_static {
                 DomBindingClass::Static
@@ -915,14 +1081,25 @@ fn emit_compiled_ref(
 
 fn emit_direct_attribute(stmts: &mut Vec<Stmt>, target: &Ident, name: &str, value: Expr) {
     let attr_name = crate::vapor::template::normalized_attr_name(name);
-    push_expr_stmt(
-        stmts,
-        compiled_call_member(
-            Expr::Ident(target.clone()),
-            "setAttribute",
-            vec![string_expr(attr_name), value],
-        ),
-    );
+    if let Some((ns, _)) = xml_attr_namespace(attr_name) {
+        push_expr_stmt(
+            stmts,
+            compiled_call_member(
+                Expr::Ident(target.clone()),
+                "setAttributeNS",
+                vec![string_expr(ns), string_expr(attr_name), value],
+            ),
+        );
+    } else {
+        push_expr_stmt(
+            stmts,
+            compiled_call_member(
+                Expr::Ident(target.clone()),
+                "setAttribute",
+                vec![string_expr(attr_name), value],
+            ),
+        );
+    }
 }
 
 fn emit_direct_static_attr(
@@ -932,34 +1109,37 @@ fn emit_direct_static_attr(
     value: Option<&JSXAttrValue>,
 ) {
     match value {
-        Some(JSXAttrValue::Str(value)) => match name {
-            "className" => {
-                emit_direct_attribute(stmts, target, "class", Expr::Lit(Lit::Str(value.clone())))
-            }
-            "style" => stmts.push(compiled_assign_member(
-                compiled_member(Expr::Ident(target.clone()), "style"),
-                "cssText",
-                Expr::Lit(Lit::Str(value.clone())),
-            )),
-            "value" => stmts.push(compiled_assign_member(
-                Expr::Ident(target.clone()),
-                "value",
-                Expr::Lit(Lit::Str(value.clone())),
-            )),
-            name if crate::vapor::template::is_boolean_attr(name) => {
-                stmts.push(compiled_assign_member(
+        Some(JSXAttrValue::Str(value)) => {
+            let decoded = decoded_jsx_attr_str(value);
+            match name {
+                "className" => {
+                    emit_direct_attribute(stmts, target, "class", Expr::Lit(Lit::Str(decoded)))
+                }
+                "style" => stmts.push(compiled_assign_member(
+                    compiled_member(Expr::Ident(target.clone()), "style"),
+                    "cssText",
+                    Expr::Lit(Lit::Str(decoded)),
+                )),
+                "value" => stmts.push(compiled_assign_member(
                     Expr::Ident(target.clone()),
-                    boolean_property_name(name),
-                    Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })),
-                ))
+                    "value",
+                    Expr::Lit(Lit::Str(decoded)),
+                )),
+                name if crate::vapor::template::is_boolean_attr(name) => {
+                    stmts.push(compiled_assign_member(
+                        Expr::Ident(target.clone()),
+                        boolean_property_name(name),
+                        Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })),
+                    ))
+                }
+                _ => emit_direct_attribute(
+                    stmts,
+                    target,
+                    name,
+                    Expr::Lit(Lit::Str(normalized_static_attr_string(name, &decoded))),
+                ),
             }
-            _ => emit_direct_attribute(
-                stmts,
-                target,
-                name,
-                Expr::Lit(Lit::Str(normalized_static_attr_string(name, value))),
-            ),
-        },
+        }
         Some(JSXAttrValue::JSXExprContainer(container)) => {
             let JSXExpr::Expr(expr) = &container.expr else {
                 return;
@@ -967,6 +1147,11 @@ fn emit_direct_static_attr(
             let inner = unwrap_expr(expr.as_ref());
             match name {
                 "style" => {
+                    if is_static_nullish_expr(inner)
+                        || matches!(inner, Expr::Lit(Lit::Bool(b)) if !b.value)
+                    {
+                        return;
+                    }
                     let Some(style) = get_static_style_expr(inner) else {
                         return;
                     };
@@ -995,8 +1180,8 @@ fn emit_direct_static_attr(
                         ));
                     }
                 }
-                "className" => {
-                    if let Some(value) = get_static_stringified_expr(inner) {
+                "className" | "class" => {
+                    if let Some(Some(value)) = get_static_attr_expr(name, inner) {
                         emit_direct_attribute(stmts, target, "class", value);
                     }
                 }
@@ -1019,7 +1204,7 @@ fn emit_direct_static_attr(
                     }
                 }
                 _ => {
-                    if let Some(value) = get_static_stringified_expr(inner) {
+                    if let Some(Some(value)) = get_static_attr_expr(name, inner) {
                         emit_direct_attribute(
                             stmts,
                             target,
@@ -1060,19 +1245,17 @@ fn emit_compiled_binding_effect(
     stmts.push(compiled_let_decl(binding.clone()));
 
     let next_expr = match &binding_kind {
-        CompiledDomBinding::ClassName | CompiledDomBinding::StyleProperty { .. } => {
-            Expr::Cond(CondExpr {
+        CompiledDomBinding::StyleProperty { .. } => Expr::Cond(CondExpr {
+            span: DUMMY_SP,
+            test: Box::new(Expr::Bin(BinExpr {
                 span: DUMMY_SP,
-                test: Box::new(Expr::Bin(BinExpr {
-                    span: DUMMY_SP,
-                    op: BinaryOp::EqEqEq,
-                    left: Box::new(Expr::Ident(raw.clone())),
-                    right: Box::new(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: false }))),
-                })),
-                cons: Box::new(string_expr("")),
-                alt: Box::new(normalized_string(Expr::Ident(raw.clone()))),
-            })
-        }
+                op: BinaryOp::EqEqEq,
+                left: Box::new(Expr::Ident(raw.clone())),
+                right: Box::new(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: false }))),
+            })),
+            cons: Box::new(string_expr("")),
+            alt: Box::new(normalized_string(Expr::Ident(raw.clone()))),
+        }),
         CompiledDomBinding::Value => normalized_string(Expr::Ident(raw.clone())),
         CompiledDomBinding::Style => {
             if matches!(unwrap_expr(inner), Expr::Call(call) if matches!(&call.callee, Callee::Expr(callee) if matches!(callee.as_ref(), Expr::Ident(id) if id.sym == *"String")))
@@ -1083,9 +1266,9 @@ fn emit_compiled_binding_effect(
             }
         }
         CompiledDomBinding::BooleanProperty(_) => normalized_boolean(Expr::Ident(raw.clone())),
-        CompiledDomBinding::Attribute(_) | CompiledDomBinding::SelectValue => {
-            Expr::Ident(raw.clone())
-        }
+        CompiledDomBinding::ClassName
+        | CompiledDomBinding::Attribute(_)
+        | CompiledDomBinding::SelectValue => Expr::Ident(raw.clone()),
     };
     let changed = Expr::Unary(UnaryExpr {
         span: DUMMY_SP,
@@ -1100,10 +1283,9 @@ fn emit_compiled_binding_effect(
     let write = match &binding_kind {
         CompiledDomBinding::ClassName => Stmt::Expr(ExprStmt {
             span: DUMMY_SP,
-            expr: Box::new(compiled_call_member(
-                Expr::Ident(target.clone()),
-                "setAttribute",
-                vec![string_expr("class"), Expr::Ident(next.clone())],
+            expr: Box::new(call_ident(
+                "_$setClassName",
+                vec![Expr::Ident(target.clone()), Expr::Ident(next.clone())],
             )),
         }),
         CompiledDomBinding::Style => compiled_assign_member(
@@ -1126,9 +1308,13 @@ fn emit_compiled_binding_effect(
                 compiled_assign_member(style, name, Expr::Ident(next.clone()))
             }
         }
-        CompiledDomBinding::Value => {
-            compiled_assign_member(Expr::Ident(target.clone()), "value", Expr::Ident(next.clone()))
-        }
+        CompiledDomBinding::Value => Stmt::Expr(ExprStmt {
+            span: DUMMY_SP,
+            expr: Box::new(call_ident(
+                "_$setValue",
+                vec![Expr::Ident(target.clone()), Expr::Ident(next.clone())],
+            )),
+        }),
         CompiledDomBinding::SelectValue => Stmt::Expr(ExprStmt {
             span: DUMMY_SP,
             expr: Box::new(call_ident(
@@ -1140,22 +1326,45 @@ fn emit_compiled_binding_effect(
             compiled_assign_member(Expr::Ident(target.clone()), name, Expr::Ident(next.clone()))
         }
         CompiledDomBinding::Attribute(name) => {
-            let remove = Stmt::Expr(ExprStmt {
-                span: DUMMY_SP,
-                expr: Box::new(compiled_call_member(
-                    Expr::Ident(target.clone()),
-                    "removeAttribute",
-                    vec![string_expr(name)],
-                )),
-            });
-            let set = Stmt::Expr(ExprStmt {
-                span: DUMMY_SP,
-                expr: Box::new(compiled_call_member(
-                    Expr::Ident(target.clone()),
-                    "setAttribute",
-                    vec![string_expr(name), call_ident("String", vec![Expr::Ident(next.clone())])],
-                )),
-            });
+            let remove = if let Some((ns, local)) = xml_attr_namespace(name) {
+                Stmt::Expr(ExprStmt {
+                    span: DUMMY_SP,
+                    expr: Box::new(compiled_call_member(
+                        Expr::Ident(target.clone()),
+                        "removeAttributeNS",
+                        vec![string_expr(ns), string_expr(local)],
+                    )),
+                })
+            } else {
+                Stmt::Expr(ExprStmt {
+                    span: DUMMY_SP,
+                    expr: Box::new(compiled_call_member(
+                        Expr::Ident(target.clone()),
+                        "removeAttribute",
+                        vec![string_expr(name)],
+                    )),
+                })
+            };
+            let set_val = call_ident("String", vec![Expr::Ident(next.clone())]);
+            let set = if let Some((ns, _)) = xml_attr_namespace(name) {
+                Stmt::Expr(ExprStmt {
+                    span: DUMMY_SP,
+                    expr: Box::new(compiled_call_member(
+                        Expr::Ident(target.clone()),
+                        "setAttributeNS",
+                        vec![string_expr(ns), string_expr(name), set_val],
+                    )),
+                })
+            } else {
+                Stmt::Expr(ExprStmt {
+                    span: DUMMY_SP,
+                    expr: Box::new(compiled_call_member(
+                        Expr::Ident(target.clone()),
+                        "setAttribute",
+                        vec![string_expr(name), set_val],
+                    )),
+                })
+            };
             let false_value = Expr::Bin(BinExpr {
                 span: DUMMY_SP,
                 op: BinaryOp::EqEqEq,
@@ -1210,18 +1419,133 @@ fn emit_compiled_binding_effect(
     push_expr_stmt(stmts, call_ident("effect", vec![arrow]));
 }
 
+fn spread_prop_name(name: &str) -> PropName {
+    let mut chars = name.chars();
+    let safe_ident =
+        chars.next().is_some_and(|ch| ch == '$' || ch == '_' || ch.is_ascii_alphabetic())
+            && chars.all(|ch| ch == '$' || ch == '_' || ch.is_ascii_alphanumeric());
+    if safe_ident { PropName::Ident(ident_name(name)) } else { PropName::Str(str_lit(name)) }
+}
+
+fn spread_attr_value_expr(name: &str, value: Option<&JSXAttrValue>) -> Option<Expr> {
+    match value {
+        None => {
+            if crate::vapor::template::is_boolean_attr(name) {
+                Some(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })))
+            } else if is_string_boolean_attr(name) {
+                Some(string_expr("true"))
+            } else {
+                Some(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })))
+            }
+        }
+        Some(JSXAttrValue::Str(s)) => {
+            if crate::vapor::template::is_boolean_attr(name) {
+                Some(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })))
+            } else {
+                let decoded = decoded_jsx_attr_str(s);
+                Some(Expr::Lit(Lit::Str(normalized_static_attr_string(name, &decoded))))
+            }
+        }
+        Some(JSXAttrValue::JSXExprContainer(container)) => match &container.expr {
+            JSXExpr::Expr(expr) => Some(unwrap_expr(expr.as_ref()).clone()),
+            JSXExpr::JSXEmptyExpr(_) => None,
+        },
+        _ => None,
+    }
+}
+
+fn build_merged_spread_expr(attrs: &[JSXAttrOrSpread]) -> Expr {
+    if attrs.len() == 1
+        && let JSXAttrOrSpread::SpreadElement(spread) = &attrs[0]
+    {
+        return spread.expr.as_ref().clone();
+    }
+
+    let mut props = Vec::with_capacity(attrs.len());
+    for attr in attrs {
+        match attr {
+            JSXAttrOrSpread::SpreadElement(spread) => {
+                props.push(PropOrSpread::Spread(SpreadElement {
+                    dot3_token: DUMMY_SP,
+                    expr: spread.expr.clone(),
+                }));
+            }
+            JSXAttrOrSpread::JSXAttr(attr) => {
+                let name = jsx_attr_name(&attr.name);
+                let name = name.as_ref();
+                if name == "key" || name == "__rue_static_template_id__" {
+                    continue;
+                }
+                if let Some(value) = spread_attr_value_expr(name, attr.value.as_ref()) {
+                    props.push(PropOrSpread::Prop(Box::new(Prop::KeyValue(KeyValueProp {
+                        key: spread_prop_name(name),
+                        value: Box::new(value),
+                    }))));
+                }
+            }
+        }
+    }
+    Expr::Object(ObjectLit { span: DUMMY_SP, props })
+}
+
+fn collect_excluded_attr_names(later_attrs: &[JSXAttrOrSpread]) -> Expr {
+    let mut excluded_names: Vec<String> = Vec::new();
+    for later in later_attrs {
+        let JSXAttrOrSpread::JSXAttr(later_attr) = later else {
+            continue;
+        };
+        let name = jsx_attr_name(&later_attr.name);
+        if name.as_ref() == "key" || name.as_ref() == "__rue_static_template_id__" {
+            continue;
+        }
+        if !excluded_names.iter().any(|existing| existing == name.as_ref()) {
+            excluded_names.push(name.into_owned());
+        }
+    }
+    Expr::Array(ArrayLit {
+        span: DUMMY_SP,
+        elems: excluded_names
+            .into_iter()
+            .map(|name| Some(ExprOrSpread { spread: None, expr: Box::new(string_expr(&name)) }))
+            .collect(),
+    })
+}
+
+fn canonical_attr_collision_key(name: &str) -> &str {
+    match name {
+        "class" => "className",
+        "for" => "htmlFor",
+        _ => name,
+    }
+}
+
 pub(crate) fn emit_compiled_attrs_for(
     vt: &mut crate::vapor::VaporTransform,
     stmts: &mut Vec<Stmt>,
     target: &Ident,
     opening: &JSXOpeningElement,
 ) {
+    let has_non_literal_spread = opening.attrs.iter().any(|attr| {
+        matches!(attr, JSXAttrOrSpread::SpreadElement(spread) if !matches!(unwrap_expr(&spread.expr), Expr::Object(_)))
+    });
+    let explicit_keys: std::collections::HashSet<String> = opening
+        .attrs
+        .iter()
+        .filter_map(|attr| {
+            let JSXAttrOrSpread::JSXAttr(attr) = attr else { return None };
+            let name = jsx_attr_name(&attr.name);
+            Some(canonical_attr_collision_key(name.as_ref()).to_string())
+        })
+        .collect();
     let mut expanded = opening.clone();
     expanded.attrs = opening
         .attrs
         .iter()
         .flat_map(|attr| {
             let JSXAttrOrSpread::SpreadElement(spread) = attr else { return vec![attr.clone()] };
+            if has_non_literal_spread {
+                return vec![attr.clone()];
+            }
             let Expr::Object(object) = unwrap_expr(&spread.expr) else { return vec![attr.clone()] };
             let attributes: Option<Vec<_>> = object
                 .props
@@ -1242,6 +1566,9 @@ pub(crate) fn emit_compiled_attrs_for(
                         }
                         _ => return None,
                     };
+                    if explicit_keys.contains(canonical_attr_collision_key(&name)) {
+                        return None;
+                    }
                     Some(JSXAttrOrSpread::JSXAttr(JSXAttr {
                         span: DUMMY_SP,
                         name: JSXAttrName::Ident(ident_name(&name)),
@@ -1257,43 +1584,33 @@ pub(crate) fn emit_compiled_attrs_for(
         .collect();
     let opening = &expanded;
     let shadowed_names = vt.current_scalar_constructor_shadows();
-    for (attr_index, attr) in opening.attrs.iter().enumerate() {
-        if let JSXAttrOrSpread::SpreadElement(spread) = attr {
-            let excluded = Expr::Array(ArrayLit {
-                span: DUMMY_SP,
-                elems: opening
-                    .attrs
-                    .iter()
-                    .skip(attr_index + 1)
-                    .filter_map(|later| {
-                        let JSXAttrOrSpread::JSXAttr(later) = later else { return None };
-                        let JSXAttrName::Ident(name) = &later.name else { return None };
-                        Some(ExprOrSpread {
-                            spread: None,
-                            expr: Box::new(string_expr(name.sym.as_ref())),
-                        })
-                    })
-                    .map(Some)
-                    .collect(),
-            });
-            let read = compiled_arrow(
-                vec![],
-                BlockStmtOrExpr::Expr(Box::new(spread.expr.as_ref().clone())),
-            );
-            push_expr_stmt(
-                stmts,
-                call_ident(
-                    "_$compiledSpreadAttributes",
-                    vec![Expr::Ident(target.clone()), read, excluded],
-                ),
-            );
-            continue;
-        }
-        let JSXAttrOrSpread::JSXAttr(attr) = attr else { unreachable!() };
-        let JSXAttrName::Ident(name) = &attr.name else {
-            continue;
+
+    let start_index = if let Some(last_spread) =
+        opening.attrs.iter().rposition(|attr| matches!(attr, JSXAttrOrSpread::SpreadElement(_)))
+    {
+        let merged = build_merged_spread_expr(&opening.attrs[..=last_spread]);
+        let body_expr = match merged {
+            Expr::Object(_) => Expr::Paren(ParenExpr { span: DUMMY_SP, expr: Box::new(merged) }),
+            other => other,
         };
-        let name = name.sym.as_ref();
+        let excluded = collect_excluded_attr_names(&opening.attrs[last_spread + 1..]);
+        let read = compiled_arrow(vec![], BlockStmtOrExpr::Expr(Box::new(body_expr)));
+        push_expr_stmt(
+            stmts,
+            call_ident(
+                "_$compiledSpreadAttributes",
+                vec![Expr::Ident(target.clone()), read, excluded],
+            ),
+        );
+        last_spread + 1
+    } else {
+        0
+    };
+
+    for attr in &opening.attrs[start_index..] {
+        let JSXAttrOrSpread::JSXAttr(attr) = attr else { unreachable!() };
+        let name = jsx_attr_name(&attr.name);
+        let name = name.as_ref();
         if name == "key" || name == "__rue_static_template_id__" {
             continue;
         }
@@ -1401,87 +1718,52 @@ pub(crate) fn emit_compiled_attrs_for(
 pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpeningElement) {
     log::debug(&format!("attrs: start count={}", opening.attrs.len()));
     let is_custom_element = is_custom_element_opening(opening);
-    for (attr_index, a) in opening.attrs.iter().enumerate() {
-        if let JSXAttrOrSpread::SpreadElement(spread) = a {
-            let spread_expr = Expr::Paren(ParenExpr { span: DUMMY_SP, expr: spread.expr.clone() });
-            let mut excluded_names = Vec::new();
-            for later in opening.attrs.iter().skip(attr_index + 1) {
-                let JSXAttrOrSpread::JSXAttr(later_attr) = later else {
-                    continue;
-                };
-                let JSXAttrName::Ident(name) = &later_attr.name else {
-                    continue;
-                };
-                if name.sym.as_ref() == "key" || name.sym.as_ref() == "__rue_static_template_id__" {
-                    continue;
-                }
-                if !excluded_names.iter().any(|existing| existing == &name.sym) {
-                    excluded_names.push(name.sym.clone());
-                }
-            }
-            let excluded = Expr::Array(ArrayLit {
+    let start_index = if let Some(last_spread) =
+        opening.attrs.iter().rposition(|attr| matches!(attr, JSXAttrOrSpread::SpreadElement(_)))
+    {
+        let merged = build_merged_spread_expr(&opening.attrs[..=last_spread]);
+        let spread_expr = Expr::Paren(ParenExpr { span: DUMMY_SP, expr: Box::new(merged) });
+        let excluded = collect_excluded_attr_names(&opening.attrs[last_spread + 1..]);
+        let apply_spread = call_ident(
+            "_$spreadAttributes",
+            vec![Expr::Ident(target.clone()), spread_expr, excluded],
+        );
+        let arrow = Expr::Arrow(ArrowExpr {
+            span: DUMMY_SP,
+            params: vec![],
+            body: Box::new(BlockStmtOrExpr::BlockStmt(BlockStmt {
                 span: DUMMY_SP,
-                elems: excluded_names
-                    .into_iter()
-                    .map(|name| {
-                        Some(ExprOrSpread {
-                            spread: None,
-                            expr: Box::new(Expr::Lit(Lit::Str(Str {
-                                span: DUMMY_SP,
-                                value: name.into(),
-                                raw: None,
-                            }))),
-                        })
-                    })
-                    .collect(),
-            });
-            let apply_spread = call_ident(
-                "_$spreadAttributes",
-                vec![Expr::Ident(target.clone()), spread_expr, excluded],
-            );
-            let arrow = Expr::Arrow(ArrowExpr {
-                span: DUMMY_SP,
-                params: vec![],
-                body: Box::new(BlockStmtOrExpr::BlockStmt(BlockStmt {
-                    span: DUMMY_SP,
-                    ctxt: SyntaxContext::empty(),
-                    stmts: vec![Stmt::Expr(ExprStmt {
-                        span: DUMMY_SP,
-                        expr: Box::new(apply_spread),
-                    })],
-                })),
-                is_async: false,
-                is_generator: false,
-                type_params: None,
-                return_type: None,
                 ctxt: SyntaxContext::empty(),
-            });
-            let watch = call_ident("effect", vec![arrow]);
-            stmts.push(Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(watch) }));
-            continue;
-        }
+                stmts: vec![Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(apply_spread) })],
+            })),
+            is_async: false,
+            is_generator: false,
+            type_params: None,
+            return_type: None,
+            ctxt: SyntaxContext::empty(),
+        });
+        let watch = call_ident("effect", vec![arrow]);
+        stmts.push(Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(watch) }));
+        last_spread + 1
+    } else {
+        0
+    };
 
-        if let JSXAttrOrSpread::JSXAttr(attr) = a
-            && let JSXAttrName::Ident(n) = &attr.name
-        {
-            let name = n.sym.to_string();
+    for (offset, a) in opening.attrs[start_index..].iter().enumerate() {
+        let attr_index = start_index + offset;
+        if let JSXAttrOrSpread::JSXAttr(attr) = a {
+            let name = jsx_attr_name(&attr.name).into_owned();
             log::debug(&format!("attrs: handle name={}", name));
             if name == "key" || name == "__rue_static_template_id__" {
                 continue;
             }
             match &attr.value {
                 Some(JSXAttrValue::Str(s)) => {
+                    let decoded = decoded_jsx_attr_str(s);
                     if name == "className" {
                         let call = call_ident(
                             "_$setClassName",
-                            vec![
-                                Expr::Ident(target.clone()),
-                                Expr::Lit(Lit::Str(Str {
-                                    span: DUMMY_SP,
-                                    value: s.value.clone(),
-                                    raw: None,
-                                })),
-                            ],
+                            vec![Expr::Ident(target.clone()), Expr::Lit(Lit::Str(decoded))],
                         );
                         stmts.push(Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(call) }));
                     } else if name == "disabled" {
@@ -1497,32 +1779,33 @@ pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpenin
                     } else if name == "dangerouslySetInnerHTML" {
                         let call = call_ident(
                             "_$setInnerHTML",
-                            vec![
-                                Expr::Ident(target.clone()),
-                                Expr::Lit(Lit::Str(Str {
-                                    span: DUMMY_SP,
-                                    value: s.value.clone(),
-                                    raw: None,
-                                })),
-                            ],
+                            vec![Expr::Ident(target.clone()), Expr::Lit(Lit::Str(decoded))],
                         );
                         stmts.push(Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(call) }));
                     } else {
                         // 其它静态属性：按字符串直接设置
                         let attr_name = crate::vapor::template::normalized_attr_name(&name);
-                        let call = call_ident(
-                            "_$setAttribute",
-                            vec![
-                                Expr::Ident(target.clone()),
-                                string_expr(attr_name),
-                                Expr::Lit(Lit::Str(Str {
-                                    span: DUMMY_SP,
-                                    value: s.value.clone(),
-                                    raw: None,
-                                })),
-                            ],
-                        );
-                        stmts.push(Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(call) }));
+                        let value =
+                            Expr::Lit(Lit::Str(normalized_static_attr_string(attr_name, &decoded)));
+                        if let Some((ns, _)) = xml_attr_namespace(attr_name) {
+                            push_expr_stmt(
+                                stmts,
+                                compiled_call_member(
+                                    Expr::Ident(target.clone()),
+                                    "setAttributeNS",
+                                    vec![string_expr(ns), string_expr(attr_name), value],
+                                ),
+                            );
+                        } else {
+                            let call = call_ident(
+                                "_$setAttribute",
+                                vec![Expr::Ident(target.clone()), string_expr(attr_name), value],
+                            );
+                            stmts.push(Stmt::Expr(ExprStmt {
+                                span: DUMMY_SP,
+                                expr: Box::new(call),
+                            }));
+                        }
                     }
                 }
                 Some(JSXAttrValue::JSXExprContainer(ec)) => {
@@ -1912,35 +2195,83 @@ pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpenin
                                 }),
                                 _ => inner.clone(),
                             };
-                            // 将任意动态属性值统一转为字符串：`String(value)`
-                            let to_string = Expr::Call(CallExpr {
-                                span: DUMMY_SP,
-                                callee: Callee::Expr(Box::new(Expr::Ident(ident("String")))),
-                                args: vec![ExprOrSpread { spread: None, expr: Box::new(arg) }],
-                                type_args: None,
-                                ctxt: SyntaxContext::empty(),
-                            });
-                            // 动态属性统一用适配器设置，避免直接使用原生 DOM API
                             let attr_name = crate::vapor::template::normalized_attr_name(&name);
-                            let set_attr = call_ident(
-                                "_$setAttribute",
-                                vec![
-                                    Expr::Ident(target.clone()),
-                                    string_expr(attr_name),
-                                    to_string,
-                                ],
-                            );
-                            // 用 watch 包裹以实现响应式属性更新
+                            let val_ident = ident(&format!("{}_attr_{}", target.sym, attr_index));
+                            let decl = const_decl(val_ident.clone(), arg);
+                            let remove = if let Some((ns, local)) = xml_attr_namespace(attr_name) {
+                                Stmt::Expr(ExprStmt {
+                                    span: DUMMY_SP,
+                                    expr: Box::new(compiled_call_member(
+                                        Expr::Ident(target.clone()),
+                                        "removeAttributeNS",
+                                        vec![string_expr(ns), string_expr(local)],
+                                    )),
+                                })
+                            } else {
+                                Stmt::Expr(ExprStmt {
+                                    span: DUMMY_SP,
+                                    expr: Box::new(compiled_call_member(
+                                        Expr::Ident(target.clone()),
+                                        "removeAttribute",
+                                        vec![string_expr(attr_name)],
+                                    )),
+                                })
+                            };
+                            let set_val =
+                                call_ident("String", vec![Expr::Ident(val_ident.clone())]);
+                            let set = if let Some((ns, _)) = xml_attr_namespace(attr_name) {
+                                Stmt::Expr(ExprStmt {
+                                    span: DUMMY_SP,
+                                    expr: Box::new(compiled_call_member(
+                                        Expr::Ident(target.clone()),
+                                        "setAttributeNS",
+                                        vec![string_expr(ns), string_expr(attr_name), set_val],
+                                    )),
+                                })
+                            } else {
+                                Stmt::Expr(ExprStmt {
+                                    span: DUMMY_SP,
+                                    expr: Box::new(call_ident(
+                                        "_$setAttribute",
+                                        vec![
+                                            Expr::Ident(target.clone()),
+                                            string_expr(attr_name),
+                                            set_val,
+                                        ],
+                                    )),
+                                })
+                            };
+                            let should_remove = if is_string_boolean_attr(attr_name) {
+                                is_nullish(Expr::Ident(val_ident.clone()))
+                            } else {
+                                Expr::Bin(BinExpr {
+                                    span: DUMMY_SP,
+                                    op: BinaryOp::LogicalOr,
+                                    left: Box::new(is_nullish(Expr::Ident(val_ident.clone()))),
+                                    right: Box::new(Expr::Bin(BinExpr {
+                                        span: DUMMY_SP,
+                                        op: BinaryOp::EqEqEq,
+                                        left: Box::new(Expr::Ident(val_ident.clone())),
+                                        right: Box::new(Expr::Lit(Lit::Bool(Bool {
+                                            span: DUMMY_SP,
+                                            value: false,
+                                        }))),
+                                    })),
+                                })
+                            };
+                            let branch = Stmt::If(IfStmt {
+                                span: DUMMY_SP,
+                                test: Box::new(should_remove),
+                                cons: Box::new(remove),
+                                alt: Some(Box::new(set)),
+                            });
                             let arrow = Expr::Arrow(ArrowExpr {
                                 span: DUMMY_SP,
                                 params: vec![],
                                 body: Box::new(BlockStmtOrExpr::BlockStmt(BlockStmt {
                                     span: DUMMY_SP,
                                     ctxt: SyntaxContext::empty(),
-                                    stmts: vec![Stmt::Expr(ExprStmt {
-                                        span: DUMMY_SP,
-                                        expr: Box::new(set_attr),
-                                    })],
+                                    stmts: vec![decl, branch],
                                 })),
                                 is_async: false,
                                 is_generator: false,
@@ -1948,7 +2279,6 @@ pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpenin
                                 return_type: None,
                                 ctxt: SyntaxContext::empty(),
                             });
-                            // 值变更时触发 watch，生命周期由 vapor-runtime 统一管理与清理
                             let watch = call_ident("effect", vec![arrow]);
                             stmts.push(Stmt::Expr(ExprStmt {
                                 span: DUMMY_SP,

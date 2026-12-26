@@ -123,16 +123,14 @@ export const View = () => {
     assert!(!out.contains("_$compiledCreateElement"), "{output}");
     assert!(!out.contains("_$compiledAppendChild"), "{output}");
     assert!(!out.contains("document.createElement"), "{output}");
-    assert!(out.contains("_el1.setAttribute(\"class\""), "{output}");
+    assert!(out.contains("_$setClassName(_el1"), "{output}");
     assert!(out.contains("_el1.style.cssText"), "{output}");
     assert!(out.contains("_el1.removeAttribute(\"title\")"), "{output}");
-    assert!(out.contains("_el2.value ="), "{output}");
-    assert!(!out.contains("_$setValue"), "{output}");
+    assert!(out.contains("_$setValue(_el2"), "{output}");
     assert!(out.contains(".checked ="), "{output}");
     assert!(out.contains(".disabled ="), "{output}");
     assert!(out.contains(".multiple ="), "{output}");
     assert!(!out.contains("watchEffect"), "{output}");
-    assert!(!out.contains("_$setClassName"), "{output}");
     assert!(!out.contains("_$setStyle"), "{output}");
     assert!(!out.contains("_$setAttribute"), "{output}");
     assert!(!out.contains("_$setChecked"), "{output}");
@@ -416,30 +414,24 @@ fn extracts_static_literals_strings_truthy_values_and_style_objects() {
     assert!(get_static_literal_value_expr(&parse_expr("count + 1", false)).is_none());
 
     assert!(matches!(
-        get_static_stringified_expr(&parse_expr("1", false)),
-        Some(Expr::Lit(Lit::Str(s))) if s.value.as_str().unwrap_or("") == "1"
+        get_static_attr_expr("title", &parse_expr("1", false)),
+        Some(Some(Expr::Lit(Lit::Str(s)))) if s.value.as_str().unwrap_or("") == "1"
+    ));
+    assert!(matches!(get_static_attr_expr("title", &parse_expr("false", false)), Some(None)));
+    assert!(matches!(
+        get_static_attr_expr("aria-expanded", &parse_expr("false", false)),
+        Some(Some(Expr::Lit(Lit::Str(s)))) if s.value.as_str().unwrap_or("") == "false"
     ));
     assert!(matches!(
-        get_static_stringified_expr(&parse_expr("false", false)),
-        Some(Expr::Lit(Lit::Str(s))) if s.value.as_str().unwrap_or("") == "false"
+        get_static_attr_expr("title", &parse_expr("true", false)),
+        Some(Some(Expr::Lit(Lit::Str(s)))) if s.value.as_str().unwrap_or("") == "true"
     ));
-    assert!(matches!(
-        get_static_stringified_expr(&parse_expr("true", false)),
-        Some(Expr::Lit(Lit::Str(s))) if s.value.as_str().unwrap_or("") == "true"
-    ));
-    assert!(matches!(
-        get_static_stringified_expr(&parse_expr("null", false)),
-        Some(Expr::Lit(Lit::Str(s))) if s.value.as_str().unwrap_or("") == "null"
-    ));
-    assert!(matches!(
-        get_static_stringified_expr(&parse_expr("undefined", false)),
-        Some(Expr::Lit(Lit::Str(s))) if s.value.as_str().unwrap_or("") == "undefined"
-    ));
-    assert!(matches!(
-        get_static_stringified_expr(&parse_expr("void 0", false)),
-        Some(Expr::Lit(Lit::Str(s))) if s.value.as_str().unwrap_or("") == "undefined"
-    ));
-    assert!(get_static_stringified_expr(&parse_expr("!ready", false)).is_none());
+    assert!(matches!(get_static_attr_expr("title", &parse_expr("null", false)), Some(None)));
+    assert!(matches!(get_static_attr_expr("title", &parse_expr("undefined", false)), Some(None)));
+    assert!(matches!(get_static_attr_expr("title", &parse_expr("void 0", false)), Some(None)));
+    assert!(get_static_attr_expr("title", &parse_expr("!ready", false)).is_none());
+    assert!(get_static_stringified_expr(&parse_expr("null", false)).is_none());
+    assert!(get_static_stringified_expr(&parse_expr("false", false)).is_none());
     assert_eq!(get_static_truthy_bool(&parse_expr("''", false)), Some(false));
     assert_eq!(get_static_truthy_bool(&parse_expr("'x'", false)), Some(true));
     assert_eq!(get_static_truthy_bool(&parse_expr("0", false)), Some(false));
@@ -573,10 +565,10 @@ fn emits_static_string_expr_and_bare_boolean_attrs() {
 }
 
 #[test]
-fn emits_dynamic_attrs_events_and_skips_unsupported_attr_shapes() {
+fn emits_dynamic_attrs_events_namespaced_attrs_and_spreads() {
     let target = ident("el");
     let opening = parse_jsx_opening(
-        "<select value={selected} multiple={isMulti} className={klass} style={styleObj} dangerouslySetInnerHTML={htmlObj} onClick={handleClick} data-id={id} ns:name=\"skip\" {...spread} />",
+        "<select value={selected} multiple={isMulti} className={klass} style={styleObj} dangerouslySetInnerHTML={htmlObj} onClick={handleClick} data-id={id} ns:name=\"keep\" />",
     );
     let mut stmts = Vec::new();
     emit_attrs_for(&mut stmts, &target, &opening);
@@ -592,9 +584,17 @@ fn emits_dynamic_attrs_events_and_skips_unsupported_attr_shapes() {
     )));
     assert!(out.contains(".addEventListener(\"click\""), "{out}");
     assert!(out.contains("onScopeDispose"), "{out}");
-    assert!(out.contains(&normalize("_$setAttribute(el, \"data-id\", String((id)))")));
-    assert!(!out.contains("ns:name"));
-    assert!(out.contains(&normalize("effect(()=>{ _$spreadAttributes(el, (spread), []); })")));
+    assert!(out.contains("el.removeAttribute(\"data-id\")"), "{out}");
+    assert!(out.contains("_$setAttribute(el, \"data-id\", String("), "{out}");
+    assert!(out.contains("_$setAttribute(el, \"ns:name\", \"keep\")"), "{out}");
+
+    let spread_opening = parse_jsx_opening("<select {...spread} />");
+    let mut spread_stmts = Vec::new();
+    emit_attrs_for(&mut spread_stmts, &target, &spread_opening);
+    let spread_out = normalize(&emit_stmts(spread_stmts));
+    assert!(
+        spread_out.contains(&normalize("effect(()=>{ _$spreadAttributes(el, (spread), []); })"))
+    );
 }
 
 #[test]
@@ -642,12 +642,11 @@ fn covers_dynamic_attr_false_edges_for_member_roots_and_non_ident_attrs() {
     let mut mixed_stmts = Vec::new();
     emit_attrs_for(&mut mixed_stmts, &target, &mixed_opening);
     let mixed_out = normalize(&emit_stmts(mixed_stmts));
-    assert!(mixed_out.contains(&normalize("effect(()=>{ _$setClassName(el, klass + suffix); })",)));
-    assert!(mixed_out.contains(&normalize("effect(()=>{ _$setValue(el, selected); })")));
-    assert!(!mixed_out.contains("data:track"));
-    assert!(
-        mixed_out.contains(&normalize("effect(()=>{ _$spreadAttributes(el, (spread), []); })"))
-    );
+    assert!(mixed_out.contains("_$spreadAttributes(el, ({"), "{mixed_out}");
+    assert!(mixed_out.contains("className: klass + suffix"), "{mixed_out}");
+    assert!(mixed_out.contains("value: selected"), "{mixed_out}");
+    assert!(mixed_out.contains("\"data:track\": id"), "{mixed_out}");
+    assert!(mixed_out.contains("...spread"), "{mixed_out}");
 }
 
 #[test]
@@ -683,9 +682,8 @@ fn native_key_is_structural_metadata_only() {
     let out = normalize(&emit_stmts(stmts));
     assert!(!out.contains("\"key\""), "native key must not become a DOM attribute: {out}");
     assert!(
-        out.contains(&normalize(
-            "effect(()=>{ _$setAttribute(el, \"title\", String((row.title))); })"
-        )),
+        out.contains("el.removeAttribute(\"title\")")
+            && out.contains("_$setAttribute(el, \"title\", String("),
         "ordinary native attributes must still be emitted: {out}"
     );
 }
@@ -706,10 +704,9 @@ export const View = () => <section style={String(state.get())}>
         assert!(!output.contains(token), "unexpected {token}: {output}");
     }
     assert!(output.contains(".cssText ="), "{output}");
-    assert!(output.contains(".value ="), "{output}");
-    assert!(!output.contains("_$setValue"), "{output}");
+    assert!(output.contains("_$setValue("), "{output}");
     assert!(output.contains(".required ="), "{output}");
-    assert!(output.contains("setAttribute(\"class\""), "{output}");
+    assert!(output.contains("_$setClassName("), "{output}");
 }
 
 #[test]
@@ -721,4 +718,152 @@ fn emits_dynamic_selected_as_a_boolean_dom_property() {
     let out = normalize(&emit_stmts(stmts));
     assert!(out.contains("el.selected = !!"), "{out}");
     assert!(!out.contains("_$setAttribute"), "{out}");
+}
+
+#[test]
+fn preserves_namespaced_svg_attributes_in_compiled_and_vapor_paths() {
+    let output = transform_module(
+        r##"
+import { ref } from '@rue-js/rue';
+export const StaticSvg = () => (
+  <svg><use xlink:href="#icon" /><text xml:lang="en">x</text></svg>
+);
+export const DynamicSvg = () => {
+  const href = ref('#a');
+  return <svg><use xlink:href={href.value} /></svg>;
+};
+"##,
+    );
+    let out = normalize(&output);
+    assert!(
+        out.contains("setAttributeNS(\"http://www.w3.org/1999/xlink\", \"xlink:href\", \"#icon\")"),
+        "{output}"
+    );
+    assert!(
+        out.contains(
+            "setAttributeNS(\"http://www.w3.org/XML/1998/namespace\", \"xml:lang\", \"en\")"
+        ),
+        "{output}"
+    );
+    assert!(
+        out.contains("removeAttributeNS(\"http://www.w3.org/1999/xlink\", \"href\")"),
+        "{output}"
+    );
+
+    let target = ident("el");
+    let opening = parse_jsx_opening("<use xlink:href=\"#icon\" xml:lang={lang} />");
+    let mut stmts = Vec::new();
+    emit_attrs_for(&mut stmts, &target, &opening);
+    let vapor_out = normalize(&emit_stmts(stmts));
+    assert!(vapor_out.contains("xlink:href"), "{vapor_out}");
+    assert!(vapor_out.contains("xml:lang"), "{vapor_out}");
+}
+
+#[test]
+fn omits_static_null_undefined_void_and_false_attribute_literals() {
+    let output = transform_module(
+        r#"
+export const View = () => (
+  <div
+    className={null}
+    data-n={null}
+    title={undefined}
+    aria-label={null}
+    dir={false}
+    data-u={void 0}
+    aria-expanded={false}
+    data-flag={false}
+  >x</div>
+);
+"#,
+    );
+    let out = normalize(&output);
+    assert!(!out.contains("\"class\""), "{output}");
+    assert!(!out.contains("\"data-n\""), "{output}");
+    assert!(!out.contains("\"title\""), "{output}");
+    assert!(!out.contains("\"aria-label\""), "{output}");
+    assert!(!out.contains("\"dir\""), "{output}");
+    assert!(!out.contains("\"data-u\""), "{output}");
+    assert!(out.contains("setAttribute(\"aria-expanded\", \"false\")"), "{output}");
+    assert!(out.contains("setAttribute(\"data-flag\", \"false\")"), "{output}");
+}
+
+#[test]
+fn decodes_html_entities_in_jsx_attribute_strings_without_touching_js_expressions() {
+    let output = transform_module(
+        r#"
+export const View = () => (
+  <div title="a &amp; b &quot;c&quot;" data-x="&lt;tag&gt;" data-expr={"a &amp; b"}>x</div>
+);
+"#,
+    );
+    let out = normalize(&output);
+    assert!(
+        out.contains(r#"setAttribute("title", 'a & b "c"')"#)
+            || out.contains(r#"setAttribute("title", "a & b \"c\"")"#),
+        "{output}"
+    );
+    assert!(out.contains(r#"setAttribute("data-x", "<tag>")"#), "{output}");
+    assert!(out.contains(r#"setAttribute("data-expr", "a &amp; b")"#), "{output}");
+}
+
+#[test]
+fn merges_spread_with_earlier_attrs_and_multiple_spreads_in_source_order() {
+    let output = transform_module(
+        r#"
+import { ref } from '@rue-js/rue';
+export const cls = ref('a');
+export const extra = ref({ id: 'from-spread' });
+export const first = ref({ id: 'a1', title: 't1' });
+export const second = ref({ id: 'b1', title: 't2' });
+export const A = () => <div class={cls.value} {...extra.value}>x</div>;
+export const B = () => <div id="base" {...extra.value}>x</div>;
+export const C = () => <div {...first.value} {...second.value}>x</div>;
+"#,
+    );
+    let out = normalize(&output);
+    assert_eq!(out.matches("_$compiledSpreadAttributes(").count(), 3, "{output}");
+    assert!(out.contains("class: cls.value, ...extra.value"), "{output}");
+    assert!(out.contains("id: \"base\", ...extra.value"), "{output}");
+    assert!(out.contains("...first.value, ...second.value"), "{output}");
+}
+
+#[test]
+fn vapor_fallback_dynamic_attrs_remove_on_null_or_undefined_instead_of_stringifying() {
+    let output = transform_module(
+        r#"
+import { ref } from '@rue-js/rue';
+export const val = ref<string | null>(null);
+export const View = () => (
+  <div dangerouslySetInnerHTML={{ __html: 'x' }} data-v={val.value} title={val.value} />
+);
+"#,
+    );
+    let out = normalize(&output);
+    assert!(out.contains("removeAttribute(\"data-v\")"), "{output}");
+    assert!(out.contains("removeAttribute(\"title\")"), "{output}");
+    assert!(!out.contains("_$setAttribute(_root, \"data-v\", String((val.value)))"), "{output}");
+    assert!(!out.contains("_$setAttribute(_root, \"title\", String((val.value)))"), "{output}");
+}
+
+#[test]
+fn routes_compiled_form_value_and_class_name_through_runtime_helpers() {
+    let output = transform_module(
+        r#"
+import { signal } from '@rue-js/rue';
+export const text = signal('');
+export const on = signal(true);
+export const View = () => (
+  <section className={{ active: on.get(), off: !on.get() }}>
+    <input value={text.get()} />
+    <textarea value={text.get()} />
+    <option value={text.get()} />
+  </section>
+);
+"#,
+    );
+    let out = normalize(&output);
+    assert!(out.contains("_$setClassName("), "{output}");
+    assert_eq!(out.matches("_$setValue(").count(), 3, "{output}");
+    assert!(!out.contains(".setAttribute(\"class\""), "{output}");
 }
