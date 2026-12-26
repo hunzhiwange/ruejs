@@ -224,9 +224,16 @@ const toSerializableValue = (value: unknown, seen: WeakSet<object>, path: string
   }
 
   if (Array.isArray(value)) {
-    const serialized = value.map((item, index) =>
-      toSerializableValue(item, seen, `${path}[${index}]`),
-    )
+    const serialized: unknown[] = []
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(value, index)) {
+        seen.delete(value)
+        throw new TypeError(
+          `Rue island props cannot serialize sparse array hole at ${path}[${index}].`,
+        )
+      }
+      serialized.push(toSerializableValue(value[index], seen, `${path}[${index}]`))
+    }
     seen.delete(value)
     return serialized
   }
@@ -242,7 +249,12 @@ const toSerializableValue = (value: unknown, seen: WeakSet<object>, path: string
 
   const serialized: Record<string, unknown> = {}
   for (const [key, entry] of Object.entries(value)) {
-    serialized[key] = toSerializableValue(entry, seen, `${path}.${key}`)
+    Object.defineProperty(serialized, key, {
+      value: toSerializableValue(entry, seen, `${path}.${key}`),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
   }
   seen.delete(value)
   return serialized

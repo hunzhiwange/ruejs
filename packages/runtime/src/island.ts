@@ -39,6 +39,7 @@ export interface RueIslandClientModule {
   adopt?: boolean
   hydrate?: (island: Element, props: ComponentProps, context: RueIslandMountContext) => unknown
   mount?: (island: Element, props: ComponentProps, context: RueIslandMountContext) => unknown
+  [exportName: string]: unknown
 }
 
 export interface RueIslandLoaderOptions {
@@ -63,6 +64,7 @@ export interface RueIslandLifecycleDetail {
 }
 
 const loadedIslandCleanups = new WeakMap<Element, () => void>()
+const hydratedIslands = new WeakSet<Element>()
 const activeIslandLoaders = new WeakMap<ParentNode, () => void>()
 
 let islandIdSeed = 0
@@ -136,6 +138,27 @@ const getIslandSpecifier = (island: Element, manifest?: RueIslandManifestEntry) 
   manifest?.component ??
   island.getAttribute('data-rue-component') ??
   ''
+
+const getIslandExportName = (island: Element, manifest?: RueIslandManifestEntry) => {
+  const manifestExport = manifest?.exportName?.trim()
+  if (manifestExport) return manifestExport
+  const attrExport = island.getAttribute('data-rue-export')?.trim()
+  return attrExport || undefined
+}
+
+const extractIslandUnmount = (result: unknown): (() => void) | null => {
+  if (typeof result === 'function') {
+    return result as () => void
+  }
+  if (
+    typeof result === 'object' &&
+    result !== null &&
+    typeof (result as { unmount?: unknown }).unmount === 'function'
+  ) {
+    return () => (result as { unmount: () => void }).unmount()
+  }
+  return null
+}
 
 const getIslandPropsScript = (island: Element, manifest?: RueIslandManifestEntry) => {
   const id = island.getAttribute('data-rue-id') ?? manifest?.id
@@ -221,7 +244,14 @@ export const mountRueIsland = async (
     return module.hydrate(island, context.props, context)
   }
 
-  const component = (module.default ?? module.Component) as ClaimComponent | undefined
+  const exportName = getIslandExportName(island, context.manifest)
+  const component = (
+    exportName && exportName !== 'default'
+      ? Object.prototype.hasOwnProperty.call(module, exportName)
+        ? (module as Record<string, unknown>)[exportName]
+        : undefined
+      : (module.default ?? module.Component)
+  ) as ClaimComponent | undefined
   if (typeof component !== 'function') {
     throw new TypeError('Rue island module must export a component, hydrate(), or mount().')
   }
@@ -431,6 +461,9 @@ export const registerRueIsland = (
   if (existingCleanup) {
     return existingCleanup
   }
+  if (hydratedIslands.has(island) || island.getAttribute('data-rue-status') === 'hydrated') {
+    return undefined
+  }
 
   const manifest = getIslandManifestEntry(island, options.manifest)
   const strategy = getIslandHydrationStrategy(island, manifest)
@@ -442,6 +475,42 @@ export const registerRueIsland = (
   let active = true
   let hydrated = false
   let scheduleCleanup = () => {}
+  let mountedResult: unknown = undefined
+  let mountedUnmount: (() => void) | null = null
+  let unmounted = false
+
+  const disposeMounted = () => {
+    if (unmounted) return
+    const unmount = mountedUnmount
+    if (!unmount) return
+    unmounted = true
+    mountedUnmount = null
+    unmount()
+  }
+
+  const trackMountedResult = (result: unknown) => {
+    if (result == null || result === mountedResult) return
+    const unmount = extractIslandUnmount(result)
+    if (!unmount) return
+    mountedResult = result
+    mountedUnmount = unmount
+    if (!active || !isIslandWithinRoot(island, options.root)) {
+      disposeMounted()
+    }
+  }
+
+  const baseHydrateRoot = options.hydrateRoot ?? hydrateRoot
+  const trackedHydrateRoot: NonNullable<RueIslandLoaderOptions['hydrateRoot']> = (
+    container,
+    value,
+    hydrateOptions,
+  ) => {
+    const handle = baseHydrateRoot(container, value, hydrateOptions)
+    if (handle) {
+      trackMountedResult(handle)
+    }
+    return handle
+  }
 
   const runHydration = (replayEvent?: Event) => {
     if (hydrated || strategy === 'none' || !active || !isIslandWithinRoot(island, options.root)) {
@@ -467,17 +536,30 @@ export const registerRueIsland = (
             strategy,
             replayEvent,
           },
-          options.hydrateRoot ?? hydrateRoot,
+          trackedHydrateRoot,
         )
       })
-      .then(() => {
-        if (!active || !isIslandWithinRoot(island, options.root)) return
+      .then(result => {
+        trackMountedResult(result)
+        if (!active || !isIslandWithinRoot(island, options.root)) {
+          disposeMounted()
+          return
+        }
+        hydratedIslands.add(island)
         island.setAttribute('data-rue-status', 'hydrated')
         dispatchIslandLifecycleEvent(island, 'rue:hydrate', detail)
         replayInteractionEvent(island, replayEvent)
       })
       .catch(error => {
-        if (!active || !isIslandWithinRoot(island, options.root)) return
+        if (!active || !isIslandWithinRoot(island, options.root)) {
+          disposeMounted()
+          return
+        }
+        try {
+          disposeMounted()
+        } catch {
+          // Preserve the hydration error as the primary failure.
+        }
         island.setAttribute('data-rue-status', 'error')
         dispatchIslandLifecycleEvent(island, 'rue:error', detail)
         if (options.onError) {
@@ -495,6 +577,7 @@ export const registerRueIsland = (
     if (!active) return
     active = false
     scheduleCleanup()
+    disposeMounted()
     loadedIslandCleanups.delete(island)
   }
   loadedIslandCleanups.set(island, unregister)
@@ -548,6 +631,8 @@ export const startRueIslandLoader = (options: RueIslandLoaderOptions = {}) => {
       !active ||
       registered.has(island) ||
       loadedIslandCleanups.has(island) ||
+      hydratedIslands.has(island) ||
+      island.getAttribute('data-rue-status') === 'hydrated' ||
       !isIslandWithinRoot(island, root) ||
       !canRegister(island)
     ) {
@@ -563,6 +648,7 @@ export const startRueIslandLoader = (options: RueIslandLoaderOptions = {}) => {
 
   const unregisterSubtree = (node: ParentNode | Element) => {
     for (const island of getIslandsInSubtree(node)) {
+      if (isIslandWithinRoot(island, root)) continue
       const cleanup = registered.get(island)
       if (!cleanup) continue
       cleanup()
