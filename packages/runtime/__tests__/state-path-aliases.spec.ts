@@ -4,6 +4,7 @@ import { ReactiveEffectRuntime } from '../src/runtime-core/reactive-kernel/effec
 import { createSignal } from '../src/runtime-core/reactive-kernel/signal'
 import {
   _$compiledStateRoot,
+  _$compiledStateDelete,
   _$compiledStateMember,
   _$compiledStateMutator,
   setReactiveScheduling,
@@ -192,5 +193,47 @@ it('tracks custom method reads and captures the getter and receiver before argum
     throw failure
   }
   expect(() => _$compiledStateMutator(ref, 'push')()).toThrow(failure)
+  state.dispose()
+})
+
+it('skips optional deletion keys and only notifies after removing an own property', () => {
+  const runtime = new ReactiveEffectRuntime()
+  runtime.setScheduling('sync')
+  const obj = { n: 'A' }
+  const getter = vi.fn(() => obj)
+  const state = createSignal<unknown>(runtime, {
+    get obj() {
+      return getter()
+    },
+    absent: null,
+  })
+  const root = _$compiledStateRoot(state)
+  const member = _$compiledStateMember(root)
+  const seen: unknown[] = []
+  runtime.createEffect(() => {
+    seen.push(state.getPath('obj.n'))
+  })
+  const membership: boolean[] = []
+  runtime.createEffect(() => {
+    state.trackPath('obj', true)
+    membership.push('n' in obj)
+  })
+  const key = vi.fn(() => 'n')
+  const remove = (field: string) =>
+    _$compiledStateMember(member(field), true, _$compiledStateDelete)?.(key()) ?? true
+  expect(remove('absent')).toBe(true)
+  expect(key).not.toHaveBeenCalled()
+  expect(remove('obj')).toBe(true)
+  getter.mockClear()
+  expect(remove('obj')).toBe(true)
+  expect(getter).toHaveBeenCalledOnce()
+  expect(key).toHaveBeenCalledTimes(2)
+  expect(seen).toEqual(['A', undefined])
+  expect(membership).toEqual([true, false])
+  const skipped = _$compiledStateMember(member('absent'), true)?.(key())
+  expect(_$compiledStateMember(skipped, false, _$compiledStateDelete)?.(key()) ?? true).toBe(true)
+  expect(key).toHaveBeenCalledTimes(2)
+  expect(() => _$compiledStateMember(skipped)(key())).toThrow(TypeError)
+  expect(key).toHaveBeenCalledTimes(3)
   state.dispose()
 })

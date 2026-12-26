@@ -229,11 +229,38 @@ const statePropertyKey = (key: PropertyKey): PropertyKey =>
     : typeof key === 'number'
       ? String(key)
       : Reflect.ownKeys({ [key]: 0 })[0]!
-export const _$compiledStateMember = (reference: CompiledStateReference) => {
+type StateMemberBuilder = (key: PropertyKey) => CompiledStateReference
+
+export function _$compiledStateMember(
+  reference: CompiledStateReference | undefined,
+): StateMemberBuilder
+export function _$compiledStateMember(
+  reference: CompiledStateReference | undefined,
+  optional: boolean,
+  finish: typeof _$compiledStateDelete,
+): ((key: PropertyKey) => boolean) | undefined
+export function _$compiledStateMember(
+  reference: CompiledStateReference | undefined,
+  optional: boolean,
+): StateMemberBuilder | undefined
+export function _$compiledStateMember(
+  reference: CompiledStateReference | undefined,
+  optional?: boolean,
+  finish?: typeof _$compiledStateDelete,
+) {
+  // An absent reference denotes an earlier short circuit. A plain member
+  // outside parentheses still evaluates its key before the access throws.
+  if (reference === undefined) {
+    if (optional !== undefined) return undefined
+    return () => {
+      throw new TypeError('Cannot access a property of undefined')
+    }
+  }
   // Resolve the parent before the next computed-key expression runs.
   const parent = reference.value
+  if (optional && (parent === null || parent === undefined)) return undefined
   const ancestors = [...reference.ancestors, parent]
-  return (inputKey: PropertyKey): CompiledStateReference => {
+  const member = (inputKey: PropertyKey): CompiledStateReference => {
     let key: PropertyKey
     return {
       state: reference.state,
@@ -285,6 +312,7 @@ export const _$compiledStateMember = (reference: CompiledStateReference) => {
       },
     }
   }
+  return finish ? (key: PropertyKey) => finish(member(key)) : member
 }
 export const _$compiledStateDelete = (reference: CompiledStateReference): boolean => {
   const parent = reference.parent

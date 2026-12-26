@@ -300,3 +300,32 @@ export function View() {
     assert!(output.contains(r#"("n").value in rows"#), "{output}");
     assert!(output.contains("[state.n] = rows"), "{output}");
 }
+
+#[test]
+fn optional_delete_preserves_computed_keys_and_chain_boundaries() {
+    let output = transform_module(
+        r#"
+import {useState} from '@rue-js/rue';
+export function View() {
+ const [state] = useState({obj:{n:'A'}, absent:null});
+ const remove = () => [
+   delete state.obj?.n,
+   delete state.absent?.[first()]?.[second()].n,
+   delete (state.absent?.n)[after()],
+   delete state.obj.n
+ ];
+ return <p onClick={remove}>{state.obj?.n}{'n' in state.obj}</p>;
+}"#,
+    );
+    assert_reparses(&output);
+    assert_eq!(output.matches("_$compiledStateDelete)").count(), 2, "{output}");
+    for key in ["first()", "second()", "after()"] {
+        assert_eq!(output.matches(key).count(), 1, "{output}");
+    }
+    assert_eq!(output.matches("_$compiledStateDelete(").count(), 2, "{output}");
+    assert!(output.contains(")?.(\"n\") ?? true"), "{output}");
+    assert!(output.contains("))(after())"), "{output}");
+    assert!(output.contains("?.(first())"), "{output}");
+    assert!(output.contains("?.(second())"), "{output}");
+    assert!(output.contains(" in _$compiledReadPath("), "{output}");
+}
