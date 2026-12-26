@@ -611,8 +611,8 @@ export interface OwnerActivationBoundary {
   isDeactivated(): boolean
 }
 
-const ownerActivationBoundaries = new Map<CompiledOwner, OwnerActivationBoundary>()
-const ownerActivationState = new Map<CompiledOwner, boolean>()
+const ownerActivationBoundaries = /* @__PURE__ */ new Map<CompiledOwner, OwnerActivationBoundary>()
+const ownerActivationState = /* @__PURE__ */ new Map<CompiledOwner, boolean>()
 
 export const setOwnerActivationBoundary = (
   owner: CompiledOwner,
@@ -620,6 +620,9 @@ export const setOwnerActivationBoundary = (
 ): void => {
   const record = owners.get(owner)
   if (record === undefined || record[OwnerField.State] === OwnerState.Disposed) return
+  if (!ownerActivationBoundaries.has(owner)) {
+    record[OwnerField.Cleanups].push(() => ownerActivationBoundaries.delete(owner))
+  }
   ownerActivationBoundaries.set(owner, boundary)
 }
 
@@ -645,27 +648,31 @@ export interface MountedComponentIdentity {
   key?: string
 }
 
-let activeComponentIdentityCollector: MountedComponentIdentity | null = null
+const componentIdentityKey = /* @__PURE__ */ Symbol.for('rue.cid')
+const componentIdentityHolder = globalThis as typeof globalThis & {
+  [componentIdentityKey]?: (name: string | undefined, key: unknown) => void
+}
 
 export const recordMountedComponentIdentity = (name: string | undefined, key: unknown): void => {
-  if (activeComponentIdentityCollector === null) return
-  const collector = activeComponentIdentityCollector
-  if (typeof key === 'string' && collector.key === undefined) collector.key = key
-  if (name === 'Component') return
-  if (name) collector.name = name
-  activeComponentIdentityCollector = null
+  componentIdentityHolder[componentIdentityKey]?.(name, key)
 }
 
 export const collectMountedComponentIdentity = <T>(
   callback: () => T,
 ): { value: T; identity: MountedComponentIdentity } => {
   const identity: MountedComponentIdentity = {}
-  const previous = activeComponentIdentityCollector
-  activeComponentIdentityCollector = identity
+  const previous = componentIdentityHolder[componentIdentityKey]
+  const record = (name: string | undefined, key: unknown) => {
+    if (typeof key === 'string' && identity.key === undefined) identity.key = key
+    if (name === 'Component') return
+    if (name) identity.name = name
+    componentIdentityHolder[componentIdentityKey] = undefined
+  }
+  componentIdentityHolder[componentIdentityKey] = record
   try {
     return { value: callback(), identity }
   } finally {
-    activeComponentIdentityCollector = previous
+    componentIdentityHolder[componentIdentityKey] = previous
   }
 }
 
@@ -682,14 +689,13 @@ export const runOwnerLifecycleTree = (
     const record = owners.get(current)
     if (record === undefined || record[OwnerField.State] !== OwnerState.Active) continue
     const activeState = ownerActivationState.get(current)
-    if (phase === 'activated') {
-      if (activeState !== true) {
-        ownerActivationState.set(current, true)
-        runOwnerLifecycle(current, 'activated')
+    const nextActive = phase === 'activated'
+    if (activeState !== nextActive) {
+      if (activeState === undefined) {
+        record[OwnerField.Cleanups].push(() => ownerActivationState.delete(current))
       }
-    } else if (activeState !== false) {
-      ownerActivationState.set(current, false)
-      runOwnerLifecycle(current, 'deactivated')
+      ownerActivationState.set(current, nextActive)
+      runOwnerLifecycle(current, phase)
     }
     const boundary = ownerActivationBoundaries.get(current)
     if (boundary !== undefined) {
@@ -739,8 +745,6 @@ export const disposeOwner = (owner: CompiledOwner): boolean => {
     record[OwnerField.Lifecycle]?.dispose?.(owner, 'unmounted', attempt)
     if (record[OwnerField.Parent] !== undefined)
       owners.get(record[OwnerField.Parent])?.[OwnerField.Children].delete(owner)
-    ownerActivationBoundaries.delete(owner)
-    ownerActivationState.delete(owner)
     owners.delete(owner)
     if (errors?.length === 1) throw errors[0]
     if (errors !== undefined && errors.length > 1) throw new AggregateError(errors, 'cleanup')

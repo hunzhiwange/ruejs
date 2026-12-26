@@ -255,6 +255,16 @@ describe('compiled simple native row patch', () => {
     await flush()
     expect(host.querySelector('li')).toBe(first)
     expect(first.className).toBe('selected')
+    const rowClickCount = (spy: typeof listeners) =>
+      spy.mock.calls.filter(
+        ([type], index) => type === 'click' && spy.mock.contexts[index] instanceof HTMLLIElement,
+      ).length
+    const rootClickCount = (spy: typeof listeners) =>
+      spy.mock.calls.filter(
+        ([type], index) => type === 'click' && spy.mock.contexts[index] instanceof HTMLUListElement,
+      ).length
+    expect(rowClickCount(listeners), 'row click additions before click').toBe(0)
+    expect(rootClickCount(listeners), 'root click additions').toBe(1)
     first.click()
     expect(capture).toHaveBeenLastCalledWith(replacement)
     rows.set(rows.peek().slice(1))
@@ -267,15 +277,8 @@ describe('compiled simple native row patch', () => {
     retained.click()
     expect(capture).toHaveBeenCalledTimes(1)
     expect(compilerInternalRuntime.__rueGetCompiledReactiveDebugState()).toEqual(empty)
-    const rowClickCount = (spy: typeof listeners) =>
-      spy.mock.calls.filter(
-        ([type], index) => type === 'click' && spy.mock.contexts[index] instanceof HTMLLIElement,
-      ).length
-    const rootClickCount = (spy: typeof listeners) =>
-      spy.mock.calls.filter(
-        ([type], index) => type === 'click' && spy.mock.contexts[index] instanceof HTMLUListElement,
-      ).length
-    expect(rowClickCount(listeners), 'row click additions').toBe(0)
+    // Lazy target bubble dispatcher attaches at most once to the clicked row, never upfront to all 1000 rows.
+    expect(rowClickCount(listeners), 'row click additions').toBeLessThanOrEqual(1)
     expect(rootClickCount(listeners), 'root click additions').toBe(1)
     expect(rowClickCount(removals), 'row click removals').toBe(0)
     expect(rootClickCount(removals), 'root click removals').toBe(0)
@@ -292,10 +295,11 @@ describe('compiled simple native row patch', () => {
         className: '',
       },
     ])
+    const rowClicksBeforeFailing = rowClickCount(listeners)
     const failing = View()
     expect(() => failing.__rue_compiled_mount(host)).toThrow('setup failed')
     expect(compilerInternalRuntime.__rueGetCompiledReactiveDebugState()).toEqual(before)
-    expect(rowClickCount(listeners)).toBe(0)
+    expect(rowClickCount(listeners)).toBe(rowClicksBeforeFailing)
     expect(rowClickCount(removals)).toBe(0)
     expect(host.querySelectorAll('li')).toHaveLength(0)
   })
@@ -667,6 +671,15 @@ describe('compiled simple native row patch', () => {
       set(value) {
         textWrites += 1
         textDescriptor.set!.call(this, value)
+      },
+    })
+    const classNameDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'className')!
+    Object.defineProperty(original[0], 'className', {
+      configurable: true,
+      get: classNameDescriptor.get,
+      set(value) {
+        classWrites += 1
+        classNameDescriptor.set!.call(this, value)
       },
     })
     vi.spyOn(original[0], 'setAttribute').mockImplementation((name, value) => {

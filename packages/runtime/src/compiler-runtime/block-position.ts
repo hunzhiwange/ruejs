@@ -1,9 +1,9 @@
 // A staging range carries a position, never the connected node itself.
-const positions = new WeakMap<Node, Node>()
-const original = new WeakSet<Node>()
-const wrappers = new WeakMap<Node, Element[]>()
-const slots = new WeakMap<Node, Comment[]>()
-const text = new WeakMap<Node, Text[]>()
+const positions = /* @__PURE__ */ new WeakMap<Node, Node>()
+const original = /* @__PURE__ */ new WeakSet<Node>()
+const wrappers = /* @__PURE__ */ new WeakMap<Node, Element[]>()
+const slots = /* @__PURE__ */ new WeakMap<Node, Comment[]>()
+const text = /* @__PURE__ */ new WeakMap<Node, Text[]>()
 export function prepareDirect(node: Element) {
   wrappers.set(
     node,
@@ -53,7 +53,7 @@ export function replaceMarker(parent: Node, marker: Node, old: Node) {
     parent.insertBefore(marker, old)
   } else parent.replaceChild(marker, old)
 }
-const paths = new WeakMap<Node, Node[]>()
+const paths = /* @__PURE__ */ new WeakMap<Node, Node[]>()
 export function registerPosition(node: Node) {
   original.add(node)
 }
@@ -100,8 +100,8 @@ export function indexTemplate(node: Element, shape: Element) {
     if (child.nodeType === 3 && !offsets.includes(child)) child.nodeValue = ''
 }
 // A batched list carries its own insertion point for the complete row set.
-const listBatches = new WeakSet<Node>()
-const flushCallbacks = new WeakMap<Node, () => void>()
+const listBatches = /* @__PURE__ */ new WeakSet<Node>()
+const flushCallbacks = /* @__PURE__ */ new WeakMap<Node, () => void>()
 export function markListBatch(fragment: DocumentFragment) {
   listBatches.add(fragment)
 }

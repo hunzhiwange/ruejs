@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
+// @ts-expect-error jsdom has no @types/jsdom installed in this workspace
 import { JSDOM } from 'jsdom'
 import { compileNodePlan } from '../../runtime/__tests__/node-plan-test-utils'
 

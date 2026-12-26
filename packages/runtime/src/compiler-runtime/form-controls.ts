@@ -10,6 +10,10 @@ const RUE_CONTROLLED_TEXT_LISTENERS = Symbol('rue.controlledTextListeners')
 const RUE_LAST_CONTROLLED_TEXT_VALUE = Symbol('rue.lastControlledTextValue')
 const RUE_PENDING_COMPOSITION_SYNC = Symbol('rue.pendingCompositionSync')
 const RUE_TEXT_CONTROL_COMPOSING_KEY = '__rue_is_composing__'
+const formControlEventTrackerKey = /* @__PURE__ */ Symbol.for('rue.fcEvt')
+const formControlEventTrackerHolder = globalThis as typeof globalThis & {
+  [formControlEventTrackerKey]?: (event: Event) => void
+}
 const NON_TEXT_INPUT_TYPES = new Set([
   'button',
   'checkbox',
@@ -158,6 +162,7 @@ export const trackFormControlEvent = (event: Event) => {
 }
 
 const ensureTextControlTracking = (doc?: Document | null) => {
+  formControlEventTrackerHolder[formControlEventTrackerKey] = trackFormControlEvent
   const ownerDocument = doc ?? globalThis.document
   if (!ownerDocument || trackedDocuments.has(ownerDocument)) return
 

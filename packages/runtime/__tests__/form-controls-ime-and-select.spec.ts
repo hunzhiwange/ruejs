@@ -41,7 +41,10 @@ describe('form controls: IME guard, option resync, and select clearing', () => {
     const stopTextarea = effect(() => {
       setDOMValue(textarea, text.get())
     })
-    disposers.push(stopInput, stopTextarea)
+    disposers.push(
+      () => stopInput.dispose(),
+      () => stopTextarea.dispose(),
+    )
 
     input.addEventListener('input', event => {
       text.set((event.target as HTMLInputElement).value.toUpperCase())

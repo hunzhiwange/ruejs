@@ -1066,6 +1066,31 @@ fn builds_stable_branch_factories_with_local_dynamic_slots() {
     let mixed_out = compact(&emit_expr(mixed));
     assert!(mixed_out.contains("__rue_compiled_branch_key:false"), "{mixed_out}");
     assert!(mixed_out.contains("_$compiledValueFactory(renderNode())"), "{mixed_out}");
+
+    let iife = try_make_compiled_branch_expr(
+        &mut vt,
+        &parse_expr(
+            "(() => { tick.get(); return mode.get() === 'text' ? <input type=\"text\" /> : <input type=\"checkbox\" />; })()",
+            true,
+        ),
+    )
+    .expect("zero-arg arrow IIFE returning a conditional should lower to a compiled branch");
+    let iife_out = compact(&emit_expr(iife));
+    assert!(iife_out.contains("_$compiledBranch(()=>{tick.get();if("), "{iife_out}");
+    assert!(iife_out.contains("__rue_compiled_branch_key:true"), "{iife_out}");
+    assert!(iife_out.contains("__rue_compiled_branch_key:false"), "{iife_out}");
+
+    let captured_iife = try_make_compiled_branch_expr(
+        &mut vt,
+        &parse_expr(
+            "(() => { const label = text.get(); return ok.get() ? <span>{label}</span> : null; })()",
+            true,
+        ),
+    );
+    assert!(
+        captured_iife.is_none(),
+        "IIFE whose branch arm captures a local binding must not retain a stale branch closure"
+    );
 }
 
 #[test]

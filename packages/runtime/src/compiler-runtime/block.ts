@@ -194,7 +194,7 @@ const captureBlockPath = (block: FocusableBlockRange, target: Node): number[] | 
   path.unshift(index)
   return path
 }
-const SELECTION_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'password'])
+const SELECTION_INPUT_TYPES = /* @__PURE__ */ new Set(['text', 'search', 'url', 'tel', 'password'])
 const supportsTextSelection = (node: Element): node is HTMLInputElement | HTMLTextAreaElement => {
   if (typeof (node as HTMLInputElement).setSelectionRange !== 'function') return false
   const tagName = node.tagName.toUpperCase()

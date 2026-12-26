@@ -55,52 +55,8 @@ const sameKeys = (
 ): boolean =>
   previous.length === next.length && previous.every((key, index) => Object.is(key, next[index]))
 
-const COMPILED_SLOT_BLOCK_HEADER_RE =
-  /^(?:\(\s*([$\w]+)\s*,\s*[$\w]+\s*,\s*([$\w]+)\s*\)\s*=>\s*\{|function\s*\(\s*([$\w]+)\s*,\s*[$\w]+\s*,\s*([$\w]+)\s*\)\s*\{)/
-const COMPILED_SLOT_RETURN_RE =
-  /^return\s+(?:([$\w]+)\s*==\s*null|null\s*==\s*([$\w]+))\s*\?\s*([$\w]+)\(\s*\)\s*:\s*[^;{}]+\(\s*([$\w]+)\s*,\s*([$\w]+)\s*,\s*([$\w]+)\s*\)\s*;?\s*\}$/
-const COMPILED_SLOT_DIRECT_ARROW_RE =
-  /^\(\s*([$\w]+)\s*,\s*[$\w]+\s*,\s*([$\w]+)\s*\)\s*=>\s*(?:_\$mountCompiledSlotFactory|\(\s*0\s*,\s*[$\w]+\._\$mountCompiledSlotFactory\s*\))\s*\(\s*([$\w]+)\s*,\s*([$\w]+)\s*,/
-
-const compiledSlotSourceCache = new WeakMap<Function, string | null>()
-
-const isCompiledSlotFactorySource = (source: string): boolean => {
-  const directMatch = COMPILED_SLOT_DIRECT_ARROW_RE.exec(source)
-  if (directMatch) {
-    return directMatch[3] === directMatch[1] && directMatch[4] === directMatch[2]
-  }
-  const headerMatch = COMPILED_SLOT_BLOCK_HEADER_RE.exec(source)
-  if (!headerMatch) return false
-  const lastReturn = source.lastIndexOf('return')
-  if (lastReturn === -1 || (lastReturn > 0 && /[$\w]/.test(source[lastReturn - 1]!))) {
-    return false
-  }
-  const returnMatch = COMPILED_SLOT_RETURN_RE.exec(source.slice(lastReturn))
-  if (!returnMatch) return false
-  const target = headerMatch[1] ?? headerMatch[3]
-  const owner = headerMatch[2] ?? headerMatch[4]
-  const tested = returnMatch[1] ?? returnMatch[2]
-  const create = returnMatch[3]
-  return (
-    tested === target &&
-    returnMatch[4] === target &&
-    returnMatch[5] === owner &&
-    returnMatch[6] === create
-  )
-}
-
-const getCompiledSlotFactorySource = (fn: Function): string | null => {
-  if (compiledSlotSourceCache.has(fn)) return compiledSlotSourceCache.get(fn) ?? null
-  let source: string | null = null
-  try {
-    const raw = Function.prototype.toString.call(fn)
-    if (isCompiledSlotFactorySource(raw)) source = raw
-  } catch {
-    source = null
-  }
-  compiledSlotSourceCache.set(fn, source)
-  return source
-}
+const SLOT_RE =
+  /return(?:([$\w]+)==null|null==([$\w]+))\?([$\w]+)\(\):[^;{}]+\((?:\1|\2),[$\w]+,\3\);?\}$/
 
 const sameCompiledChildrenFactory = (previous: unknown, next: unknown): boolean => {
   if (
@@ -111,10 +67,15 @@ const sameCompiledChildrenFactory = (previous: unknown, next: unknown): boolean 
   ) {
     return false
   }
-  const previousSource = getCompiledSlotFactorySource(previous)
-  if (previousSource === null) return false
   try {
-    return previousSource === Function.prototype.toString.call(next)
+    const previousSource = Function.prototype.toString.call(previous)
+    if (previousSource !== Function.prototype.toString.call(next)) return false
+    const compact = previousSource.replace(/\s+/g, '')
+    return (
+      SLOT_RE.test(compact) ||
+      compact.includes('=>_$mountCompiledSlotFactory(') ||
+      compact.includes('._$mountCompiledSlotFactory)(')
+    )
   } catch {
     return false
   }

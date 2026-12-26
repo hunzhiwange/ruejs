@@ -81,8 +81,7 @@ export const dispatchComponentError = (
   owner: CompiledOwner,
   info: string,
 ): boolean => {
-  if (isSuspenseThenable(error)) return false
-  if (reported.has(error)) return false
+  if (isSuspenseThenable(error) || reported.has(error)) return false
   for (let parent = getOwnerParent(owner); parent !== undefined; parent = getOwnerParent(parent)) {
     const callbacks = handlers.get(parent)
     if (!callbacks) continue

@@ -1,5 +1,9 @@
 import { resolveDOMHostParentContext } from './dom.browser'
-import { trackFormControlEvent } from './form-controls'
+
+const formControlEventTrackerKey = /* @__PURE__ */ Symbol.for('rue.fcEvt')
+const formControlEventTrackerHolder = globalThis as typeof globalThis & {
+  [formControlEventTrackerKey]?: (event: Event) => void
+}
 
 type CompiledDelegatedHandler = (event: Event) => unknown
 type CompiledDelegatedHandlerRead = () => CompiledDelegatedHandler | null | undefined
@@ -12,15 +16,15 @@ type DelegatedRegistration = {
   next?: DelegatedRegistration
 }
 
-const delegatedHandlers = Symbol('rue.compiledDelegatedHandlers')
-const delegatedDispatchers = Symbol('rue.compiledDelegatedDispatchers')
+const delegatedHandlers = Symbol('rue.dh')
+const delegatedDispatchers = Symbol('rue.dd')
 type DelegatedHandlerTarget = EventTarget & {
   [delegatedHandlers]?: DelegatedRegistration
   [delegatedDispatchers]?: Map<string, EventListener>
 }
-const roots = new WeakMap<EventTarget, Map<string, EventListener>>()
-const ownerlessListenerRoots = new WeakMap<EventTarget, EventTarget>()
-const armedRoots = new WeakMap<Event, EventTarget | Set<EventTarget>>()
+const roots = /* @__PURE__ */ new WeakMap<EventTarget, Map<string, EventListener>>()
+const ownerlessListenerRoots = /* @__PURE__ */ new WeakMap<EventTarget, EventTarget>()
+const armedRoots = /* @__PURE__ */ new WeakMap<Event, Set<EventTarget>>()
 
 const readHandler = (target: EventTarget, type: string): DelegatedRegistration | undefined => {
   let registration = (target as DelegatedHandlerTarget)[delegatedHandlers]
@@ -28,64 +32,24 @@ const readHandler = (target: EventTarget, type: string): DelegatedRegistration |
   return registration
 }
 
-const armEvent = (event: Event, root: EventTarget): void => {
-  const existing = armedRoots.get(event)
-  if (existing === undefined) {
-    armedRoots.set(event, root)
-    return
-  }
-  if (existing === root) return
-  if (existing instanceof Set) {
-    existing.add(root)
-    return
-  }
-  armedRoots.set(event, new Set([existing, root]))
-}
-
-const isEventArmed = (event: Event, root: EventTarget): boolean => {
-  const existing = armedRoots.get(event)
-  if (existing === undefined) return false
-  return existing === root || (existing instanceof Set && existing.has(root))
-}
-
-const isRootInEventPath = (event: Event, root: EventTarget, target: EventTarget): boolean => {
-  if (typeof event.composedPath === 'function') {
-    const composed = event.composedPath()
-    if (composed.length > 0) return composed.includes(root)
-  }
-  let current = target as DelegatedTarget | null
-  while (current != null) {
-    if (current === root) return true
-    current = current.parentNode as DelegatedTarget | null
-  }
-  return false
-}
-
-const invokeWithCurrentTarget = (
-  event: Event,
-  target: EventTarget,
-  handler: CompiledDelegatedHandler,
-): void => {
+const invoke = (event: Event, target: EventTarget, read: CompiledDelegatedHandlerRead): void => {
+  const handler = read()
+  if (typeof handler !== 'function') return
   if (event.currentTarget === target) {
     handler(event)
     return
   }
-  const previousDescriptor = Object.getOwnPropertyDescriptor(event, 'currentTarget')
+  const previous = Object.getOwnPropertyDescriptor(event, 'currentTarget')
   let redefined = false
   try {
-    Object.defineProperty(event, 'currentTarget', {
-      configurable: true,
-      get: () => target,
-    })
+    Object.defineProperty(event, 'currentTarget', { configurable: true, get: () => target })
     redefined = true
-  } catch {
-    // Ignore when event is non-extensible or currentTarget cannot be redefined.
-  }
+  } catch {}
   try {
     handler(event)
   } finally {
     if (redefined) {
-      if (previousDescriptor) Object.defineProperty(event, 'currentTarget', previousDescriptor)
+      if (previous) Object.defineProperty(event, 'currentTarget', previous)
       else delete (event as { currentTarget?: EventTarget | null }).currentTarget
     }
   }
@@ -108,54 +72,41 @@ const eventPath = (event: Event, root: EventTarget): EventTarget[] => {
 const canListen = (value: unknown): value is EventTarget =>
   value != null && typeof (value as EventTarget).addEventListener === 'function'
 
-const hasTargetDispatcher = (target: EventTarget, type: string): boolean =>
-  (target as DelegatedHandlerTarget)[delegatedDispatchers]?.has(type) === true
-
 const ensureTargetDispatcher = (target: EventTarget, type: string): void => {
   const handlerTarget = target as DelegatedHandlerTarget
-  let dispatchers = handlerTarget[delegatedDispatchers]
-  if (!dispatchers) {
-    dispatchers = new Map()
-    handlerTarget[delegatedDispatchers] = dispatchers
-  }
+  const dispatchers = (handlerTarget[delegatedDispatchers] ??= new Map())
   if (dispatchers.has(type)) return
 
   const listener: EventListener = event => {
     const registration = readHandler(target, type)
-    if (!registration) return
-    if (!isEventArmed(event, registration.root)) return
-    if (!isRootInEventPath(event, registration.root, target)) return
-    const handler = registration.read()
-    if (typeof handler === 'function') invokeWithCurrentTarget(event, target, handler)
+    if (
+      !registration ||
+      !armedRoots.get(event)?.has(registration.root) ||
+      !eventPath(event, registration.root).includes(registration.root)
+    ) {
+      return
+    }
+    invoke(event, target, registration.read)
   }
   dispatchers.set(type, listener)
   target.addEventListener(type, listener)
 }
 
-const removeTargetDispatcher = (target: EventTarget, type: string): void => {
-  const dispatchers = (target as DelegatedHandlerTarget)[delegatedDispatchers]
-  const listener = dispatchers?.get(type)
-  if (!listener) return
-  dispatchers!.delete(type)
-  if (canListen(target)) target.removeEventListener(type, listener)
-}
-
 const dispatch = (root: EventTarget, type: string, event: Event): void => {
-  trackFormControlEvent(event)
-  armEvent(event, root)
+  formControlEventTrackerHolder[formControlEventTrackerKey]?.(event)
+  let armed = armedRoots.get(event)
+  if (!armed) armedRoots.set(event, (armed = new Set()))
+  armed.add(root)
   for (const target of eventPath(event, root)) {
     const registration = readHandler(target, type)
     if (registration?.root === root) {
       if (target === root && event.target === root) {
-        if (!hasTargetDispatcher(target, type)) {
-          const handler = registration.read()
-          if (typeof handler === 'function') invokeWithCurrentTarget(event, target, handler)
-        }
+        if (!(target as DelegatedHandlerTarget)[delegatedDispatchers]?.has(type))
+          invoke(event, target, registration.read)
       } else if (canListen(target)) {
         ensureTargetDispatcher(target, type)
       } else {
-        const handler = registration.read()
-        if (typeof handler === 'function') invokeWithCurrentTarget(event, target, handler)
+        invoke(event, target, registration.read)
         if (event.cancelBubble) break
       }
     }
@@ -219,7 +170,12 @@ const registerCompiledDelegateEvent = (
           if (current?.next === registration) current.next = registration.next
         }
         if (readHandler(target, type) === undefined) {
-          removeTargetDispatcher(target, type)
+          const dispatchers = handlerTarget[delegatedDispatchers]
+          const listener = dispatchers?.get(type)
+          if (listener) {
+            dispatchers!.delete(type)
+            if (canListen(target)) target.removeEventListener(type, listener)
+          }
         }
       }
     : undefined
@@ -233,10 +189,7 @@ const registerCompiledDelegateEvent = (
   ) {
     queueMicrotask(() => {
       if (disposed || listenerRoot.contains(target) || !canListen(target)) return
-      fallbackListener = event => {
-        const handler = read()
-        if (typeof handler === 'function') invokeWithCurrentTarget(event, target, handler)
-      }
+      fallbackListener = event => invoke(event, target, read)
       target.addEventListener(type, fallbackListener)
     })
   }

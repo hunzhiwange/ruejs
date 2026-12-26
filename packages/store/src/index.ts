@@ -302,7 +302,7 @@ const asWritableSource = (value: RefLike): SignalHandle<unknown> => {
       value.value = next
     },
     trigger: () => {
-      triggerRef(value)
+      triggerRef(value as unknown as Parameters<typeof triggerRef>[0])
     },
   } as SignalHandle<unknown>
 }
@@ -485,7 +485,7 @@ const cloneValue = <T>(value: T, seen = new WeakMap<object, unknown>()): T => {
     if (value instanceof DataView) {
       return new DataView(buffer) as T
     }
-    const TypedArrayCtor = value.constructor as new (buf: ArrayBuffer) => unknown
+    const TypedArrayCtor = value.constructor as new (buf: ArrayBufferLike) => unknown
     return new TypedArrayCtor(buffer) as T
   }
 

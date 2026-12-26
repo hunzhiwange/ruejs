@@ -666,6 +666,151 @@ fn conditional_arm(vt: &mut VaporTransform, expr: &Expr, sibling_is_jsx: bool) -
     })
 }
 
+struct IifePrefixAnalysis {
+    has_return: bool,
+    bindings: HashSet<String>,
+}
+
+impl Visit for IifePrefixAnalysis {
+    fn visit_function(&mut self, _: &Function) {}
+    fn visit_arrow_expr(&mut self, _: &ArrowExpr) {}
+    fn visit_class(&mut self, _: &Class) {}
+
+    fn visit_return_stmt(&mut self, _: &ReturnStmt) {
+        self.has_return = true;
+    }
+
+    fn visit_binding_ident(&mut self, binding: &BindingIdent) {
+        self.bindings.insert(binding.id.sym.to_string());
+    }
+
+    fn visit_fn_decl(&mut self, decl: &FnDecl) {
+        self.bindings.insert(decl.ident.sym.to_string());
+    }
+
+    fn visit_class_decl(&mut self, decl: &ClassDecl) {
+        self.bindings.insert(decl.ident.sym.to_string());
+    }
+}
+
+struct PrefixJsxDetector {
+    found: bool,
+}
+
+impl Visit for PrefixJsxDetector {
+    fn visit_jsx_element(&mut self, _: &JSXElement) {
+        self.found = true;
+    }
+
+    fn visit_jsx_fragment(&mut self, _: &JSXFragment) {
+        self.found = true;
+    }
+}
+
+struct BranchCreateCaptureDetector<'a> {
+    bindings: &'a HashSet<String>,
+    inside_create: bool,
+    captured: bool,
+}
+
+impl Visit for BranchCreateCaptureDetector<'_> {
+    fn visit_key_value_prop(&mut self, prop: &KeyValueProp) {
+        if self.captured {
+            return;
+        }
+        let is_create = matches!(&prop.key, PropName::Ident(id) if id.sym.as_ref() == "create");
+        if is_create && !self.inside_create {
+            self.inside_create = true;
+            prop.value.visit_with(self);
+            self.inside_create = false;
+            return;
+        }
+        prop.visit_children_with(self);
+    }
+
+    fn visit_ident(&mut self, ident: &Ident) {
+        if self.inside_create && self.bindings.contains(ident.sym.as_ref()) {
+            self.captured = true;
+        }
+    }
+
+    fn visit_member_prop(&mut self, prop: &MemberProp) {
+        if let MemberProp::Computed(computed) = prop {
+            computed.visit_with(self);
+        }
+    }
+
+    fn visit_prop_name(&mut self, name: &PropName) {
+        if let PropName::Computed(computed) = name {
+            computed.visit_with(self);
+        }
+    }
+}
+
+fn try_make_compiled_iife_branch_expr(vt: &mut VaporTransform, call: &CallExpr) -> Option<Expr> {
+    if !call.args.is_empty() {
+        return None;
+    }
+    let Callee::Expr(callee) = &call.callee else {
+        return None;
+    };
+    let Expr::Arrow(arrow) = crate::utils::unwrap_expr(callee.as_ref()) else {
+        return None;
+    };
+    if arrow.is_async || arrow.is_generator || !arrow.params.is_empty() {
+        return None;
+    }
+    match arrow.body.as_ref() {
+        BlockStmtOrExpr::Expr(body_expr) => try_make_compiled_branch_expr(vt, body_expr),
+        BlockStmtOrExpr::BlockStmt(block) => {
+            let (last, prefix) = block.stmts.split_last()?;
+            let Stmt::Return(ReturnStmt { arg: Some(ret_expr), .. }) = last else {
+                return None;
+            };
+            let mut analysis = IifePrefixAnalysis { has_return: false, bindings: HashSet::new() };
+            let mut jsx_detector = PrefixJsxDetector { found: false };
+            for stmt in prefix {
+                stmt.visit_with(&mut analysis);
+                stmt.visit_with(&mut jsx_detector);
+                if analysis.has_return || jsx_detector.found {
+                    return None;
+                }
+            }
+            if analysis.bindings.iter().any(|name| name.starts_with("__rue_")) {
+                return None;
+            }
+            let mut probe = vt.clone();
+            let mut branch = try_make_compiled_branch_expr(&mut probe, ret_expr)?;
+            if !analysis.bindings.is_empty() {
+                let mut capture = BranchCreateCaptureDetector {
+                    bindings: &analysis.bindings,
+                    inside_create: false,
+                    captured: false,
+                };
+                branch.visit_with(&mut capture);
+                if capture.captured {
+                    return None;
+                }
+            }
+            if !prefix.is_empty() {
+                let Expr::Call(branch_call) = &mut branch else {
+                    return None;
+                };
+                let arg = branch_call.args.first_mut()?;
+                let Expr::Arrow(selector) = arg.expr.as_mut() else {
+                    return None;
+                };
+                let BlockStmtOrExpr::BlockStmt(selector_body) = selector.body.as_mut() else {
+                    return None;
+                };
+                selector_body.stmts.splice(0..0, prefix.iter().cloned());
+            }
+            *vt = probe;
+            Some(branch)
+        }
+    }
+}
+
 pub(crate) fn try_make_compiled_branch_expr(vt: &mut VaporTransform, expr: &Expr) -> Option<Expr> {
     if vt.current_function_is_async() {
         return None;
@@ -781,6 +926,7 @@ pub(crate) fn try_make_compiled_branch_expr(vt: &mut VaporTransform, expr: &Expr
             }
             Some(compiled_branch_factory(stmts))
         }
+        Expr::Call(call) => try_make_compiled_iife_branch_expr(vt, call),
         _ => None,
     }
 }
@@ -858,6 +1004,38 @@ pub(crate) fn is_compiled_branch_expr(vt: &VaporTransform, expr: &Expr) -> bool 
                         &vt.current_scalar_constructor_shadows(),
                     ))
                     && result_is_safe(vt, binary.right.as_ref())
+            }
+            Expr::Call(call) if call.args.is_empty() => {
+                let Callee::Expr(callee) = &call.callee else {
+                    return false;
+                };
+                let Expr::Arrow(arrow) = crate::utils::unwrap_expr(callee.as_ref()) else {
+                    return false;
+                };
+                if arrow.is_async || arrow.is_generator || !arrow.params.is_empty() {
+                    return false;
+                }
+                match arrow.body.as_ref() {
+                    BlockStmtOrExpr::Expr(body_expr) => branch_is_safe(vt, body_expr),
+                    BlockStmtOrExpr::BlockStmt(block) => {
+                        let Some((Stmt::Return(ReturnStmt { arg: Some(ret_expr), .. }), prefix)) =
+                            block.stmts.split_last()
+                        else {
+                            return false;
+                        };
+                        let mut analysis =
+                            IifePrefixAnalysis { has_return: false, bindings: HashSet::new() };
+                        let mut jsx_detector = PrefixJsxDetector { found: false };
+                        for stmt in prefix {
+                            stmt.visit_with(&mut analysis);
+                            stmt.visit_with(&mut jsx_detector);
+                            if analysis.has_return || jsx_detector.found {
+                                return false;
+                            }
+                        }
+                        analysis.bindings.is_empty() && branch_is_safe(vt, ret_expr)
+                    }
+                }
             }
             _ => false,
         }

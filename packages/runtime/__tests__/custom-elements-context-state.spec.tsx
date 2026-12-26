@@ -343,6 +343,7 @@ describe('custom element host context isolation and lossless prop updates', () =
 
     expect(readLocalCount()).toBe(5)
     expect(readSignalCount()).toBe(105)
+    expect(updateCount).toBe(1)
     expect(shadow.querySelector('.local')?.textContent).toBe('5')
     expect(shadow.querySelector('.state')?.textContent).toBe('15')
     expect(shadow.querySelector('.sig')?.textContent).toBe('105')
@@ -354,7 +355,7 @@ describe('custom element host context isolation and lossless prop updates', () =
     await flush()
 
     expect(mountCount).toBe(1)
-    expect(updateCount).toBe(1)
+    expect(updateCount).toBe(2)
     expect(readLocalCount()).toBe(5)
     expect(readSignalCount()).toBe(105)
     expect(shadow.querySelector('.step')?.textContent).toBe('2')
@@ -370,7 +371,7 @@ describe('custom element host context isolation and lossless prop updates', () =
     await flush()
 
     expect(mountCount).toBe(1)
-    expect(updateCount).toBe(2)
+    expect(updateCount).toBe(3)
     expect(readLocalCount()).toBe(5)
     expect(readHasLabel()).toBe(false)
     expect(shadow.querySelector('.label')?.textContent).toBe('default')
@@ -382,7 +383,7 @@ describe('custom element host context isolation and lossless prop updates', () =
     await flush()
 
     expect(mountCount).toBe(1)
-    expect(updateCount).toBe(3)
+    expect(updateCount).toBe(4)
     expect(readLocalCount()).toBe(5)
     expect(readSignalCount()).toBe(105)
     expect(readHasLabel()).toBe(true)

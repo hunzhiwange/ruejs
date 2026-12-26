@@ -132,18 +132,20 @@ export function createReactiveEffectRuntimeStorage(
   options: ReactiveEffectRuntimeOptions = {},
 ): ReactiveEffectRuntimeStorage {
   const state = stateCore.createReactiveRuntimeStateStorage()
+  const graph = graphCore.createGraphStorage()
   const warn = options.warn
   return {
     effects: new Map(),
     watcherCleanups: new Map(),
     watcherHandlerEffectIds: [],
     state,
-    graph: graphCore.createGraphStorage(),
+    graph,
     scheduler: schedulerCore.createReactiveSchedulerStorage(state),
     onErrorCaptured: options.onErrorCaptured,
     onRenderTriggered: options.onRenderTriggered,
     warn,
-    untrack: callback => stateCore.stateRunUntracked(state, callback),
+    untrack: callback =>
+      stateCore.stateRunUntracked(state, () => graphCore.graphRunUntracked(graph, callback)),
   }
 }
 export function effectCurrentEffectId(storage: ReactiveEffectRuntimeStorage): number | undefined {
@@ -348,7 +350,9 @@ export function effectUntrack<T>(storage: ReactiveEffectRuntimeStorage, callback
   const untrackScalar = (globalThis as typeof globalThis & { __rue_su__?: <R>(fn: () => R) => R })
     .__rue_su__
   return stateCore.stateRunUntracked(storage.state, () =>
-    untrackScalar ? untrackScalar(callback) : callback(),
+    graphCore.graphRunUntracked(storage.graph, () =>
+      untrackScalar ? untrackScalar(callback) : callback(),
+    ),
   )
 }
 export function effectBatch<T>(storage: ReactiveEffectRuntimeStorage, callback: () => T): T {
@@ -446,6 +450,33 @@ function flushScalarComputeds(
   }
 }
 
+function scheduleWithScalarFlush(
+  storage: ReactiveEffectRuntimeStorage,
+  effectIds: readonly number[],
+  pending: readonly PendingScalarComputed[] | undefined,
+  event?: ReactiveTriggerEvent,
+): void {
+  let hasError = false
+  let firstError: unknown
+  try {
+    effectScheduleEffects(storage, effectIds, event)
+  } catch (error) {
+    hasError = true
+    firstError = error
+  }
+  if (pending !== undefined && pending.length > 0) {
+    try {
+      flushScalarComputeds(storage, pending)
+    } catch (error) {
+      if (!hasError) {
+        hasError = true
+        firstError = error
+      }
+    }
+  }
+  if (hasError) throw firstError
+}
+
 function triggerDependencies(
   storage: ReactiveEffectRuntimeStorage,
   nodes: Iterable<ReactiveNodeId>,
@@ -464,25 +495,7 @@ function triggerDependencies(
     for (const effectId of graphCore.graphTriggerDependency(storage.graph, node, onComputed))
       effectIds.add(effectId)
   }
-  let hasError = false
-  let firstError: unknown
-  try {
-    effectScheduleEffects(storage, [...effectIds], event)
-  } catch (error) {
-    hasError = true
-    firstError = error
-  }
-  if (pending !== undefined && pending.length > 0) {
-    try {
-      flushScalarComputeds(storage, pending)
-    } catch (error) {
-      if (!hasError) {
-        hasError = true
-        firstError = error
-      }
-    }
-  }
-  if (hasError) throw firstError
+  scheduleWithScalarFlush(storage, [...effectIds], pending, event)
 }
 let dispatchTrack = (_storage: ReactiveEffectRuntimeStorage, _node: ReactiveNodeId): boolean =>
   false
@@ -507,25 +520,7 @@ export function effectInvalidateComputed(
   const effectIds = graphCore.graphInvalidateComputed(storage.graph, node, computedNode =>
     collectScalarComputed(storage, computedNode, pending, seen),
   )
-  let hasError = false
-  let firstError: unknown
-  try {
-    effectScheduleEffects(storage, effectIds, event)
-  } catch (error) {
-    hasError = true
-    firstError = error
-  }
-  if (pending.length > 0) {
-    try {
-      flushScalarComputeds(storage, pending)
-    } catch (error) {
-      if (!hasError) {
-        hasError = true
-        firstError = error
-      }
-    }
-  }
-  if (hasError) throw firstError
+  scheduleWithScalarFlush(storage, effectIds, pending, event)
 }
 export function effectRemoveReactiveNode(
   storage: ReactiveEffectRuntimeStorage,

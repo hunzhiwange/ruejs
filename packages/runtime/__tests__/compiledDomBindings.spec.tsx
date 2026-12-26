@@ -373,13 +373,8 @@ describe('compiler-owned native DOM fields', () => {
     expect(circle.style.opacity).toBe('1')
     expect(host.querySelector('p')!.textContent).toBe('1')
     expect(host.querySelector('p')!.style.color).toBe('blue')
-    for (const token of [
-      '_$setStyle',
-      '_$setValue',
-      '_$setAttribute',
-      'patchStyle',
-      'patchChildren',
-    ])
+    expect(output).toContain('_$setValue')
+    for (const token of ['_$setStyle', '_$setAttribute', 'patchStyle', 'patchChildren'])
       expect(output).not.toContain(token)
     handle.dispose()
     state.set(2)
@@ -514,7 +509,7 @@ describe('compiler-owned native DOM fields', () => {
     expect(event.defaultPrevented).toBe(true)
     expect(bubbled).not.toHaveBeenCalled()
     expect(input.value).toBe('clicked')
-    expect(output).not.toContain('_$setValue')
+    expect(output).toContain('_$setValue')
     expect(output).not.toContain('applyDirective')
     handle.dispose()
   })

@@ -201,6 +201,15 @@ export function graphEndTracking(
 
   graph.activeSubscriber = state !== 0 && graphContains(graph, state) ? state : undefined
 }
+export function graphRunUntracked<T>(graph: GraphStorage, callback: () => T): T {
+  const previous = graph.activeSubscriber
+  graph.activeSubscriber = undefined
+  try {
+    return callback()
+  } finally {
+    graph.activeSubscriber = previous
+  }
+}
 export function graphTrackDependency(graph: GraphStorage, id: ReactiveNodeId): boolean {
   const dependency = graphNode(graph, id)
   const subscriber =

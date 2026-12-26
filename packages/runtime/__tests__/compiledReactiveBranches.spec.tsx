@@ -644,7 +644,9 @@ export function Example() {
       const esm = compile(reactiveCase, 'es6')
       expect(esm, reactiveCase.name).toContain('_$compiledRoot(')
       expect(esm, reactiveCase.name).toContain('_$compiledBranchAt(')
-      expect(esm, reactiveCase.name).toMatch(/(?:_\$compiledText|renderAnchor)\(/)
+      expect(esm, reactiveCase.name).toMatch(
+        /(?:_\$compiledText|renderAnchor|_\$mountCompiledSlotAt)\(/,
+      )
       expect(esm, reactiveCase.name).toContain('effect(')
       expect(esm, reactiveCase.name).toContain('@rue-js/rue/internal/dom')
       expect(esm, reactiveCase.name).toContain('@rue-js/rue/internal/reactive')

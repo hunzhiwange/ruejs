@@ -51,8 +51,13 @@ let activeMountBatch: PendingMountedTask[] | null = null
 
 const flushMountBatch = (pending: PendingMountedTask[]): void => {
   if (activeMountBatch === pending) activeMountBatch = null
-  const queue = pending.splice(0)
-  for (const run of queue) run()
+  for (const run of pending.splice(0)) run()
+}
+
+const clearMountBatch = (pending: PendingMountedTask[] | null): void => {
+  if (pending === null) return
+  if (activeMountBatch === pending) activeMountBatch = null
+  pending.length = 0
 }
 
 /** Setup runs once; explicit props operations subscribe at the key level. */
@@ -183,10 +188,7 @@ export const _$mountCompiledComponent = <Props extends object>(
       if (ownedBatch !== null) flushMountBatch(ownedBatch)
       return first
     } catch (error) {
-      if (ownedBatch !== null) {
-        if (activeMountBatch === ownedBatch) activeMountBatch = null
-        ownedBatch.length = 0
-      }
+      clearMountBatch(ownedBatch)
       if (isSuspenseThenable(error)) {
         cleanup()
         throw error
@@ -210,19 +212,13 @@ export const _$compiledComponent = <Props extends object>(
     appendChild(staging, first)
     const ownedBatch = activeMountBatch === null ? (activeMountBatch = []) : null
     if (ownedBatch !== null) {
-      onOwnerCleanup(() => {
-        if (activeMountBatch === ownedBatch) activeMountBatch = null
-        ownedBatch.length = 0
-      })
+      onOwnerCleanup(() => clearMountBatch(ownedBatch))
       registerOwnerLifecycle('mounted', () => flushMountBatch(ownedBatch))
     }
     try {
       _$mountCompiledComponent(staging, factory, readProps)
     } catch (error) {
-      if (ownedBatch !== null) {
-        if (activeMountBatch === ownedBatch) activeMountBatch = null
-        ownedBatch.length = 0
-      }
+      clearMountBatch(ownedBatch)
       throw error
     }
     const last = createComment('/rue:component')

@@ -1791,7 +1791,9 @@ const TimePickerRoot: FC<TimePickerProps> = (props, slots: Record<string, any> =
   })
 
   onUpdated(() => {
-    syncFromProps()
+    if (readControlledValue() !== undefined) {
+      syncFromProps()
+    }
   })
 
   watch(

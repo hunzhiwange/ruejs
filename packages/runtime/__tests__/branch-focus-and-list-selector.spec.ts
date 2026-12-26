@@ -12,7 +12,14 @@ import {
   createSelectorSubscriptions,
   type SelectorKeyCleanup,
 } from '../src/runtime-core/reactive-kernel/selector'
-import { createSelector, onOwnerCleanup, signal } from '../src/runtime-core/compiled'
+import {
+  createOwner,
+  createSelector,
+  disposeOwner,
+  onOwnerCleanup,
+  runWithOwner,
+  signal,
+} from '../src/runtime-core/compiled'
 import { nextTick } from '../src/runtime-core/reactive.browser'
 
 const disposers: Array<() => void> = []
@@ -210,7 +217,8 @@ describe('ownerless keyed list shared selector isolation (BUG-DOM-09)', () => {
 
   it('keeps sibling list subscriptions alive on overlapping and disjoint keys after whole-parent clear', async () => {
     const selected = signal(1)
-    const isSelected = createSelector(() => selected.get())
+    const selectorOwner = createOwner()
+    const isSelected = runWithOwner(selectorOwner, () => createSelector(() => selected.get()))!
     const ulA = document.createElement('ul')
     const ulB = document.createElement('ul')
     document.body.append(ulA, ulB)
@@ -252,7 +260,7 @@ describe('ownerless keyed list shared selector isolation (BUG-DOM-09)', () => {
     )
     disposers.push(() => {
       for (const row of rowsB) row.dispose()
-      isSelected.dispose()
+      disposeOwner(selectorOwner)
     })
 
     logA.length = 0
@@ -295,7 +303,8 @@ describe('ownerless keyed list shared selector isolation (BUG-DOM-09)', () => {
 
   it('keeps sibling list subscriptions alive when clearing an ownerless list via range deletion', async () => {
     const selected = signal(1)
-    const isSelected = createSelector(() => selected.get())
+    const selectorOwner = createOwner()
+    const isSelected = runWithOwner(selectorOwner, () => createSelector(() => selected.get()))!
     const ulA = document.createElement('ul')
     const header = document.createElement('li')
     header.textContent = 'header'
@@ -329,7 +338,7 @@ describe('ownerless keyed list shared selector isolation (BUG-DOM-09)', () => {
     )
     disposers.push(() => {
       for (const row of rowsB) row.dispose()
-      isSelected.dispose()
+      disposeOwner(selectorOwner)
     })
 
     logA.length = 0
