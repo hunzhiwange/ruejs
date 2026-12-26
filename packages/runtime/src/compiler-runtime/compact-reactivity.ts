@@ -206,8 +206,13 @@ export const unref = <T>(value: T | CompactRef<T> | ReadonlyCompactRef<T>): T =>
   isRef(value) ? (value.value as T) : (value as T)
 export const toValue = <T>(value: T | (() => T) | CompactRef<T> | ReadonlyCompactRef<T>): T =>
   typeof value === 'function' ? (value as () => T)() : unref(value)
-export const triggerRef = (value: CompactRef<unknown> | ReadonlyCompactRef<unknown>): void =>
+// Record explicit invalidations until each scheduled watcher has observed them.
+const refRefreshVersions = new WeakMap<object, number>()
+let refreshVersion = 0
+export const triggerRef = (value: CompactRef<unknown> | ReadonlyCompactRef<unknown>): void => {
+  refRefreshVersions.set(value, ++refreshVersion)
   value.trigger()
+}
 
 export type { WatchFlush, WatchOptions, WatchCallback } from '../runtime-core/js-reactive/types'
 export type WatchCleanupRegistrar = (cleanupFn: () => void) => void
@@ -224,6 +229,7 @@ export type WatchMultiValues<TSources extends readonly unknown[]> = {
 }
 
 interface WatchRunnerConfig<T> {
+  directSources?: readonly unknown[]
   fallbackEquals?: (previous: T, next: T) => boolean
   snapshot?: (value: T) => T
   initialOld?: () => unknown
@@ -417,6 +423,7 @@ const runCompactWatch = <T>(
   const cleanups = createWatchCleanups()
   const schedule = createWatchSchedule(options, () => effectHandle)
   const equals = options.equals ?? config.fallbackEquals ?? Object.is
+  let observedRefresh = refreshVersion
   const snapshot = config.snapshot
 
   const invokeCallback = (next: T, old: unknown): void => {
@@ -432,6 +439,12 @@ const runCompactWatch = <T>(
 
   effectHandle = effect(
     () => {
+      const refreshed =
+        observedRefresh !== refreshVersion &&
+        config.directSources?.some(
+          source => (refRefreshVersions.get(source as object) ?? 0) > observedRefresh,
+        )
+      observedRefresh = refreshVersion
       const next = read()
       const nextSnapshot = snapshot ? snapshot(next) : next
       if (!initialized) {
@@ -443,7 +456,9 @@ const runCompactWatch = <T>(
         }
         return
       }
-      const equal = equals(previous as T, nextSnapshot)
+      const equal =
+        (options.equals !== undefined || !refreshed) &&
+        untrack(() => equals(previous as T, nextSnapshot))
       if (!equal) {
         const old = previous
         previous = nextSnapshot
@@ -711,26 +726,34 @@ const resolveSourceItem = (source: unknown): unknown => {
   return source
 }
 
-/** Getter-only watch helper also used by the public single-source overloads. */
-export const watchFn = <T>(
+const watchSingle = <T>(
   read: () => T,
   callback: WatchCallback<T>,
   options?: WatchOptions<T> | null,
+  directSources?: readonly unknown[],
 ): EffectHandle => {
   const depth = resolveDeepDepth(options?.deep) ?? 0
-  if (!(depth > 0)) return runCompactWatch(read, callback, options ?? {})
+  if (!(depth > 0)) return runCompactWatch(read, callback, options ?? {}, { directSources })
   const snapshots = new WeakSet<object>()
   return runCompactWatch(read, callback, options ?? {}, {
+    directSources,
     snapshot: value => cloneDeepAndTrack(value, depth, snapshots),
     fallbackEquals: (previous, next) => deepEqual(previous, next, snapshots),
   })
 }
 
+export const watchFn = <T>(
+  read: () => T,
+  callback: WatchCallback<T>,
+  options?: WatchOptions<T> | null,
+): EffectHandle => watchSingle(read, callback, options)
+
 export const watchSignal = <T>(
   source: CompiledSignalHandle<T>,
   callback: WatchCallback<T>,
   options?: WatchOptions<T> | null,
-): EffectHandle => runCompactWatch(() => source.get(), callback, options ?? {})
+): EffectHandle =>
+  runCompactWatch(() => source.get(), callback, options ?? {}, { directSources: [source] })
 
 export const watchPath = <T>(
   source: import('../runtime-core/reactive-kernel/signal').SignalHandle<T>,
@@ -773,27 +796,23 @@ export function watch(
       resolvedOptions.deep !== false && source.some(item => isDirectObjectSource(item))
     const depth = resolveDeepDepth(resolvedOptions.deep) ?? (hasDirectObject ? Infinity : 0)
     const snapshots = depth > 0 ? new WeakSet<object>() : undefined
-    return runCompactWatch(
-      () => source.map(resolveSourceItem),
-      callback,
-      resolvedOptions,
-      snapshots
-        ? {
-            fallbackEquals: (previous, next) => deepEqual(previous, next, snapshots),
-            snapshot: values => cloneDeepAndTrack(values, depth + 1, snapshots),
-            initialOld: () => Array.from({ length: source.length }, () => undefined),
-          }
-        : {
-            fallbackEquals: shallowArrayEqual,
-            initialOld: () => Array.from({ length: source.length }, () => undefined),
-          },
-    )
+    return runCompactWatch(() => source.map(resolveSourceItem), callback, resolvedOptions, {
+      directSources: source,
+      fallbackEquals: snapshots
+        ? (previous, next) => deepEqual(previous, next, snapshots)
+        : shallowArrayEqual,
+      snapshot: snapshots
+        ? values => cloneDeepAndTrack(values, depth + 1, snapshots)
+        : values => values.slice(),
+      initialOld: () => Array.from({ length: source.length }, () => undefined),
+    })
   }
 
   if (typeof source === 'function')
     return watchFn(() => Reflect.apply(source, undefined, []), callback, options)
-  if (isSignalLike(source)) return watchFn(() => readSignalLike(source), callback, options)
-  if (isRef(source)) return watchFn(() => source.value, callback, options)
+  if (isSignalLike(source))
+    return watchSingle(() => readSignalLike(source), callback, options, [source])
+  if (isRef(source)) return watchSingle(() => source.value, callback, options, [source])
   return watchFn(
     () => source,
     callback,

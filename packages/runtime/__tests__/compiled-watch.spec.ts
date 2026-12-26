@@ -1,9 +1,91 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { watch } from '../src/reactivity/index'
+import { nextTick, ref, shallowRef, triggerRef, watch } from '../src/runtime-core/reactive.browser'
 import { setReactiveScheduling, signal } from '../src/reactive-core'
 
 describe('compiled watch dependency isolation', () => {
+  it('keeps comparator reads outside the tracked source', () => {
+    const source = ref(0)
+    const side = ref(0)
+    const equals = vi.fn((previous: number, next: number) => {
+      void side.value
+      return previous === next
+    })
+    const handle = watch(source, vi.fn(), { equals, flush: 'sync' })
+    try {
+      source.value++
+      side.value++
+      expect(equals).toHaveBeenCalledExactlyOnceWith(0, 1)
+    } finally {
+      handle.dispose()
+    }
+  })
+
+  it('coalesces explicit direct ref refreshes while respecting getter and custom equality', async () => {
+    setReactiveScheduling('frame')
+    const source = shallowRef({ count: 1 })
+    const seen: number[] = []
+    const multi = vi.fn()
+    const getter = vi.fn()
+    const filtered = vi.fn()
+    const equals = vi.fn(() => true)
+    const handles = [
+      watch(source, value => {
+        seen.push(value.count)
+      }),
+      watch([source] as const, multi),
+      watch(() => source.value, getter),
+      watch(source, filtered, { equals }),
+    ]
+    try {
+      source.value.count = 2
+      triggerRef(source)
+      triggerRef(source)
+      expect(seen).toEqual([])
+      await nextTick()
+      expect(seen).toEqual([2])
+      expect(multi).toHaveBeenCalledOnce()
+      expect(getter).not.toHaveBeenCalled()
+      expect(equals).toHaveBeenCalledOnce()
+      expect(filtered).not.toHaveBeenCalled()
+
+      const original = source.value
+      source.value = { count: 3 }
+      source.value = original
+      await nextTick()
+      expect(seen).toEqual([2])
+      expect(multi).toHaveBeenCalledOnce()
+
+      triggerRef(source)
+    } finally {
+      handles.forEach(handle => handle.dispose())
+    }
+    await nextTick()
+    expect(seen).toEqual([2])
+    expect(multi).toHaveBeenCalledOnce()
+  })
+
+  it('retains multi-source history when callbacks overwrite the delivered array', () => {
+    const x = ref(0)
+    const y = ref(0)
+    const history: (number | undefined)[] = []
+    const handle = watch(
+      [x, y] as const,
+      (values, previous) => {
+        history.push(previous[0])
+        values[0] = 99
+      },
+      { immediate: true, flush: 'sync' },
+    )
+    try {
+      x.value = 1
+      y.value = 2
+      expect(history).toEqual([undefined, 0, 1])
+    } finally {
+      handle.dispose()
+    }
+  })
+
   it.each([false, true])('tracks only its source with immediate=%s', immediate => {
     setReactiveScheduling('sync')
     const source = signal(0)
