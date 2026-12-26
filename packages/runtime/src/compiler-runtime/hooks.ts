@@ -1,4 +1,5 @@
 import {
+  _$compiledRenderEffect,
   _$compiledSetup,
   createOwner,
   disposeOwner,
@@ -216,14 +217,41 @@ export const useEffect = (
 export { ref, shallowRef }
 
 export const _$compiledBindUseRef = (element: Element, readRef: () => unknown): void => {
-  const target = readRef()
-  if (typeof target === 'function') {
-    const cleanup = target(element)
-    if (typeof cleanup === 'function') onOwnerCleanup(cleanup)
-  } else if (target && typeof target === 'object' && 'current' in target) {
-    ;(target as { current: unknown }).current = element
-    onOwnerCleanup(() => {
-      ;(target as { current: unknown }).current = null
-    })
+  let current: unknown
+  let release: (() => void) | undefined
+  let disposed = false
+
+  const detach = () => {
+    const cleanup = release
+    release = undefined
+    if (cleanup) untrack(cleanup)
   }
+
+  let binding: ReturnType<typeof _$compiledRenderEffect> | undefined
+  onOwnerCleanup(() => {
+    disposed = true
+    binding?.dispose()
+    detach()
+  })
+  binding = _$compiledRenderEffect(() => {
+    const target = readRef()
+    if (Object.is(target, current)) return
+    current = target
+    detach()
+    if (disposed) return
+    untrack(() => {
+      if (typeof target === 'function') {
+        const cleanup = target(element)
+        release = typeof cleanup === 'function' ? () => cleanup() : () => target(null)
+      } else if (target && typeof target === 'object' && 'current' in target) {
+        target.current = element
+        release = () => {
+          target.current = null
+        }
+      }
+      if (disposed) detach()
+    })
+  })
+  // The initial callback can synchronously dispose its owner.
+  if (disposed) binding.dispose()
 }
