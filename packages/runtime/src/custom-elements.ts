@@ -479,6 +479,8 @@ export function useCustomElement<P = Record<string, unknown>>(
   }
 
   const unmountHost = (host: HTMLElement) => {
+    getObserver(host)?.disconnect()
+    setObserver(host, null)
     const propsVersion = propsVersionByHost.get(host)
     pendingPropsVersionHosts.delete(host)
     getApp(host)?.unmount()
@@ -494,7 +496,6 @@ export function useCustomElement<P = Record<string, unknown>>(
     if (typeof MutationObserver !== 'function') {
       return
     }
-    getObserver(host)?.disconnect()
     const observer = new MutationObserver(records => {
       if (records.length > 0 && records.every(shouldIgnoreAttributeMutation)) {
         return
@@ -508,7 +509,13 @@ export function useCustomElement<P = Record<string, unknown>>(
   return class RueElement extends HTMLElement implements RueCustomElement<P> {
     constructor() {
       super()
-      setPropsBag<P>(this, null)
+      const ownProps = Object.getOwnPropertyDescriptor(this, 'props')
+      if (ownProps?.configurable && 'value' in ownProps) {
+        Reflect.deleteProperty(this, 'props')
+        setPropsBag<P>(this, ownProps.value)
+      } else {
+        setPropsBag<P>(this, null)
+      }
     }
 
     get props() {
@@ -527,13 +534,15 @@ export function useCustomElement<P = Record<string, unknown>>(
     connectedCallback() {
       pendingDisconnectByHost.delete(this)
       if (getApp(this)) {
-        if (!getObserver(this)) {
-          startObserver(this)
-        }
         return
       }
-      mountHost(this)
       startObserver(this)
+      try {
+        mountHost(this)
+      } catch (error) {
+        unmountHost(this)
+        throw error
+      }
     }
 
     disconnectedCallback() {
@@ -547,8 +556,6 @@ export function useCustomElement<P = Record<string, unknown>>(
         if (this.isConnected) {
           return
         }
-        getObserver(this)?.disconnect()
-        setObserver(this, null)
         unmountHost(this)
       })
     }

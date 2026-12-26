@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { useCustomElement } from '../src/custom-elements'
+import { useCustomElement, useHost } from '../src/custom-elements'
 import { setReactiveScheduling } from '../src/runtime-core/compiled'
 import { compileComponent } from './compiled-component-test-utils'
 import { resolveCompilerCapability } from './compiler-capability-test-runtime'
@@ -30,6 +30,56 @@ function evaluateFixture(source: string, extra: Record<string, unknown> = {}) {
 afterEach(() => {
   setReactiveScheduling('frame')
   document.body.replaceChildren()
+})
+
+describe('custom element initial props', () => {
+  it('adopts props written before registration and accepts later assignments', async () => {
+    const tag = uniqueTag('ce-early-props')
+    const el = Object.assign(document.createElement(tag), {
+      props: { label: 'early', enabled: false },
+    })
+    el.setAttribute('label', 'attribute')
+    document.body.append(el)
+    const mod = evaluateFixture(
+      `export const View = props => <b>{props.label}:{typeof props.enabled}</b>`,
+    )
+    customElements.define(tag, useCustomElement(mod.View))
+    await flush()
+    const label = el.shadowRoot!.querySelector('b')!
+    expect(label.textContent).toBe('early:boolean')
+    el.props = { label: 'later', enabled: true }
+    await flush()
+    expect(label.textContent).toBe('later:boolean')
+  })
+
+  it.each([true, false])(
+    'observes mount-time and later host writes with shadowRoot=%s',
+    async shadowRoot => {
+      const mod = evaluateFixture(
+        `
+      import { onMounted, useHost } from '@rue-js/rue'
+      export const View = props => {
+        const host = useHost()
+        onMounted(() => host.setAttribute('label', 'mounted'))
+        return <b>{props.label}</b>
+      }
+    `,
+        { useHost },
+      )
+      const Element = useCustomElement(mod.View, { shadowRoot })
+      customElements.define(uniqueTag('ce-mounted-label'), Element)
+      const el = new Element()
+      el.setAttribute('label', 'initial')
+      await flush()
+      document.body.append(el)
+      await flush()
+      const label = (el.shadowRoot ?? el).querySelector('b')!
+      expect(label.textContent).toBe('mounted')
+      el.setAttribute('label', 'later')
+      await flush()
+      expect(label.textContent).toBe('later')
+    },
+  )
 })
 
 describe('custom elements DOM move preservation and light-DOM style isolation', () => {

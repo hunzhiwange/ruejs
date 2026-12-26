@@ -40,8 +40,8 @@
   - **`nonce`**：如果提供，会写到注入的 `<style>` 标签上。
 
   自定义元素实例的 props 目前通过两条路径传入：
-  - 宿主属性会被读取并按 kebab-case -> camelCase 转成字符串 props。
-  - 宿主实例上的 `props` 对象可用于传递非字符串值，例如 `el.props = { count: 1 }`。
+  - 宿主属性会被读取并按 kebab-case -> camelCase 转成字符串 props。在组件的 `onMounted` 中修改宿主属性也会同步到组件。
+  - 宿主实例上的 `props` 对象可用于传递非字符串值，例如 `el.props = { count: 1 }`。在 `customElements.define()` 注册前也可以这样赋值。元素升级时，Rue 会接管这个可配置的自有数据属性；首次渲染使用已写入的值，后续赋值仍会触发更新。
   - Rue 渲染自定义元素时，`props`、`__rue_slots` 以及对象 / 函数值会作为 DOM property 写入，适合传递复杂数据与 scoped slot 函数。
   - 更新后的值会被同步到同一个响应式 props 容器中，组件子树会按普通 Rue 响应式更新重新渲染，而不是整棵重挂载。
 
