@@ -183,7 +183,7 @@ async function encodeValue(
   options: {
     extraOptions?: RenderExtraOptions
     onError?: RenderOptions['onError']
-    seen: WeakSet<object>
+    seen: Set<object>
   },
 ): Promise<EncodedValue> {
   let resolved = await resolveRenderable(value)
@@ -255,7 +255,18 @@ async function encodeValue(
 
   try {
     if (Array.isArray(resolved)) {
-      return Promise.all(resolved.map(item => encodeValue(item, options)))
+      return await Promise.all(
+        resolved.map(item =>
+          encodeValue(
+            item,
+            resolved.length > 1 &&
+              item !== null &&
+              (typeof item === 'object' || typeof item === 'function')
+              ? { ...options, seen: new Set(options.seen) }
+              : options,
+          ),
+        ),
+      )
     }
 
     if (!isPlainObject(resolved)) {
@@ -306,7 +317,7 @@ async function encodeServerReference(
   options: {
     extraOptions?: RenderExtraOptions
     onError?: RenderOptions['onError']
-    seen: WeakSet<object>
+    seen: Set<object>
   },
 ): Promise<EncodedToken> {
   const token: EncodedToken = {
@@ -549,7 +560,7 @@ export function renderRuePayloadToReadableStream<T>(
           value: await encodeValue(data, {
             extraOptions,
             onError: options?.onError,
-            seen: new WeakSet(),
+            seen: new Set(),
           }),
         }
         controller.enqueue(textEncoder.encode(`${JSON.stringify(header)}\n`))

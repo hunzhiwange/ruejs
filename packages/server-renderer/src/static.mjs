@@ -690,7 +690,7 @@ const injectStaticClientEntries = (html, entries) => {
 
   const block = tags.map(tag => `    ${tag}`).join('\n')
   return /<\/head\s*>/i.test(html)
-    ? html.replace(/<\/head\s*>/i, `${block}\n  </head>`)
+    ? html.replace(/<\/head\s*>/i, () => `${block}\n  </head>`)
     : `${html}\n${tags.join('\n')}`
 }
 
@@ -712,7 +712,10 @@ export const stripStaticClientRuntime = (html, clientRuntimeAssets) => {
 }
 
 export const createStaticRouteHtml = (template, appHtml, options = {}) => {
-  const html = String(template).replace('<div id="app"></div>', `<div id="app">${appHtml}</div>`)
+  const html = String(template).replace(
+    '<div id="app"></div>',
+    () => `<div id="app">${appHtml}</div>`,
+  )
 
   if ('clientMode' in options || 'clientModes' in options || 'clientEntries' in options) {
     const clientEntries = normalizeStaticClientEntries(options.clientEntries)
