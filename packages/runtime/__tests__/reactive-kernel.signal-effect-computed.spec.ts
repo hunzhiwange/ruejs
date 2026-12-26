@@ -265,11 +265,10 @@ describe('runtime TypeScript Signal and Effect', () => {
 
     expect(events).toHaveLength(2)
     await runtime.nextTick()
-    expect(events).toHaveLength(4)
+    expect(events).toHaveLength(3)
     expect(events[0]?.startsWith('outer:')).toBe(true)
     expect(events[1]?.startsWith('inner:')).toBe(true)
     expect(events[2]?.startsWith('outer:')).toBe(true)
-    expect(events[3]?.startsWith('inner:')).toBe(true)
     expect(runtime.currentEffectId).toBeUndefined()
     inner?.dispose()
     outer.dispose()

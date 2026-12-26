@@ -218,24 +218,30 @@ function effectValidate(storage: ReactiveEffectRuntimeStorage, record: EffectRec
   const isComputed = record[EffectField.Computed] !== undefined
   if (!graphCore.graphNodeNeedsUpdate(storage.graph, node)) return !isComputed
 
-  const needsUpdate = graphCore.graphValidateSubscriber(
-    storage.graph,
-    node,
-    (computedNode, computedId) => effectRecomputePending(storage, computedNode, computedId),
-  )
+  try {
+    const needsUpdate = graphCore.graphValidateSubscriber(
+      storage.graph,
+      node,
+      (computedNode, computedId) => effectRecomputePending(storage, computedNode, computedId),
+    )
 
-  if (isComputed) {
-    if (needsUpdate) effectRunComputed(storage, record)
+    if (isComputed) {
+      if (needsUpdate) effectRunComputed(storage, record)
+      else graphCore.graphMarkNodeClean(storage.graph, node)
+      return false
+    }
+
+    if (!needsUpdate) {
+      graphCore.graphMarkNodeClean(storage.graph, node)
+      return false
+    }
+
+    return true
+  } catch (error) {
+    if (isComputed) graphCore.graphMarkNodeDirty(storage.graph, node)
     else graphCore.graphMarkNodeClean(storage.graph, node)
-    return false
+    throw error
   }
-
-  if (!needsUpdate) {
-    graphCore.graphMarkNodeClean(storage.graph, node)
-    return false
-  }
-
-  return true
 }
 export function effectRunEffect(storage: ReactiveEffectRuntimeStorage, id: number): void {
   const record = storage.effects.get(id)
@@ -458,8 +464,25 @@ function triggerDependencies(
     for (const effectId of graphCore.graphTriggerDependency(storage.graph, node, onComputed))
       effectIds.add(effectId)
   }
-  effectScheduleEffects(storage, [...effectIds], event)
-  if (pending !== undefined && pending.length > 0) flushScalarComputeds(storage, pending)
+  let hasError = false
+  let firstError: unknown
+  try {
+    effectScheduleEffects(storage, [...effectIds], event)
+  } catch (error) {
+    hasError = true
+    firstError = error
+  }
+  if (pending !== undefined && pending.length > 0) {
+    try {
+      flushScalarComputeds(storage, pending)
+    } catch (error) {
+      if (!hasError) {
+        hasError = true
+        firstError = error
+      }
+    }
+  }
+  if (hasError) throw firstError
 }
 let dispatchTrack = (_storage: ReactiveEffectRuntimeStorage, _node: ReactiveNodeId): boolean =>
   false
@@ -484,8 +507,25 @@ export function effectInvalidateComputed(
   const effectIds = graphCore.graphInvalidateComputed(storage.graph, node, computedNode =>
     collectScalarComputed(storage, computedNode, pending, seen),
   )
-  effectScheduleEffects(storage, effectIds, event)
-  if (pending.length > 0) flushScalarComputeds(storage, pending)
+  let hasError = false
+  let firstError: unknown
+  try {
+    effectScheduleEffects(storage, effectIds, event)
+  } catch (error) {
+    hasError = true
+    firstError = error
+  }
+  if (pending.length > 0) {
+    try {
+      flushScalarComputeds(storage, pending)
+    } catch (error) {
+      if (!hasError) {
+        hasError = true
+        firstError = error
+      }
+    }
+  }
+  if (hasError) throw firstError
 }
 export function effectRemoveReactiveNode(
   storage: ReactiveEffectRuntimeStorage,
@@ -574,33 +614,74 @@ export function effectScheduleEffects(
   effectIds: readonly number[],
   event?: ReactiveTriggerEvent,
 ): void {
+  let hasError = false
+  let firstError: unknown
+  const recordError = (error: unknown): void => {
+    if (!hasError) {
+      hasError = true
+      firstError = error
+    }
+  }
+
   for (const id of effectIds) {
     const record = storage.effects.get(id)
     if (record === undefined) continue
     if (record[EffectField.Computed] !== undefined) {
-      storage.invalidate?.(record[EffectField.Node], event)
+      try {
+        storage.invalidate?.(record[EffectField.Node], event)
+      } catch (error) {
+        recordError(error)
+      }
       continue
     }
 
     if (event !== undefined) {
-      record[EffectField.OnTrigger]?.({ ...event, effect: id })
-      storage.onRenderTriggered?.(
-        id,
-        {
-          ...event,
-          effect: id,
-        },
-        record[EffectField.Owner],
-      )
+      const onTrigger = record[EffectField.OnTrigger]
+      if (onTrigger !== undefined) {
+        try {
+          onTrigger({ ...event, effect: id })
+        } catch (error) {
+          recordError(error)
+        }
+      }
+      const onRenderTriggered = storage.onRenderTriggered
+      if (onRenderTriggered !== undefined && storage.effects.has(id)) {
+        try {
+          onRenderTriggered(
+            id,
+            {
+              ...event,
+              effect: id,
+            },
+            record[EffectField.Owner],
+          )
+        } catch (error) {
+          recordError(error)
+        }
+      }
+      if (!storage.effects.has(id)) continue
     }
 
     if (record[EffectField.Scheduler] !== undefined) {
       schedulerCore.schedulerCancel(storage.scheduler, id)
-      record[EffectField.Scheduler](record[EffectField.Runner])
+      try {
+        record[EffectField.Scheduler](record[EffectField.Runner])
+      } catch (error) {
+        recordError(error)
+        if (graphCore.graphNodeNeedsUpdate(storage.graph, record[EffectField.Node])) {
+          graphCore.graphMarkNodeClean(storage.graph, record[EffectField.Node])
+        }
+      }
     } else {
-      schedulerCore.schedulerSchedule(storage.scheduler, id, record[EffectField.Runner])
+      try {
+        schedulerCore.schedulerSchedule(storage.scheduler, id, record[EffectField.Runner])
+      } catch (error) {
+        recordError(error)
+      }
     }
   }
+
+  if (hasError) throw firstError
 }
 export function effectCaptureError(
   storage: ReactiveEffectRuntimeStorage,

@@ -133,7 +133,11 @@ export function schedulerEnqueue(
 export function schedulerLeaveOutermostBatch(storage: ReactiveSchedulerStorage): void {
   // The current drain owns follow-up jobs. Re-entering it from a props batch
   // can run a list patch while its child is still tracking the previous row.
-  if (storage.flushing || storage.pending.size === 0) return
+  if (storage.flushing) return
+  if (storage.pending.size === 0) {
+    if (storage.flushPromise !== undefined) schedulerFinishFlush(storage)
+    return
+  }
   if (storage.state.schedulingMode === 'sync') schedulerDrain(storage)
   else schedulerScheduleDefaultDrain(storage)
 }
@@ -179,6 +183,7 @@ export function schedulerDrain(storage: ReactiveSchedulerStorage): void {
   }
 
   storage.flushing = true
+  let hasError = false
   let firstError: unknown
   while (storage.pending.size > 0) {
     const ids = [...storage.pending.keys()]
@@ -189,14 +194,17 @@ export function schedulerDrain(storage: ReactiveSchedulerStorage): void {
       try {
         schedulerRunJob(storage, id, run)
       } catch (error) {
-        firstError ??= error
+        if (!hasError) {
+          hasError = true
+          firstError = error
+        }
       }
     }
   }
 
   schedulerFinishFlush(storage)
 
-  if (firstError !== undefined) throw firstError
+  if (hasError) throw firstError
 }
 function schedulerRunJob(
   storage: ReactiveSchedulerStorage,
