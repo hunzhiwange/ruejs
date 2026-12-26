@@ -10,6 +10,12 @@ const handlers = new Map<CompiledOwner, Set<ErrorCapturedHook>>()
 const globalHandlers = new Set<ErrorCapturedHook>()
 // Nested mount frames report a failure once; independent mounts remain independent.
 const reported = new Set<unknown>()
+
+export const isSuspenseThenable = (error: unknown): error is PromiseLike<unknown> =>
+  error !== null &&
+  (typeof error === 'object' || typeof error === 'function') &&
+  typeof (error as PromiseLike<unknown>).then === 'function'
+
 const reportErrorToConsole = (error: unknown): void => {
   try {
     let message: string
@@ -75,14 +81,33 @@ export const dispatchComponentError = (
   owner: CompiledOwner,
   info: string,
 ): boolean => {
+  if (isSuspenseThenable(error)) return false
   if (reported.has(error)) return false
   for (let parent = getOwnerParent(owner); parent !== undefined; parent = getOwnerParent(parent)) {
-    for (const handler of handlers.get(parent) ?? []) {
-      if (handler(error, owner, info) === false) return true
+    const callbacks = handlers.get(parent)
+    if (!callbacks) continue
+    for (const handler of Array.from(callbacks)) {
+      try {
+        if (handler(error, owner, info) === false) return true
+      } catch (handlerError) {
+        if (!isSuspenseThenable(handlerError) && !Object.is(handlerError, error)) {
+          dispatchComponentError(handlerError, parent, 'errorCaptured hook')
+        }
+      }
     }
   }
+  if (reported.has(error)) return false
   reported.add(error)
-  for (const handler of globalHandlers) handler(error, owner, info)
+  for (const handler of Array.from(globalHandlers)) {
+    try {
+      handler(error, owner, info)
+    } catch (handlerError) {
+      if (!isSuspenseThenable(handlerError) && !reported.has(handlerError)) {
+        reported.add(handlerError)
+        reportErrorToConsole(handlerError)
+      }
+    }
+  }
   reportErrorToConsole(error)
   return false
 }

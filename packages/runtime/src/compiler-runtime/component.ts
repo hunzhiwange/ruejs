@@ -3,7 +3,9 @@ import {
   createOwner,
   disposeOwner,
   renderEffect as effect,
+  getCurrentOwner,
   onOwnerCleanup,
+  registerOwnerLifecycle,
   runWithOwner,
   runOwnerLifecycle,
   setOwnerEffectBoundary,
@@ -14,7 +16,11 @@ import { _$compiledRoot, type BlockRecord } from './block'
 import { createComment, appendChild, createDocumentFragment } from './dom.browser'
 import { createCompiledProps } from './props'
 import type { BlockFactory } from './block-factory'
-import { dispatchComponentError, withComponentErrorScope } from './component-errors'
+import {
+  dispatchComponentError,
+  isSuspenseThenable,
+  withComponentErrorScope,
+} from './component-errors'
 
 export { _$compiledBranch, _$compiledBranchAt } from './block'
 export type { CompiledBranchFactory, CompiledBranchCase } from './block'
@@ -39,6 +45,15 @@ export type CompiledComponentFactory<Props = Record<string, unknown>> = (
   owner: CompiledOwner,
 ) => BlockRecord | null | undefined
 
+type PendingMountedTask = () => void
+let activeMountBatch: PendingMountedTask[] | null = null
+
+const flushMountBatch = (pending: PendingMountedTask[]): void => {
+  if (activeMountBatch === pending) activeMountBatch = null
+  const queue = pending.splice(0)
+  for (const run of queue) run()
+}
+
 /** Setup runs once; explicit props operations subscribe at the key level. */
 export const _$mountCompiledComponent = <Props extends object>(
   parent: ParentNode,
@@ -51,25 +66,69 @@ export const _$mountCompiledComponent = <Props extends object>(
     let block: BlockRecord | undefined
     let mounted = false
     let disposed = false
+    let updateScheduled = false
     const cleanup = () => {
       if (disposed) return
       disposed = true
+      updateScheduled = false
       try {
         block?.dispose()
       } finally {
         disposeOwner(owner)
       }
     }
+    const flushComponentUpdate = () => {
+      if (!updateScheduled) return
+      updateScheduled = false
+      if (disposed) return
+      withComponentErrorScope(() => {
+        try {
+          runOwnerLifecycle(owner, 'updated')
+        } catch (error) {
+          if (isSuspenseThenable(error)) throw error
+          dispatchComponentError(error, owner, 'component updated')
+        }
+      })
+    }
+    const beginComponentUpdate = () => {
+      if (updateScheduled || disposed) return
+      updateScheduled = true
+      try {
+        runOwnerLifecycle(owner, 'beforeUpdate')
+      } catch (error) {
+        updateScheduled = false
+        throw error
+      }
+      Promise.resolve().then(flushComponentUpdate)
+    }
+    const runMounted = () => {
+      if (disposed) return
+      withComponentErrorScope(() => {
+        try {
+          mounted = true
+          runOwnerLifecycle(owner, 'mounted')
+        } catch (error) {
+          if (isSuspenseThenable(error)) throw error
+          if (!dispatchComponentError(error, owner, 'component mount')) throw error
+          cleanup()
+        }
+      })
+    }
     onOwnerCleanup(cleanup)
     registerCleanup?.(cleanup)
+    const ownedBatch = activeMountBatch === null ? (activeMountBatch = []) : null
     try {
-      return (
+      const first =
         runWithOwner(owner, () => {
           setOwnerEffectBoundary(owner, run =>
             withComponentErrorScope(() => {
               try {
+                if (mounted && !disposed && getCurrentOwner() !== owner) {
+                  beginComponentUpdate()
+                }
                 run()
               } catch (error) {
+                if (isSuspenseThenable(error)) throw error
                 const captured = dispatchComponentError(error, owner, 'component effect')
                 if (!mounted && !captured) throw error
               }
@@ -92,8 +151,6 @@ export const _$mountCompiledComponent = <Props extends object>(
               _$compiledRoot(() => [null, null])
             runOwnerLifecycle(owner, 'beforeMount')
             block.__rue_compiled_mount(parent)
-            runOwnerLifecycle(owner, 'mounted')
-            mounted = true
             let initial = true
             effect(() => {
               const next = readProps()
@@ -101,25 +158,33 @@ export const _$mountCompiledComponent = <Props extends object>(
                 initial = false
                 return
               }
-              runOwnerLifecycle(owner, 'beforeUpdate')
-              try {
-                batch(() => {
-                  props.update(next)
-                  slots.update(untrack(readSlots))
-                })
-              } finally {
-                runOwnerLifecycle(owner, 'updated')
-              }
+              beginComponentUpdate()
+              batch(() => {
+                props.update(next)
+                slots.update(untrack(readSlots))
+              })
             })
+            if (activeMountBatch !== null) activeMountBatch.push(runMounted)
+            else runMounted()
           } catch (error) {
+            if (isSuspenseThenable(error)) throw error
             if (!dispatchComponentError(error, owner, 'component mount')) throw error
             cleanup()
             return null
           }
           return block.first
         }) ?? null
-      )
+      if (ownedBatch !== null) flushMountBatch(ownedBatch)
+      return first
     } catch (error) {
+      if (ownedBatch !== null) {
+        if (activeMountBatch === ownedBatch) activeMountBatch = null
+        ownedBatch.length = 0
+      }
+      if (isSuspenseThenable(error)) {
+        cleanup()
+        throw error
+      }
       const captured = dispatchComponentError(error, owner, 'component setup')
       cleanup()
       if (captured) return null
@@ -137,7 +202,23 @@ export const _$compiledComponent = <Props extends object>(
     const staging = createDocumentFragment(parent)
     const first = createComment('rue:component')
     appendChild(staging, first)
-    _$mountCompiledComponent(staging, factory, readProps)
+    const ownedBatch = activeMountBatch === null ? (activeMountBatch = []) : null
+    if (ownedBatch !== null) {
+      onOwnerCleanup(() => {
+        if (activeMountBatch === ownedBatch) activeMountBatch = null
+        ownedBatch.length = 0
+      })
+      registerOwnerLifecycle('mounted', () => flushMountBatch(ownedBatch))
+    }
+    try {
+      _$mountCompiledComponent(staging, factory, readProps)
+    } catch (error) {
+      if (ownedBatch !== null) {
+        if (activeMountBatch === ownedBatch) activeMountBatch = null
+        ownedBatch.length = 0
+      }
+      throw error
+    }
     const last = createComment('/rue:component')
     appendChild(staging, last)
     return [first, last]
