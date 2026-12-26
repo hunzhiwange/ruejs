@@ -10,7 +10,7 @@ import { getCurrentAppTarget } from '@rue-js/rue/internal/app'
  * - install/attachRouter 把 Router 绑定到当前容器，同时维护一个进程级活动 Router。
  * - RouterView 依据 matched 链和嵌套深度渲染组件，RouterLink 则提供声明式导航入口。
  */
-import { type FC, createContext, signal, onUnmounted, useContext } from '@rue-js/rue'
+import { type FC, batch, createContext, signal, onUnmounted, useContext } from '@rue-js/rue'
 import { _$compiledComponent, type CompiledComponentFactory } from '@rue-js/rue/internal/component'
 import { _$compiledRoot, _$mountCompiledSlotFactory } from '@rue-js/rue/internal/block'
 import { _$keepAlive } from '@rue-js/rue/internal/keepalive'
@@ -347,15 +347,8 @@ type NavigationResolution =
 
 /** 等待底层 history 通知回流的导航事务。 */
 type PendingNavigation = {
-  id: number
-  path: string
   href: string
-  route: Route
-  from: Route
-  notify: boolean
-  navigationType: NavigationLifecycleType
-  manageFocus: boolean
-  resolve?: (result: NavigationFailure | undefined) => void
+  settle: () => void
 }
 
 const resolveRecordParams = (
@@ -1236,7 +1229,31 @@ export const createRouter = (options: RouterOptions): Router => {
     dispatchAfterNavigation({ to, from, type: navigationType, failure })
   }
 
-  const isStaleNavigation = (requestId: number) => requestId !== navigationRequestId
+  const isStaleNavigation = (requestId: number) => disposed || requestId !== navigationRequestId
+
+  const disposeListeners = new Set<() => void>()
+  const untilDisposed = <T,>(work: Promise<T>): Promise<T> =>
+    new Promise((resolve, reject) => {
+      const cancel = () => reject(new Error('Router disposed'))
+      if (disposed) cancel()
+      else disposeListeners.add(cancel)
+      work.then(
+        value => {
+          disposeListeners.delete(cancel)
+          resolve(value)
+        },
+        error => {
+          disposeListeners.delete(cancel)
+          reject(error)
+        },
+      )
+    })
+
+  const cancelNavigation = (to: Route, from: Route, type: NavigationLifecycleType) => {
+    const failure = createNavigationFailure(NavigationFailureType.cancelled, to, from)
+    finishNavigation(to, from, type, failure)
+    return failure
+  }
 
   const resolveGuardDecision = (result: NavigationGuardResult, to: Route): GuardDecision => {
     // 守卫返回值在这里收敛成四类控制流：放行、取消、重定向或错误。
@@ -1265,7 +1282,7 @@ export const createRouter = (options: RouterOptions): Router => {
     for (let i = 0; i < guards.length; i++) {
       let result: NavigationGuardResult
       try {
-        result = await guards[i](to, from)
+        result = await untilDisposed(Promise.resolve(guards[i](to, from)))
       } catch (error) {
         if (isStaleNavigation(requestId)) {
           return { kind: 'cancelled' }
@@ -1296,7 +1313,7 @@ export const createRouter = (options: RouterOptions): Router => {
 
       let result: NavigationGuardResult
       try {
-        result = await record.beforeEnter(to, from)
+        result = await untilDisposed(Promise.resolve(record.beforeEnter(to, from)))
       } catch (error) {
         if (isStaleNavigation(requestId)) {
           return { kind: 'cancelled' }
@@ -1321,99 +1338,10 @@ export const createRouter = (options: RouterOptions): Router => {
   const resolveNavigation = (
     rawPath: RouteLocationRaw,
     from: Route,
-    requestId: number,
+    requestId?: number,
     redirectDepth = 0,
-  ): Promise<NavigationResolution> => {
-    const execute = async (): Promise<NavigationResolution> => {
-      // 一次导航解析包括：位置归一化、路由匹配、redirect 解析和守卫执行。
-      if (redirectDepth > 20) {
-        const href =
-          typeof rawPath === 'string' ? normalizeRouteLocationHref(rawPath) : currentPath.get()
-        return {
-          kind: 'error',
-          path:
-            typeof rawPath === 'string' ? normalizeRouteLocationPath(rawPath) : currentPath.get(),
-          href,
-          route: from,
-          error: new Error('Too many redirects while navigating to ' + String(rawPath)),
-        }
-      }
-
-      let location: { path: string; href: string }
-      try {
-        location = resolveLocation(rawPath)
-      } catch (error) {
-        return {
-          kind: 'error',
-          path: currentPath.get(),
-          href: currentPath.get(),
-          route: null,
-          error: toNavigationError(error),
-        }
-      }
-
-      let targetRoute: Route
-      try {
-        targetRoute = match(location.path)
-      } catch (error) {
-        return {
-          kind: 'error',
-          path: location.path,
-          href: location.href,
-          route: null,
-          error: toNavigationError(error),
-        }
-      }
-      const redirect = resolveRouteRedirect(targetRoute)
-      if (redirect.kind === 'redirect') {
-        return resolveNavigation(redirect.href, from, requestId, redirectDepth + 1)
-      }
-
-      if (redirect.kind === 'error') {
-        return {
-          kind: 'error',
-          path: location.path,
-          href: location.href,
-          route: targetRoute,
-          error: redirect.error,
-        }
-      }
-
-      const decision = await runBeforeGuards(targetRoute, from, requestId)
-
-      if (decision.kind === 'redirect') {
-        return resolveNavigation(decision.href, from, requestId, redirectDepth + 1)
-      }
-
-      if (decision.kind === 'abort') {
-        return { kind: 'abort', path: location.path, href: location.href, route: targetRoute }
-      }
-
-      if (decision.kind === 'cancelled') {
-        return { kind: 'cancelled', path: location.path, href: location.href, route: targetRoute }
-      }
-
-      if (decision.kind === 'error') {
-        return {
-          kind: 'error',
-          path: location.path,
-          href: location.href,
-          route: targetRoute,
-          error: decision.error,
-        }
-      }
-
-      return { kind: 'allow', path: location.path, href: location.href, route: targetRoute }
-    }
-
-    return execute()
-  }
-
-  const resolveNavigationSync = (
-    rawPath: RouteLocationRaw,
-    from: Route,
-    redirectDepth = 0,
-  ): NavigationResolution => {
+    beforeNavigate?: (to: Route) => void,
+  ): Awaitable<NavigationResolution> => {
     if (redirectDepth > 20) {
       const href =
         typeof rawPath === 'string' ? normalizeRouteLocationHref(rawPath) : currentPath.get()
@@ -1430,6 +1358,7 @@ export const createRouter = (options: RouterOptions): Router => {
     try {
       location = resolveLocation(rawPath)
     } catch (error) {
+      beforeNavigate?.(null)
       return {
         kind: 'error',
         path: currentPath.get(),
@@ -1443,6 +1372,7 @@ export const createRouter = (options: RouterOptions): Router => {
     try {
       targetRoute = match(location.path)
     } catch (error) {
+      beforeNavigate?.(null)
       return {
         kind: 'error',
         path: location.path,
@@ -1451,9 +1381,16 @@ export const createRouter = (options: RouterOptions): Router => {
         error: toNavigationError(error),
       }
     }
+    beforeNavigate?.(targetRoute)
+    const target = { ...location, route: targetRoute }
+    if (requestId !== undefined && isStaleNavigation(requestId)) {
+      return { ...target, kind: 'cancelled' }
+    }
     const redirect = resolveRouteRedirect(targetRoute)
     if (redirect.kind === 'redirect') {
-      return resolveNavigationSync(redirect.href, from, redirectDepth + 1)
+      if (requestId !== undefined && isStaleNavigation(requestId))
+        return { ...target, kind: 'cancelled' }
+      return resolveNavigation(redirect.href, from, requestId, redirectDepth + 1)
     }
 
     if (redirect.kind === 'error') {
@@ -1466,7 +1403,16 @@ export const createRouter = (options: RouterOptions): Router => {
       }
     }
 
-    return { kind: 'allow', path: location.path, href: location.href, route: targetRoute }
+    if (requestId !== undefined && (beforeGuards.length || hasBeforeEnterGuards(targetRoute))) {
+      return runBeforeGuards(targetRoute, from, requestId).then<NavigationResolution>(decision => {
+        if (isStaleNavigation(requestId)) return { ...target, kind: 'cancelled' }
+        if (decision.kind === 'redirect') {
+          return resolveNavigation(decision.href, from, requestId, redirectDepth + 1)
+        }
+        return { ...target, ...decision }
+      })
+    }
+    return { ...target, kind: 'allow' }
   }
 
   const hasBeforeEnterGuards = (to: Route) =>
@@ -1485,69 +1431,75 @@ export const createRouter = (options: RouterOptions): Router => {
     navigationType: NavigationLifecycleType,
     manageFocus: boolean,
     requestId: number,
-  ): Promise<NavigationFailure | undefined> =>
-    runViewTransition(
-      () => {
-        if (isStaleNavigation(requestId)) {
-          const failure = createNavigationFailure(NavigationFailureType.cancelled, nextRoute, from)
-          finishNavigation(nextRoute, from, navigationType, failure)
-          return failure
-        }
-        // 状态提交集中在这里，保证 currentPath/route 和 afterEach 的顺序稳定。
+  ): Promise<NavigationFailure | undefined> => {
+    const update = () => {
+      if (isStaleNavigation(requestId)) {
+        return cancelNavigation(nextRoute, from, navigationType)
+      }
+      // 状态提交集中在这里，保证 currentPath/route 和 afterEach 的顺序稳定。
+      batch(() => {
+        committedHistoryHref = href
         currentPath.set(path)
         route.set(nextRoute)
-        committedHistoryHref = href
-        finishNavigation(nextRoute, from, navigationType)
-        scheduleNavigationPageLoad(
-          { to: nextRoute, from, type: navigationType },
-          manageFocus,
-          () => !disposed && route.get() === nextRoute,
-          () => scrollManager.scroll({ to: nextRoute, from, type: navigationType, href }),
-        )
-        return undefined
-      },
-      () => isStaleNavigation(requestId),
-    )
+      })
+      if (isStaleNavigation(requestId)) return cancelNavigation(nextRoute, from, navigationType)
+      finishNavigation(nextRoute, from, navigationType)
+      scheduleNavigationPageLoad(
+        { to: nextRoute, from, type: navigationType },
+        manageFocus,
+        () => !disposed && route.get() === nextRoute,
+        () => scrollManager.scroll({ to: nextRoute, from, type: navigationType, href }),
+      )
+      return undefined
+    }
+    if (!options.viewTransitions) return Promise.resolve(update())
+
+    // Disposal also settles a transition whose browser callback is still queued.
+    return new Promise((resolve, reject) => {
+      const commitOnce = () => {
+        if (!disposeListeners.delete(commitOnce)) return
+        try {
+          resolve(update())
+        } catch (error) {
+          reject(error)
+        }
+      }
+      disposeListeners.add(commitOnce)
+      void runViewTransition(commitOnce, () => isStaleNavigation(requestId)).catch(reject)
+    })
+  }
 
   const getCurrentHistoryHref = () => normalizeRouteLocationHref(options.history.location())
 
-  const settlePendingNavigation = () => {
-    // push/replace 先写入底层 history，再等待 listen 回调确认当前位置已经变化。
-    const nextPending = pendingNavigation
-    if (!nextPending) {
-      return false
+  // A history may notify synchronously, or leave confirmation to its caller.
+  // Keep the result local so a reentrant write cannot displace its promise.
+  const writeHistory = (
+    href: string,
+    method: 'push' | 'replace',
+    commit?: () => Promise<NavigationFailure | undefined>,
+  ) => {
+    let result: Promise<NavigationFailure | undefined> | undefined
+    const pending = {
+      href,
+      settle: () => {
+        result = commit?.()
+      },
     }
-
-    const currentLocation = normalizeRouteLocationPath(options.history.location())
-    if (!isSameRoutePath(currentLocation, nextPending.path)) {
-      return false
+    pendingNavigation = pending
+    try {
+      options.history[method](href)
+    } finally {
+      if (pendingNavigation === pending) pendingNavigation = null
     }
-
-    pendingNavigation = null
-
-    const commitPromise = nextPending.notify
-      ? commitNavigation(
-          nextPending.path,
-          nextPending.href,
-          nextPending.route,
-          nextPending.from,
-          nextPending.navigationType,
-          nextPending.manageFocus,
-          nextPending.id,
-        )
-      : Promise.resolve(undefined)
-
-    void commitPromise.then(result => nextPending.resolve?.(result))
-    return true
+    return result ?? commit?.()
   }
 
-  const rollbackHistory = (
-    rollbackHref: string,
-    from: Route,
-    requestId: number,
-    delta?: number,
-  ) => {
-    if (!rollbackHref || isSameRouteHref(getCurrentHistoryHref(), rollbackHref)) {
+  const rollbackHistory = (rollbackHref: string, requestId: number, delta?: number) => {
+    if (
+      isStaleNavigation(requestId) ||
+      !rollbackHref ||
+      isSameRouteHref(getCurrentHistoryHref(), rollbackHref)
+    ) {
       return
     }
 
@@ -1561,58 +1513,7 @@ export const createRouter = (options: RouterOptions): Router => {
       return
     }
 
-    pendingNavigation = {
-      id: requestId,
-      path: from?.path ?? normalizeRouteLocationPath(rollbackHref),
-      href: rollbackHref,
-      route: from,
-      from,
-      notify: false,
-      navigationType: 'pop',
-      manageFocus: false,
-    }
-    options.history.push(rollbackHref)
-    settlePendingNavigation()
-  }
-
-  const commitHistoryNavigation = (
-    href: string,
-    path: string,
-    nextRoute: Route,
-    from: Route,
-    requestId: number,
-    method: 'push' | 'replace',
-    manageFocus: boolean,
-  ) => {
-    const navigationPromise = new Promise<NavigationFailure | undefined>(resolve => {
-      pendingNavigation = {
-        id: requestId,
-        path,
-        href,
-        route: nextRoute,
-        from,
-        notify: true,
-        navigationType: method,
-        manageFocus,
-        resolve,
-      }
-    })
-
-    options.history[method](href)
-
-    if (pendingNavigation?.id === requestId) {
-      settlePendingNavigation()
-    }
-
-    if (pendingNavigation?.id === requestId) {
-      const unresolvedPending = pendingNavigation
-      pendingNavigation = null
-      void commitNavigation(path, href, nextRoute, from, method, manageFocus, requestId).then(
-        result => unresolvedPending.resolve?.(result),
-      )
-    }
-
-    return navigationPromise
+    writeHistory(rollbackHref, 'push')
   }
 
   const runNavigate = async (
@@ -1621,68 +1522,21 @@ export const createRouter = (options: RouterOptions): Router => {
   ): Promise<NavigationFailure | undefined> => {
     // 编程式导航先解析和跑守卫，只有 allow 后才委托给 history 修改地址。
     const from = route.get()
+    if (disposed) return createNavigationFailure(NavigationFailureType.cancelled, null, from)
     const requestId = ++navigationRequestId
     const manageFocus = shouldManageNavigationFocus()
     scrollManager.save(committedHistoryHref)
-    let lifecycleTarget: Route = null
-    try {
-      lifecycleTarget = match(resolveLocation(rawPath).path)
-    } catch {}
-    dispatchBeforeNavigation({ to: lifecycleTarget, from, type: method })
-
-    if (beforeGuards.length === 0) {
-      const syncResolution = resolveNavigationSync(rawPath, from)
-      const canCommitSync =
-        syncResolution.kind !== 'allow' ||
-        (!hasBeforeEnterGuards(syncResolution.route) &&
-          !hasPendingLazyRouteComponents(syncResolution.route))
-
-      if (canCommitSync) {
-        if (syncResolution.kind === 'error') {
-          finishNavigation(syncResolution.route, from, method, syncResolution.error)
-          throw syncResolution.error
-        }
-
-        if (
-          isSameRoutePath(syncResolution.path, currentPath.get()) &&
-          isSameRouteHref(syncResolution.href, getCurrentHistoryHref())
-        ) {
-          const failure = createNavigationFailure(
-            NavigationFailureType.duplicated,
-            syncResolution.route,
-            from,
-          )
-          finishNavigation(syncResolution.route, from, method, failure)
-          return failure
-        }
-
-        return commitHistoryNavigation(
-          syncResolution.href,
-          syncResolution.path,
-          syncResolution.route,
-          from,
-          requestId,
-          method,
-          manageFocus,
-        )
-      }
+    const target = resolveNavigation(rawPath, from, requestId, 0, to => {
+      dispatchBeforeNavigation({ to, from, type: method })
+    })
+    const resolution = target instanceof Promise ? await target : target
+    if (resolution.kind === 'cancelled' || isStaleNavigation(requestId)) {
+      return cancelNavigation(resolution.route, from, method)
     }
-
-    const resolution = await resolveNavigation(rawPath, from, requestId)
 
     if (resolution.kind === 'error') {
       finishNavigation(resolution.route, from, method, resolution.error)
       throw resolution.error
-    }
-
-    if (resolution.kind === 'cancelled') {
-      const failure = createNavigationFailure(
-        NavigationFailureType.cancelled,
-        resolution.route,
-        from,
-      )
-      finishNavigation(resolution.route, from, method, failure)
-      return failure
     }
 
     if (resolution.kind === 'abort') {
@@ -1704,40 +1558,28 @@ export const createRouter = (options: RouterOptions): Router => {
       return failure
     }
 
-    try {
-      await loadRouteComponents(resolution.route)
-    } catch (error) {
-      if (isStaleNavigation(requestId)) {
-        const failure = createNavigationFailure(
-          NavigationFailureType.cancelled,
-          resolution.route,
-          from,
-        )
-        finishNavigation(resolution.route, from, method, failure)
-        return failure
+    if (hasPendingLazyRouteComponents(resolution.route)) {
+      try {
+        await untilDisposed(loadRouteComponents(resolution.route))
+      } catch (error) {
+        if (isStaleNavigation(requestId)) return cancelNavigation(resolution.route, from, method)
+        const navError = toNavigationError(error)
+        finishNavigation(resolution.route, from, method, navError)
+        throw navError
       }
-      const navError = toNavigationError(error)
-      finishNavigation(resolution.route, from, method, navError)
-      throw navError
-    }
-    if (isStaleNavigation(requestId)) {
-      const failure = createNavigationFailure(
-        NavigationFailureType.cancelled,
-        resolution.route,
-        from,
-      )
-      finishNavigation(resolution.route, from, method, failure)
-      return failure
+      if (isStaleNavigation(requestId)) return cancelNavigation(resolution.route, from, method)
     }
 
-    return commitHistoryNavigation(
-      resolution.href,
-      resolution.path,
-      resolution.route,
-      from,
-      requestId,
-      method,
-      manageFocus,
+    return writeHistory(resolution.href, method, () =>
+      commitNavigation(
+        resolution.path,
+        resolution.href,
+        resolution.route,
+        from,
+        method,
+        manageFocus,
+        requestId,
+      ),
     )
   }
 
@@ -1745,8 +1587,9 @@ export const createRouter = (options: RouterOptions): Router => {
     rawPath: RouteLocationRaw,
     method: 'push' | 'replace',
   ): Promise<NavigationFailure | undefined> => {
+    const requestId = navigationRequestId + 1
     const task = runNavigate(rawPath, method)
-    trackReadyPromise(task)
+    if (requestId === navigationRequestId) trackReadyPromise(task)
     return task
   }
 
@@ -1758,7 +1601,7 @@ export const createRouter = (options: RouterOptions): Router => {
   const route = signal<Route>(matchRoute)
 
   const refreshRouteAfterPreload = (loadedRoute: Route) => {
-    if (!loadedRoute || route.get() !== loadedRoute) {
+    if (disposed || !loadedRoute || route.get() !== loadedRoute) {
       return
     }
 
@@ -1792,9 +1635,11 @@ export const createRouter = (options: RouterOptions): Router => {
     }
     const rawLocation = options.history.location()
     const rawHref = normalizeRouteLocationHref(rawLocation)
-    const p = normalizeRouteLocationPath(rawLocation)
 
-    if (settlePendingNavigation()) {
+    if (pendingNavigation && isSameRouteHref(rawHref, pendingNavigation.href)) {
+      const pending = pendingNavigation
+      pendingNavigation = null
+      pending.settle()
       return
     }
 
@@ -1804,20 +1649,23 @@ export const createRouter = (options: RouterOptions): Router => {
       return
     }
 
+    const requestId = ++navigationRequestId
     const popTask = (async () => {
       const from = route.get()
-      const requestId = ++navigationRequestId
       const navigationType = source ?? 'pop'
       const delta = meta?.delta
       const manageFocus = shouldManageNavigationFocus()
       scrollManager.save(committedHistoryHref)
       let lifecycleTarget: Route = null
       try {
-        lifecycleTarget = match(resolveLocation(rawLocation).path)
-      } catch {}
-      dispatchBeforeNavigation({ to: lifecycleTarget, from, type: navigationType })
-      try {
-        const resolution = await resolveNavigation(rawLocation, from, requestId)
+        const resolution = await resolveNavigation(rawLocation, from, requestId, 0, to => {
+          lifecycleTarget = to
+          dispatchBeforeNavigation({ to, from, type: navigationType })
+        })
+        if (resolution.kind === 'cancelled' || isStaleNavigation(requestId)) {
+          cancelNavigation(resolution.route, from, navigationType)
+          return
+        }
 
         if (resolution.kind === 'error') {
           finishNavigation(resolution.route, from, navigationType, resolution.error)
@@ -1826,17 +1674,7 @@ export const createRouter = (options: RouterOptions): Router => {
             return
           }
 
-          rollbackHistory(committedHistoryHref, from, requestId, delta)
-          return
-        }
-
-        if (resolution.kind === 'cancelled') {
-          const failure = createNavigationFailure(
-            NavigationFailureType.cancelled,
-            resolution.route,
-            from,
-          )
-          finishNavigation(resolution.route, from, navigationType, failure)
+          rollbackHistory(committedHistoryHref, requestId, delta)
           return
         }
 
@@ -1856,67 +1694,44 @@ export const createRouter = (options: RouterOptions): Router => {
             return
           }
 
-          rollbackHistory(committedHistoryHref, from, requestId, delta)
+          rollbackHistory(committedHistoryHref, requestId, delta)
           return
         }
 
-        if (!isSameRoutePath(resolution.path, p)) {
-          await loadRouteComponents(resolution.route)
-          if (isStaleNavigation(requestId)) {
-            const failure = createNavigationFailure(
-              NavigationFailureType.cancelled,
-              resolution.route,
-              from,
-            )
-            finishNavigation(resolution.route, from, navigationType, failure)
-            return
-          }
-
-          pendingNavigation = {
-            id: requestId,
-            path: resolution.path,
-            href: resolution.href,
-            route: resolution.route,
-            from,
-            notify: true,
-            navigationType,
-            manageFocus,
-          }
-          options.history.replace(resolution.href)
-          settlePendingNavigation()
-          return
-        }
-
-        await loadRouteComponents(resolution.route)
+        await untilDisposed(loadRouteComponents(resolution.route))
         if (isStaleNavigation(requestId)) {
-          const failure = createNavigationFailure(
-            NavigationFailureType.cancelled,
+          cancelNavigation(resolution.route, from, navigationType)
+          return
+        }
+        const commit = () =>
+          commitNavigation(
+            resolution.path,
+            resolution.href,
             resolution.route,
             from,
+            navigationType,
+            manageFocus,
+            requestId,
           )
-          finishNavigation(resolution.route, from, navigationType, failure)
+        if (!isSameRouteHref(resolution.href, rawHref)) {
+          await writeHistory(resolution.href, 'replace', commit)
+        } else {
+          await commit()
+        }
+      } catch (error) {
+        if (isStaleNavigation(requestId)) {
+          cancelNavigation(lifecycleTarget, from, navigationType)
           return
         }
-
-        await commitNavigation(
-          resolution.path,
-          resolution.href,
-          resolution.route,
-          from,
-          navigationType,
-          manageFocus,
-          requestId,
-        )
-      } catch (error) {
         const navError = toNavigationError(error)
         finishNavigation(lifecycleTarget, from, navigationType, navError)
         if (from && !isStaleNavigation(requestId)) {
-          rollbackHistory(committedHistoryHref, from, requestId, delta)
+          rollbackHistory(committedHistoryHref, requestId, delta)
         }
       }
     })()
 
-    trackReadyPromise(popTask)
+    if (requestId === navigationRequestId) trackReadyPromise(popTask)
   }
 
   const startHistoryListening = () => {
@@ -1947,7 +1762,7 @@ export const createRouter = (options: RouterOptions): Router => {
     push: (p: RouteLocationRaw) => navigate(p, 'push'),
     replace: (p: RouteLocationRaw) => navigate(p, 'replace'),
     prefetch: async (p: RouteLocationRaw) => {
-      const resolution = resolveNavigationSync(p, route.get())
+      const resolution = await resolveNavigation(p, route.get())
       if (resolution.kind === 'error') {
         throw resolution.error
       }
@@ -1965,6 +1780,7 @@ export const createRouter = (options: RouterOptions): Router => {
       }
     },
     back: () => {
+      if (disposed) return
       // 优先使用 HistoryLike.back；否则退回到全局 history
       if (options.history.back) return options.history.back()
       const gg = globalThis as any
@@ -1997,6 +1813,8 @@ export const createRouter = (options: RouterOptions): Router => {
         return
       }
       disposed = true
+      for (const cancel of disposeListeners) cancel()
+      disposeListeners.clear()
       navigationRequestId += 1
       pendingNavigation = null
       stopHistoryListening()

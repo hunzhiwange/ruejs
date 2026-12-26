@@ -52,6 +52,61 @@ afterEach(() => {
 })
 
 describe('router popstate rollback, percent-encoding tolerance, view transitions, and SSR isolation', () => {
+  it('settles a waiting guard on dispose and protects a replacement router sharing history', async ({
+    onTestFinished,
+  }) => {
+    const history = createMemoryHistory('/')
+    const routes = ['/', '/a', '/b'].map(path => ({ path, component: EmptyPage }))
+    const stale = createRouter({ history, routes })
+    let rejectGuard!: (reason: Error) => void
+    stale.beforeEach(
+      () =>
+        new Promise<boolean>((_, reject) => {
+          rejectGuard = reject
+        }),
+    )
+    const waiting = stale.push('/a')
+    stale.dispose()
+    const active = createRouter({ history, routes })
+    onTestFinished(() => active.dispose())
+    await active.push('/b')
+    await expect(waiting).resolves.toMatchObject({ type: 'cancelled' })
+    rejectGuard(new Error('late guard rejection'))
+    await expect(stale.push('/a')).resolves.toMatchObject({ type: 'cancelled' })
+    await expect(stale.replace('/a')).resolves.toMatchObject({ type: 'cancelled' })
+    stale.back()
+    await active.isReady()
+    expect([history.location(), active.currentPath.get(), active.route.get()?.path]).toEqual([
+      '/b',
+      '/b',
+      '/b',
+    ])
+  })
+
+  it('settles a queued view transition once when disposed', async () => {
+    let update!: () => void
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: (callback: () => void) => {
+        update = callback
+        return {}
+      },
+    })
+    const router = createRouter({
+      history: createMemoryHistory('/'),
+      routes: ['/', '/a'].map(path => ({ path, component: EmptyPage })),
+      viewTransitions: true,
+    })
+    const after = vi.fn()
+    router.afterEach(after)
+    const navigation = router.push('/a')
+    router.dispose()
+    await expect(navigation).resolves.toMatchObject({ type: 'cancelled' })
+    update()
+    expect(after).toHaveBeenCalledTimes(1)
+    expect(router.currentPath.get()).toBe('/')
+  })
+
   it('restores full query and hash without overwriting previous history entry when popstate is aborted', async () => {
     window.history.replaceState(null, '', '/cart')
 

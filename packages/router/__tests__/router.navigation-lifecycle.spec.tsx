@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { type FC, nextTick, useApp } from '@rue-js/rue'
+import { type FC, setReactiveScheduling, watchEffect, nextTick, useApp } from '@rue-js/rue'
 
 import {
   NavigationFailureType,
@@ -32,6 +32,83 @@ afterEach(() => {
 })
 
 describe('router navigation lifecycle', () => {
+  it('publishes matching paths before a synchronous subscriber replaces the route', async ({
+    onTestFinished,
+  }) => {
+    setReactiveScheduling('sync')
+    onTestFinished(() => setReactiveScheduling('frame'))
+    const history = createMemoryHistory('/')
+    const router = createRouter({
+      history,
+      routes: ['/', '/a', '/b'].map(path => ({ path, component: () => null })),
+    })
+    onTestFinished(() => router.dispose())
+    const snapshots: Array<[string, string, string | undefined]> = []
+    const completed: unknown[] = []
+    router.afterEach((to, _from, failure) => {
+      completed.push([to?.path, failure && 'type' in failure ? failure.type : undefined])
+    })
+    let nested: ReturnType<typeof router.replace> | undefined
+    const effect = watchEffect(() => {
+      const path = router.currentPath.get()
+      snapshots.push([history.location(), path, router.route.get()?.path])
+      if (path === '/a') nested = router.replace('/b')
+    })
+    onTestFinished(() => effect.dispose())
+    await expect(router.push('/a')).resolves.toMatchObject({ type: 'cancelled' })
+    await expect(nested).resolves.toBeUndefined()
+    expect(snapshots[0]).toEqual(['/', '/', '/'])
+    expect(snapshots).toContainEqual(['/a', '/a', '/a'])
+    for (const [href, path, matched] of snapshots) {
+      expect([href, matched]).toEqual([path, path])
+    }
+    expect([history.location(), router.currentPath.get(), router.route.get()?.path]).toEqual([
+      '/b',
+      '/b',
+      '/b',
+    ])
+    expect(completed).toHaveLength(2)
+    expect(completed).toContainEqual(['/a', 'cancelled'])
+    expect(completed).toContainEqual(['/b', undefined])
+  })
+
+  it('resolves each redirect once before continuing through guards and lazy loading', async ({
+    onTestFinished,
+  }) => {
+    const calls: string[] = []
+    const router = createRouter({
+      history: createMemoryHistory('/'),
+      routes: [
+        { path: '/', component: () => null },
+        {
+          path: '/start',
+          redirect: () => {
+            calls.push('redirect')
+            return '/guarded'
+          },
+        },
+        {
+          path: '/guarded',
+          beforeEnter: () => {
+            calls.push('guard')
+            return '/lazy'
+          },
+        },
+        {
+          path: '/lazy',
+          component: useAsyncRouteComponent(async () => {
+            calls.push('load')
+            return () => null
+          }),
+        },
+      ],
+    })
+    onTestFinished(() => router.dispose())
+    await router.push('/start')
+    expect(router.currentPath.get()).toBe('/lazy')
+    expect(calls).toEqual(['redirect', 'guard', 'load'])
+  })
+
   it('emits success events around DOM flush and announces and focuses the new page', async () => {
     const events: string[] = []
     const Home: FC = () => <main data-testid="page">Home</main>
