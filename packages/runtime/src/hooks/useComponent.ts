@@ -29,11 +29,47 @@ import { _$withCompiledPropsUpdater } from '../compiled-component'
 import { _$compiledPropsSnapshot } from '../compiled-props'
 import { _$compiledRoot } from '../compiled-root'
 import { effect, getCurrentOwner, onEffectCleanup, onOwnerCleanup } from '../internal-reactive'
+import { getOwnerParent, type CompiledOwner } from '../runtime-core/compiled'
 import {
   getCurrentSuspenseBoundary,
+  isSuspenseThenable,
   RUE_SUSPENSE_BOUNDARY_KEY,
+  withSuspenseBoundary,
   type SuspenseBoundary,
 } from '../components/suspenseContext'
+
+const SUSPENSE_OWNER_BOUNDARIES_KEY = /* @__PURE__ */ Symbol.for(
+  '@rue-js/runtime/suspense-owner-boundaries',
+)
+const RUE_SUSPENSE_REGISTER_DEFERRED_KEY = /* @__PURE__ */ Symbol.for(
+  '@rue-js/runtime/suspense-register-deferred',
+)
+
+type DeferredSuspenseBoundary = SuspenseBoundary & {
+  [RUE_SUSPENSE_REGISTER_DEFERRED_KEY]?: (thenable: PromiseLike<unknown>) => void
+}
+
+const findOwnerSuspenseBoundary = (
+  owner: CompiledOwner | undefined,
+): DeferredSuspenseBoundary | null => {
+  const registry = (globalThis as Record<PropertyKey, unknown>)[SUSPENSE_OWNER_BOUNDARIES_KEY] as
+    | Map<CompiledOwner, DeferredSuspenseBoundary>
+    | undefined
+  if (!registry || registry.size === 0) return null
+  let cursor = owner
+  while (cursor !== undefined) {
+    const boundary = registry.get(cursor)
+    if (boundary) return boundary
+    cursor = getOwnerParent(cursor)
+  }
+  return null
+}
+
+const isInDetachedFragment = (node: Node): boolean => {
+  let current: Node | null = node
+  while (current.parentNode) current = current.parentNode
+  return current.nodeType === 11
+}
 
 type LoaderCacheEntry<P = any> = {
   component: FC<P> | null
@@ -887,10 +923,12 @@ export function useComponent<P = any>(
       })
       let hydrationCleanup: (() => void) | undefined
 
-      const findSuspenseBoundary = (): SuspenseBoundary | null => {
+      const findSuspenseBoundary = (): DeferredSuspenseBoundary | null => {
+        const ownerBoundary = findOwnerSuspenseBoundary(owner)
+        if (ownerBoundary) return ownerBoundary
         let node: any = container
         while (node) {
-          const boundary = node[RUE_SUSPENSE_BOUNDARY_KEY] as SuspenseBoundary | undefined
+          const boundary = node[RUE_SUSPENSE_BOUNDARY_KEY] as DeferredSuspenseBoundary | undefined
           if (boundary) return boundary
           node = node.parentNode
         }
@@ -900,8 +938,19 @@ export function useComponent<P = any>(
       const registerSuspenseDependency = (thenable: Promise<unknown>) => {
         if (slot.promise !== thenable || state.component || state.error) return
         registerServerPendingDependency(thenable)
-        const boundary = getCurrentSuspenseBoundary() ?? findSuspenseBoundary()
-        if (boundary) {
+        const currentBoundary = getCurrentSuspenseBoundary()
+        if (currentBoundary) {
+          currentBoundary.register(thenable)
+          return
+        }
+        const boundary = findSuspenseBoundary()
+        if (!boundary) return
+        const registerDeferred = isInDetachedFragment(container)
+          ? boundary[RUE_SUSPENSE_REGISTER_DEFERRED_KEY]
+          : undefined
+        if (registerDeferred) {
+          registerDeferred(thenable)
+        } else {
           boundary.register(thenable)
         }
       }
@@ -989,20 +1038,52 @@ export function useComponent<P = any>(
         if (!mounted) return
 
         const handle = mounted
+        const activeBoundary = suspensible
+          ? (getCurrentSuspenseBoundary() ?? findSuspenseBoundary())
+          : null
+        let suspendedThenable: PromiseLike<unknown> | null = null
         untrack(() => {
-          renderAsyncBlocks(container, resume, () => {
-            const staging = document.createDocumentFragment()
-            const result = handle.__rue_compiled_mount(staging)
-            if (result != null && result.parentNode !== staging && !result.isConnected)
-              staging.appendChild(result)
-            insertBefore(container, staging, anchor)
-          })
+          try {
+            renderAsyncBlocks(container, resume, () => {
+              const staging = document.createDocumentFragment()
+              const mountHandle = () => handle.__rue_compiled_mount(staging)
+              const result = activeBoundary
+                ? withSuspenseBoundary(activeBoundary, mountHandle)
+                : mountHandle()
+              if (result != null && result.parentNode !== staging && !result.isConnected)
+                staging.appendChild(result)
+              insertBefore(container, staging, anchor)
+            })
+          } catch (error) {
+            if (activeBoundary && isSuspenseThenable(error)) {
+              suspendedThenable = error
+              handle.dispose()
+              if (mounted === handle) mounted = undefined
+              return
+            }
+            throw error
+          }
           if (snapshot || resume)
             container.setAttribute('data-rue-async', currentError ? 'error' : 'ready')
           resume = false
           committed?.()
           committed = undefined
         })
+        if (suspendedThenable && activeBoundary) {
+          const pendingChild = suspendedThenable
+          const registerDeferred = isInDetachedFragment(container)
+            ? (activeBoundary as DeferredSuspenseBoundary)[RUE_SUSPENSE_REGISTER_DEFERRED_KEY]
+            : undefined
+          if (registerDeferred) registerDeferred(pendingChild)
+          else activeBoundary.register(pendingChild)
+          Promise.resolve(pendingChild).then(
+            () => {
+              if (!disposed) notify()
+            },
+            () => {},
+          )
+          return
+        }
         onEffectCleanup(() => {
           if (mounted === handle) mounted = undefined
           handle.dispose()

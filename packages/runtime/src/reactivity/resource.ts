@@ -1,4 +1,11 @@
-import { signal, type CompiledSignalHandle as SignalHandle } from '../runtime-core/compiled'
+import {
+  getCurrentOwner,
+  getOwnerParent,
+  onOwnerCleanup,
+  signal,
+  type CompiledOwner,
+  type CompiledSignalHandle as SignalHandle,
+} from '../runtime-core/compiled'
 import { useSetup } from '../compiler-runtime/hooks'
 import { untrack, watchEffect } from '../internal-reactive'
 import { getCurrentContainer } from '../runtime-context'
@@ -8,12 +15,47 @@ import {
   type SuspenseBoundary,
 } from '../components/suspenseContext'
 
+const SUSPENSE_OWNER_BOUNDARIES_KEY = /* @__PURE__ */ Symbol.for(
+  '@rue-js/runtime/suspense-owner-boundaries',
+)
+const RUE_SUSPENSE_REGISTER_DEFERRED_KEY = /* @__PURE__ */ Symbol.for(
+  '@rue-js/runtime/suspense-register-deferred',
+)
+
+type DeferredSuspenseBoundary = SuspenseBoundary & {
+  [RUE_SUSPENSE_REGISTER_DEFERRED_KEY]?: (thenable: PromiseLike<unknown>) => void
+}
+
+const findOwnerSuspenseBoundary = (
+  owner: CompiledOwner | undefined,
+): DeferredSuspenseBoundary | null => {
+  const registry = (globalThis as Record<PropertyKey, unknown>)[SUSPENSE_OWNER_BOUNDARIES_KEY] as
+    | Map<CompiledOwner, DeferredSuspenseBoundary>
+    | undefined
+  if (!registry || registry.size === 0) {
+    return null
+  }
+  let cursor = owner
+  while (cursor !== undefined) {
+    const boundary = registry.get(cursor)
+    if (boundary) {
+      return boundary
+    }
+    cursor = getOwnerParent(cursor)
+  }
+  return null
+}
+
 /*
 响应式公共出口概述
 - 大部分 API 直接透传 ../runtime-core/reactive，保证 Block / Vapor 两条路径使用同一套信号实现。
 - createResource 在底层 createResourceRaw 外包一层 Suspense 感知能力，读取 data 时会向最近 Suspense 边界登记 pending。
-- Suspense 边界既可以来自组件渲染栈，也可以从当前容器 DOM 链上的隐藏字段查找。
+- Suspense 边界既可以来自组件渲染栈，也可以从 owner 链或当前容器 DOM 链上的隐藏字段查找。
 */
+
+export interface ResourceFetcherInfo {
+  readonly signal: AbortSignal
+}
 
 /** createResource 返回的响应式资源状态。 */
 type Resource<TData = any> = {
@@ -31,6 +73,7 @@ type SuspenseResourceState = {
   boundaries: Map<symbol, BoundaryRef>
   scheduled: Map<symbol, Promise<unknown>>
   pending: Promise<unknown> | null
+  ownerBoundaryId: symbol | null
 }
 
 const toBoundaryRef = (boundary: SuspenseBoundary): BoundaryRef => {
@@ -69,12 +112,7 @@ const forEachBoundary = (
   }
 }
 
-const findSuspenseBoundary = (): SuspenseBoundary | null => {
-  const currentBoundary = getCurrentSuspenseBoundary()
-  if (currentBoundary) {
-    return currentBoundary
-  }
-
+const findContainerSuspenseBoundary = (): SuspenseBoundary | null => {
   let node: any = getCurrentContainer()
   while (node) {
     const boundary = node[RUE_SUSPENSE_BOUNDARY_KEY] as SuspenseBoundary | undefined
@@ -95,10 +133,31 @@ const registerPendingForCurrentBoundary = (state: SuspenseResourceState) => {
   const currentBoundary = getCurrentSuspenseBoundary()
   if (currentBoundary) {
     rememberBoundary(state, currentBoundary)
+    if (state.ownerBoundaryId === currentBoundary.id) {
+      currentBoundary.register(state.pending)
+      return true
+    }
     throw state.pending
   }
 
-  const boundary = findSuspenseBoundary()
+  const ownerBoundary = findOwnerSuspenseBoundary(getCurrentOwner())
+  if (ownerBoundary) {
+    rememberBoundary(state, ownerBoundary)
+    if (state.scheduled.get(ownerBoundary.id) === state.pending) {
+      return true
+    }
+    const pending = state.pending
+    state.scheduled.set(ownerBoundary.id, pending)
+    const registerDeferred = ownerBoundary[RUE_SUSPENSE_REGISTER_DEFERRED_KEY]
+    if (registerDeferred) {
+      registerDeferred(pending)
+    } else {
+      ownerBoundary.register(pending)
+    }
+    return true
+  }
+
+  const boundary = findContainerSuspenseBoundary()
   if (!boundary) {
     return false
   }
@@ -143,31 +202,67 @@ const createSuspenseAwareHandle = <T>(
 
 const createSuspenseResource = <TSrc, TData>(
   src: SignalHandle<TSrc>,
-  fetcher: (src: TSrc) => Promise<TData>,
+  fetcher: (src: TSrc, info?: ResourceFetcherInfo) => Promise<TData>,
 ): Resource<TData> => {
+  const ownerBoundaryAtCreation =
+    getCurrentSuspenseBoundary() ?? findOwnerSuspenseBoundary(getCurrentOwner())
   const state: SuspenseResourceState = {
     boundaries: new Map(),
     scheduled: new Map(),
     pending: null,
+    ownerBoundaryId: ownerBoundaryAtCreation?.id ?? null,
   }
   const data = signal<TData | undefined>(undefined) as SignalHandle<TData>
   const error = signal<any>(undefined)
   const loading = signal(true)
   let currentSource = untrack(() => src.get())
   let version = 0
+  let disposed = false
+  let abortController: AbortController | undefined
+
+  const abortActiveRequest = () => {
+    if (abortController) {
+      abortController.abort()
+      abortController = undefined
+    }
+  }
+
+  onOwnerCleanup(() => {
+    disposed = true
+    version += 1
+    abortActiveRequest()
+    state.pending = null
+    state.scheduled.clear()
+    state.boundaries.clear()
+  })
 
   const load = (value: TSrc) => {
+    if (disposed) {
+      return
+    }
+    abortActiveRequest()
+    state.scheduled.clear()
     const currentVersion = ++version
+    const controller = typeof AbortController === 'function' ? new AbortController() : undefined
+    abortController = controller
     loading.set(true)
     error.set(undefined)
     const trackedPending: Promise<void> = Promise.resolve()
-      .then(() => fetcher(value))
+      .then(() => {
+        if (disposed || version !== currentVersion) {
+          return undefined as unknown as TData
+        }
+        return controller ? fetcher(value, { signal: controller.signal }) : fetcher(value)
+      })
       .then(
         result => {
           if (state.pending === trackedPending) {
             state.pending = null
           }
-          if (version !== currentVersion) {
+          if (abortController === controller) {
+            abortController = undefined
+          }
+          if (disposed || version !== currentVersion) {
             return
           }
           data.set(result)
@@ -177,7 +272,10 @@ const createSuspenseResource = <TSrc, TData>(
           if (state.pending === trackedPending) {
             state.pending = null
           }
-          if (version !== currentVersion) {
+          if (abortController === controller) {
+            abortController = undefined
+          }
+          if (disposed || version !== currentVersion) {
             return
           }
           error.set(reason)
@@ -194,6 +292,9 @@ const createSuspenseResource = <TSrc, TData>(
   load(currentSource)
 
   watchEffect(() => {
+    if (disposed) {
+      return
+    }
     const nextSource = src.get()
     if (Object.is(nextSource, currentSource)) {
       return
@@ -212,7 +313,7 @@ const createSuspenseResource = <TSrc, TData>(
 /** 创建异步资源，并自动接入当前 Suspense 边界。 */
 export function createResource<TSrc, TData>(
   src: SignalHandle<TSrc>,
-  fetcher: (src: TSrc) => Promise<TData>,
+  fetcher: (src: TSrc, info?: ResourceFetcherInfo) => Promise<TData>,
 ): Resource<TData> {
   return useSetup(() => createSuspenseResource(src, fetcher)) as Resource<TData>
 }
