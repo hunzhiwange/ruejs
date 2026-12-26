@@ -3,7 +3,10 @@ import {
   disposeOwner,
   renderEffect as effect,
   getCurrentOwner,
+  isOwnerDeactivated,
   onOwnerCleanup,
+  registerOwnerLifecycle,
+  setOwnerActivationBoundary,
   runWithOwner,
   untrack,
   runOwnerLifecycleTree,
@@ -13,6 +16,7 @@ import {
   type ClaimPlan,
   type ClaimContext,
   openRange,
+  own,
   removeRange,
   type OwnedRange,
   mountContent,
@@ -114,52 +118,78 @@ export const _$claimKeepAlive = (
   alternate?: ClaimPlan,
 ) => {
   const outer = openRange(context, id)
-  const parking = document.createDocumentFragment()
-  const cache = new Map<unknown, OwnedRange>()
-  let active: OwnedRange | undefined
-  let previous: unknown = Symbol()
-  effect(() => {
-    const props = read() ?? {},
-      selected = choose ? !!choose() : true
-    const key = props.cacheKey ?? selected
-    const cacheable =
-      matchesCache(props.include, props.cacheName) &&
-      (props.exclude == null || !matchesCache(props.exclude, props.cacheName)) &&
-      Number(props.max ?? Infinity) > 0
-    untrack(() => {
-      if (!Object.is(key, previous)) {
-        const initial = !active
-        if (active) {
-          runOwnerLifecycleTree(active.owner, 'deactivated')
-          if (cache.has(previous)) moveContent(active, parking, null)
-          else disposeContent(active)
+  own(getCurrentOwner(), () => {
+    const owner = getCurrentOwner()!
+    const parking = document.createDocumentFragment()
+    const cache = new Map<unknown, { content: OwnedRange; name?: string }>()
+    let active: OwnedRange | undefined
+    let previous: unknown = Symbol()
+    let deactivated = isOwnerDeactivated(owner)
+    setOwnerActivationBoundary(owner, {
+      getActiveChildren: () => (active ? [active.owner] : []),
+      isChildDeactivated: child => {
+        for (const { content } of cache.values()) {
+          if (content !== active && content.owner === child) return true
         }
-        active = cache.get(key)
-        if (active) moveContent(active, outer.end.parentNode!, outer.end)
-        else active = mountContent(outer, selected ? children : alternate!, initial)
-        previous = key
-        runOwnerLifecycleTree(active.owner, 'activated')
-      }
-      cache.delete(key)
-      if (active && cacheable) cache.set(key, active)
-      while (cache.size > Math.max(0, Number(props.max ?? Infinity))) {
-        const oldest = cache.keys().next().value,
-          content = cache.get(oldest)!
-        cache.delete(oldest)
-        if (content !== active) disposeContent(content)
-      }
+        return false
+      },
+      isDeactivated: () => deactivated,
     })
-  })
-  onOwnerCleanup(() => {
-    if (active) {
-      runOwnerLifecycleTree(active.owner, 'deactivated')
-      disposeOwner(active.owner)
-    }
-    for (const content of cache.values()) {
-      disposeOwner(content.owner)
-      if (content !== active) removeRange(content.range)
-    }
-    cache.clear()
+    registerOwnerLifecycle('deactivated', () => {
+      deactivated = true
+    })
+    registerOwnerLifecycle('activated', () => {
+      deactivated = false
+    })
+    registerOwnerLifecycle('beforeUnmount', () => {
+      if (active && !deactivated) runOwnerLifecycleTree(active.owner, 'deactivated')
+    })
+    effect(() => {
+      const props = read() ?? {}
+      const selected = choose ? !!choose() : true
+      const key = props.cacheKey ?? selected
+      const limit = Math.max(0, Number(props.max ?? Infinity))
+      const cacheable = (name?: string) =>
+        limit > 0 &&
+        matchesCache(props.include, name) &&
+        (props.exclude == null || !matchesCache(props.exclude, name))
+      untrack(() => {
+        for (const [cachedKey, entry] of cache) {
+          if (!cacheable(entry.name)) {
+            cache.delete(cachedKey)
+            if (entry.content !== active) disposeContent(entry.content)
+          }
+        }
+        if (!Object.is(key, previous)) {
+          const initial = !active
+          if (active) {
+            if (!deactivated) runOwnerLifecycleTree(active.owner, 'deactivated')
+            if (cache.has(previous)) moveContent(active, parking, null)
+            else disposeContent(active)
+          }
+          active = cache.get(key)?.content
+          if (active) moveContent(active, outer.end.parentNode!, outer.end)
+          else active = mountContent(outer, selected ? children : alternate!, initial)
+          previous = key
+          if (!deactivated) runOwnerLifecycleTree(active.owner, 'activated')
+        }
+        cache.delete(key)
+        if (active && cacheable(props.cacheName))
+          cache.set(key, { content: active, name: props.cacheName })
+        while (cache.size > limit) {
+          const oldest = cache.keys().next().value
+          const { content } = cache.get(oldest)!
+          cache.delete(oldest)
+          if (content !== active) disposeContent(content)
+        }
+      })
+    })
+    onOwnerCleanup(() => {
+      for (const { content } of cache.values()) {
+        if (content !== active) removeRange(content.range)
+      }
+      cache.clear()
+    })
   })
 }
 export const _$claimTeleport = (
@@ -171,24 +201,58 @@ export const _$claimTeleport = (
   const outer = openRange(context, id)
   const content = mountContent(outer, children, true)
   const owner = getCurrentOwner()!
+  const parking = document.createDocumentFragment()
   let disposed = false
-  const move = () => {
-    const props = read() ?? {}
-    const target = props.disabled
-      ? outer.end.parentNode
-      : typeof props.to === 'string'
-        ? document.querySelector(props.to)
-        : props.to
-    if (!target) throw new Error(`Rue teleport target missing at ${outer.context.path}`)
-    moveContent(content, target, props.disabled ? outer.end : null)
+  let generation = 0
+  let deactivated = isOwnerDeactivated(owner)
+  let lastProps: Props | undefined
+  const park = () => {
+    if (content.range.start.parentNode !== parking) moveContent(content, parking, null)
   }
+  const schedule = (props: Props) => {
+    const token = ++generation
+    if (deactivated) {
+      park()
+      return
+    }
+    const move = () => {
+      if (token !== generation) return
+      const target = props.disabled
+        ? outer.end.parentNode
+        : typeof props.to === 'string'
+          ? document.querySelector(props.to)
+          : props.to
+      if (target) moveContent(content, target, props.disabled ? outer.end : null)
+      else if (props.defer) park()
+      else throw new Error(`Rue teleport target missing at ${outer.context.path}`)
+    }
+    if (props.defer) queueMicrotask(move)
+    else move()
+  }
+  registerOwnerLifecycle('deactivated', () => {
+    deactivated = true
+    generation++
+    park()
+  })
+  registerOwnerLifecycle('activated', () => {
+    if (!deactivated) return
+    deactivated = false
+    if (lastProps) schedule(lastProps)
+  })
   const activate = () => {
-    if (!disposed) runWithOwner(owner, () => effect(move))
+    if (!disposed)
+      runWithOwner(owner, () =>
+        effect(() => {
+          lastProps = read() ?? {}
+          schedule(lastProps)
+        }),
+      )
   }
   if (context.claim && !context.root.committed) context.root.after.push(activate)
   else activate()
   onOwnerCleanup(() => {
     disposed = true
+    generation++
     disposeOwner(content.owner)
     if (context.root.committed) removeRange(content.range)
   })
