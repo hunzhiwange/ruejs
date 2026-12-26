@@ -836,13 +836,12 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
     loadingLocales,
     _(message, values, targetLocale) {
       // `_` 是消息翻译入口：message 既是查找 key，也是缺失时的最终兜底文本。
-      const interpolatedSourceMessage = interpolate(message, values)
       const record = resolveMessageRecord(message, targetLocale)
 
       if (record) {
         // 找到消息后根据消息类型渲染；如果遇到不可渲染对象，则回退到原始文本。
         const rendered = renderMessageValue(record.value, record.locale, message, values)
-        return rendered ?? interpolatedSourceMessage
+        return rendered ?? interpolate(message, values)
       }
 
       const requestLocale = normalizeLocale(targetLocale ?? locale.value)
@@ -858,7 +857,7 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
         console.warn(`[rue-i18n] Missing message "${message}" for locale "${requestLocale}".`)
       }
 
-      return interpolatedSourceMessage
+      return interpolate(message, values)
     },
     d(value, format, targetLocale) {
       // d() 负责日期/时间格式化；字符串和时间戳会先转成 Date。

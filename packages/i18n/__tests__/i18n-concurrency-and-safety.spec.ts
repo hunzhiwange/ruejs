@@ -278,6 +278,44 @@ describe('i18n concurrency, module namespace, prototype safety, and availableLoc
   })
 })
 
+describe('translation interpolation', () => {
+  it.each([
+    ['Ready', 'Ready', 0],
+    ['', '', 0],
+    ['Total {n}', 'Total 1', 1],
+    [undefined, 'Count 1', 1],
+  ] as const)(
+    'reads only placeholders in the selected template (%s)',
+    (translation, expected, reads) => {
+      const composer = createComposer({
+        locale: 'en',
+        messages: { en: translation === undefined ? {} : { 'Count {n}': translation } },
+      })
+      let count = 0
+      expect(
+        composer._('Count {n}', {
+          get n() {
+            return ++count
+          },
+        }),
+      ).toBe(expected)
+      expect(count).toBe(reads)
+    },
+  )
+
+  it('ignores an unused invalid date in fallback locale and missing handler results', () => {
+    const composer = createComposer({
+      locale: 'fr',
+      fallbackLocale: 'en',
+      messages: { en: { 'Due {date}': 'No deadline' } },
+      missing: () => 'Status: {status}',
+    })
+    const values = { date: new Date(NaN), status: 'pending' }
+    expect(composer._('Due {date}', values)).toBe('No deadline')
+    expect(composer._('Scheduled {date}', values)).toBe('Status: pending')
+  })
+})
+
 describe('SSR fallback composer', () => {
   it('isolates consecutive renders including a failed render on the same target', async () => {
     const options = { appTarget: {} }
