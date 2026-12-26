@@ -1064,6 +1064,13 @@ export const createRouter = (options: RouterOptions): Router => {
         ...normalizeParamsInput(to.params),
       })
 
+      if (!target._c.re.test(path)) {
+        const decodedPath = safeDecodePathname(path)
+        if (decodedPath === path || !target._c.re.test(decodedPath)) {
+          throw new Error(`Invalid params for route path ${target._fullPath}`)
+        }
+      }
+
       return { path, href: path }
     }
 

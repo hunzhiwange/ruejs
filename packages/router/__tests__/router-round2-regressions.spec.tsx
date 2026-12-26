@@ -526,4 +526,63 @@ describe('router round-2 regressions', () => {
       router.dispose()
     }
   })
+
+  it('rejects named locations outside their record pattern before navigation or prefetch', async () => {
+    const slugLoader = vi.fn(async () => EmptyPage)
+    const scrollBehavior = vi.fn(() => false as const)
+    const history = createMemoryHistory('/')
+    const router = createRouter({
+      history,
+      scrollBehavior,
+      routes: [
+        { path: '/', component: EmptyPage },
+        { path: '/item/:id(\\d+)', name: 'item', component: EmptyPage },
+        { path: '/item/:slug', component: useAsyncRouteComponent(slugLoader) },
+      ],
+    })
+    try {
+      await router.isReady()
+      const initialRoute = router.route.get()
+      const push = vi.spyOn(history, 'push')
+      const replace = vi.spyOn(history, 'replace')
+      scrollBehavior.mockClear()
+      const invalid = { name: 'item', params: { id: 'abc' } }
+      for (const navigate of [router.push, router.replace, router.prefetch]) {
+        await expect(navigate(invalid)).rejects.toThrow(/Invalid params/)
+      }
+      expect(router.route.get()).toBe(initialRoute)
+      expect(router.currentPath.get()).toBe('/')
+      expect(history.location()).toBe('/')
+      expect(push).not.toHaveBeenCalled()
+      expect(replace).not.toHaveBeenCalled()
+      expect(scrollBehavior).not.toHaveBeenCalled()
+      expect(slugLoader).not.toHaveBeenCalled()
+
+      await router.push({ name: 'item', params: { id: 12 } })
+      expect(router.route.get()).toMatchObject({ name: 'item', params: { id: '12' } })
+    } finally {
+      router.dispose()
+    }
+  })
+
+  it('validates inherited and optional named params using the same decoding as route matching', async () => {
+    const router = createRouter({
+      history: createMemoryHistory('/'),
+      routes: [
+        { path: '/', component: EmptyPage },
+        { path: '/old/:label', redirect: { name: 'label' }, component: EmptyPage },
+        { path: '/label/:label(字[^/]+)/:id(\\d+)?', name: 'label', component: EmptyPage },
+      ],
+    })
+    try {
+      const label = '字%2F'
+      await router.push('/old/' + encodeURIComponent(label))
+      expect(router.route.get()).toMatchObject({ name: 'label', params: { label, id: '' } })
+      await router.replace({ name: 'label', params: { label, id: 0 } })
+      expect(router.history.location()).toBe('/label/' + encodeURIComponent(label) + '/0')
+      expect(router.route.get()?.params).toEqual({ label, id: '0' })
+    } finally {
+      router.dispose()
+    }
+  })
 })
