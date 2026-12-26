@@ -42,58 +42,79 @@ export const _$claimTransition = (
 ) => {
   const outer = openRange(context, id)
   let current: OwnedRange | undefined
-  let previous: unknown = Symbol()
-  let phase: ActiveTransition | undefined
-  let generation = 0
-  const leaving = new Set<OwnedRange>()
+  const initialKey = Symbol()
+  let previous: unknown = initialKey
+  let cancelPrevious: (() => void) | undefined
   const owner = getCurrentOwner()!
+  onOwnerCleanup(() => {
+    cancelPrevious?.()
+    if (current) disposeOwner(current.owner)
+  })
   effect(() => {
     const props = read() ?? {}
     const selection = choose ? !!choose() : true
     const key = props.childKey ?? selection
     if (Object.is(previous, key)) return
-    const initial = !current
+    const initial = previous === initialKey
     previous = key
-    const token = ++generation
-    phase?.cancel()
-    const old = current
-    const enter = () => {
-      if (token !== generation) return
-      runWithOwner(owner, () => {
-        current = mountContent(outer, selection ? children : alternate!, initial)
-        const element = firstElement(current)
-        if (element && (!initial || props.appear))
-          phase = runTransitionPhase(element, props, initial ? 'appear' : 'enter', () => {})
-      })
-    }
-    const leave = (done: () => void) => {
-      if (!old) {
-        done()
-        return
-      }
-      leaving.add(old)
-      const element = firstElement(old)
-      const finish = () => {
-        if (leaving.delete(old)) disposeContent(old)
-        done()
-      }
-      if (element) phase = runTransitionPhase(element, props, 'leave', finish)
-      else finish()
-    }
     untrack(() => {
-      if (old && props.mode === 'out-in') leave(enter)
+      cancelPrevious?.()
+      let outgoing = current
+      current = undefined
+      let active = true
+      let entering: ActiveTransition | undefined
+      let leaving: ActiveTransition | undefined
+      const release = () => {
+        const content = outgoing
+        outgoing = undefined
+        if (content) disposeContent(content)
+      }
+      cancelPrevious = () => {
+        active = false
+        entering?.cancel()
+        leaving?.cancel()
+        release()
+      }
+      const enter = (done?: () => void) => {
+        if (!active) return
+        runWithOwner(owner, () => {
+          const content = mountContent(outer, selection ? children : alternate!, initial)
+          if (!active) {
+            disposeContent(content)
+            return
+          }
+          current = content
+          const element = firstElement(content)
+          if (element && (!initial || props.appear)) {
+            entering = runTransitionPhase(element, props, initial ? 'appear' : 'enter', () => {
+              if (active) done?.()
+            })
+            if (!active) entering.cancel()
+          } else done?.()
+        })
+      }
+      const leave = (done?: () => void) => {
+        if (!active) return
+        const element = outgoing && firstElement(outgoing)
+        const finish = () => {
+          if (!active) return
+          leaving = undefined
+          release()
+          done?.()
+        }
+        if (element) {
+          const phase = runTransitionPhase(element, props, 'leave', finish)
+          if (!active) phase.cancel()
+          else if (outgoing) leaving = phase
+        } else finish()
+      }
+      if (props.mode === 'out-in') leave(enter)
+      else if (props.mode === 'in-out') enter(leave)
       else {
         enter()
-        if (old) leave(() => {})
+        leave()
       }
     })
-  })
-  onOwnerCleanup(() => {
-    generation++
-    phase?.cancel()
-    if (current) disposeOwner(current.owner)
-    for (const content of leaving) disposeContent(content)
-    leaving.clear()
   })
 }
 const matchesCache = (pattern: unknown, name: string | undefined): boolean => {
