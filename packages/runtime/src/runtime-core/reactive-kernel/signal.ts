@@ -60,8 +60,13 @@ const pathValuesDiffer = (previous: any, next: any, path: readonly PropertyKey[]
   return !Object.is(previous, next)
 }
 
-const containerFor = (key: PropertyKey): object =>
-  typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) ? [] : {}
+const isArrayIndexKey = (key: PropertyKey): key is string => {
+  if (typeof key !== 'string' || !/^(0|[1-9]\d*)$/.test(key)) return false
+  const index = Number(key)
+  return index >= 0 && index < 0xffff_ffff
+}
+
+const containerFor = (key: PropertyKey): object => (isArrayIndexKey(key) ? [] : {})
 
 export class SignalHandle<T> extends SignalBase<T> {
   override set(next: T): void {
@@ -206,8 +211,14 @@ export class SignalHandle<T> extends SignalBase<T> {
       this.set(value as T)
       return
     }
-    const previous = getAtPath(this.readCachedValue(), token.path)
-    if (Object.is(previous, value)) return
+    const root = this.readCachedValue()
+    const previous = getAtPath(root, token.path)
+    const parentTarget = token.parent ? getAtPath(root, token.parent.path) : undefined
+    const extendsArray =
+      Array.isArray(parentTarget) &&
+      isArrayIndexKey(token.key) &&
+      Number(token.key) >= parentTarget.length
+    if (Object.is(previous, value) && !extendsArray) return
     // Custom comparators need distinct root snapshots; the default path stays in-place.
     if (this.options.equals !== undefined) {
       const copy = (current: unknown, depth: number): unknown => {
@@ -231,30 +242,74 @@ export class SignalHandle<T> extends SignalBase<T> {
           throw new TypeError('Cannot write signal path')
         return next
       }
-      const root = this.readCachedValue()
       const next = copy(root, 0) as T
       let equal = false
       try {
         equal = this.options.equals(root, next)
       } catch {}
       this.replaceCachedValue(next)
-      if (!equal) this.#notifyPath(token, previous, value)
+      if (!equal) {
+        let extraTokens: PathNode[] | undefined
+        let containerNode: PathNode | undefined = this.#rootPath
+        let beforeCur: unknown = root
+        let afterCur: unknown = next
+        for (let i = 0; i < token.path.length; i++) {
+          if (
+            containerNode !== undefined &&
+            Array.isArray(afterCur) &&
+            (!Array.isArray(beforeCur) || beforeCur.length !== afterCur.length)
+          ) {
+            const lengthNode = containerNode.children.get('length')
+            if (lengthNode !== undefined && lengthNode !== token) {
+              ;(extraTokens ??= []).push(lengthNode)
+            }
+          }
+          const key = token.path[i]!
+          containerNode = containerNode?.children.get(key)
+          beforeCur = isObjectLike(beforeCur) ? Reflect.get(beforeCur, key) : undefined
+          afterCur = isObjectLike(afterCur) ? Reflect.get(afterCur, key) : undefined
+        }
+        this.#notifyPath(token, previous, value, extraTokens)
+      }
       return
+    }
+    let extraTokens: PathNode[] | undefined
+    const recordLengthChange = (
+      containerNode: PathNode | undefined,
+      container: object,
+      previousLength: number | undefined,
+    ): void => {
+      if (
+        containerNode !== undefined &&
+        Array.isArray(container) &&
+        container.length !== previousLength
+      ) {
+        const lengthNode = containerNode.children.get('length')
+        if (lengthNode !== undefined && lengthNode !== token) {
+          ;(extraTokens ??= []).push(lengthNode)
+        }
+      }
     }
     if (!isObjectLike(this.readCachedValue()))
       this.replaceCachedValue(containerFor(token.path[0]!) as T)
     let parent = this.readCachedValue() as object
+    let containerNode: PathNode | undefined = this.#rootPath
     for (let i = 0; i < token.path.length - 1; i++) {
       const key = token.path[i]!
       let child = Reflect.get(parent, key)
       if (!isObjectLike(child)) {
+        const previousLength = Array.isArray(parent) ? parent.length : undefined
         child = containerFor(token.path[i + 1]!)
         if (!Reflect.set(parent, key, child)) throw new TypeError('Cannot write signal path')
+        recordLengthChange(containerNode, parent, previousLength)
       }
       parent = child
+      containerNode = containerNode?.children.get(key)
     }
+    const previousLength = Array.isArray(parent) ? parent.length : undefined
     if (!Reflect.set(parent, token.key, value)) throw new TypeError('Cannot write signal path')
-    this.#notifyPath(token, previous, value)
+    recordLengthChange(containerNode, parent, previousLength)
+    this.#notifyPath(token, previous, value, extraTokens)
   }
 
   updatePath(path: SignalPath, updater: (currentAtPath: unknown) => unknown): void {
@@ -320,9 +375,14 @@ export class SignalHandle<T> extends SignalBase<T> {
     this.#notifyPath(token, value, value)
   }
 
-  #notifyPath(token: PathNode, oldValue: unknown, newValue: unknown): void {
+  #notifyPath(
+    token: PathNode,
+    oldValue: unknown,
+    newValue: unknown,
+    extraTokens?: readonly PathNode[],
+  ): void {
     if (!this.disposed) {
-      this.runtime.triggerDependencies(this.#affectedNodes(token), {
+      this.runtime.triggerDependencies(this.#affectedNodes(token, undefined, extraTokens), {
         key: token.key,
         newValue,
         oldValue,
@@ -369,6 +429,7 @@ export class SignalHandle<T> extends SignalBase<T> {
   #affectedNodes(
     changed = this.#pathRoot,
     valueChanged?: (path: readonly PropertyKey[]) => boolean,
+    extraTokens?: readonly PathNode[],
   ): ReactiveNodeId[] {
     const nodes = [this.node]
     if (!changed) return nodes
@@ -386,6 +447,9 @@ export class SignalHandle<T> extends SignalBase<T> {
       for (const child of token.children.values()) visit(child)
     }
     visit(changed)
+    if (extraTokens !== undefined) {
+      for (const extra of extraTokens) visit(extra)
+    }
     for (let parent = changed.parent; parent; parent = parent.parent) add(parent, 'descendants')
     return nodes
   }

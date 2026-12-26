@@ -9,6 +9,11 @@ import type { ReactiveRuntimeServices as ReactiveEffectRuntime } from './runtime
  */
 
 import { type EffectScheduler, EffectHandle } from './effect.js'
+import {
+  graphMarkNodeClean,
+  graphMarkNodeDirty,
+  graphPendingComputedEffects,
+} from './graph-core.js'
 import { type EqualityComparator, SignalHandle, type SignalPath } from './signal.js'
 
 export interface WatchEffectOptions {
@@ -50,20 +55,66 @@ const readSignalLike = (source: SignalLike): unknown => {
   }
 }
 
-const createDebounceScheduler = (delay: number): EffectScheduler => {
+const createWatcherEffect = (
+  runtime: ReactiveEffectRuntime,
+  callback: (id: number) => void,
+  options: WatchEffectOptions,
+): EffectHandle => {
+  if (options.scheduler !== undefined || typeof options.debounce !== 'number') {
+    let handle: EffectHandle
+    handle = runtime.createEffect(() => callback(handle.id), {
+      lazy: true,
+      scheduler: options.scheduler,
+      watcher: true,
+    })
+    // The first run is synchronous even with a custom scheduler so dependencies
+    // exist before createWatcher returns.
+    runtime.runEffect(handle.id)
+    return handle
+  }
+
+  const delay = options.debounce
   let timer: ReturnType<typeof setTimeout> | undefined
-  return runner => {
-    if (timer !== undefined) clearTimeout(timer)
+  let handle: EffectHandle | undefined
+  const clearPendingTimer = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+  }
+  const rearmForNextInvalidation = (): void => {
+    if (handle === undefined) return
+    const record = runtime.storage?.effects.get(handle.id)
+    if (record === undefined) return
+    const node = record[3]
+    for (const [computedNode] of graphPendingComputedEffects(runtime.storage.graph, node)) {
+      graphMarkNodeDirty(runtime.storage.graph, computedNode)
+    }
+    graphMarkNodeClean(runtime.storage.graph, node)
+  }
+  const scheduler: EffectScheduler = runner => {
+    clearPendingTimer()
+    rearmForNextInvalidation()
     timer = setTimeout(() => {
       timer = undefined
       runner()
     }, delay)
   }
-}
 
-const resolveScheduler = (options: WatchEffectOptions): EffectScheduler | undefined =>
-  options.scheduler ??
-  (typeof options.debounce === 'number' ? createDebounceScheduler(options.debounce) : undefined)
+  handle = runtime.createEffect(
+    () => {
+      runtime.onCleanup(clearPendingTimer)
+      callback(handle!.id)
+    },
+    {
+      lazy: true,
+      scheduler,
+      watcher: true,
+    },
+  )
+  runtime.runEffect(handle.id)
+  return handle
+}
 
 const shallowArrayEqual: EqualityComparator<readonly unknown[]> = (previous, next) =>
   previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]))
@@ -245,35 +296,26 @@ const createWatcher = <T>(
 ): EffectHandle => {
   let first = true
   let previous: T | undefined
-  let handle: EffectHandle
   const equals = options.equals ?? fallbackEquals
-  const callback = (): void => {
+  const callback = (id: number): void => {
     const next = getter()
     const changed = first || !equals(previous as T, next)
     if (first) {
       first = false
       previous = snapshot(next)
       if (options.immediate) {
-        runtime.runWatcherHandler(handle.id, () => handler(next, undefined))
+        runtime.runWatcherHandler(id, () => handler(next, undefined))
       }
     } else if (changed) {
       const oldValue = previous
       previous = snapshot(next)
-      runtime.runWatcherHandler(handle.id, () => handler(next, oldValue))
+      runtime.runWatcherHandler(id, () => handler(next, oldValue))
     } else if (options.equals !== undefined) {
       previous = snapshot(next)
     }
   }
 
-  handle = runtime.createEffect(callback, {
-    lazy: true,
-    scheduler: resolveScheduler(options),
-    watcher: true,
-  })
-  // The first run is synchronous even with a custom scheduler so dependencies
-  // exist before createWatcher returns.
-  runtime.runEffect(handle.id)
-  return handle
+  return createWatcherEffect(runtime, callback, options)
 }
 
 export const watchFn = <T>(
@@ -287,16 +329,7 @@ export const watchEffect = (
   runtime: ReactiveEffectRuntime,
   callback: () => void,
   options?: WatchEffectOptions | null,
-): EffectHandle => {
-  const normalized = options ?? {}
-  const handle = runtime.createEffect(callback, {
-    lazy: true,
-    scheduler: resolveScheduler(normalized),
-    watcher: true,
-  })
-  runtime.runEffect(handle.id)
-  return handle
-}
+): EffectHandle => createWatcherEffect(runtime, () => callback(), options ?? {})
 
 export const watchSignal = <T>(
   runtime: ReactiveEffectRuntime,
