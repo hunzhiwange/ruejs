@@ -41,7 +41,14 @@ export const _$planAsyncComponent = (loader: () => Promise<{ default: (props: an
   let pending: ReturnType<typeof loader> | undefined
   return async (props: any) => {
     const owner = getCurrentOwner()
-    const module = await (pending ??= loader())
+    const attempt = (pending ??= loader())
+    let module: Awaited<typeof attempt>
+    try {
+      module = await attempt
+    } catch (error) {
+      if (pending === attempt) pending = undefined
+      throw error
+    }
     return owner === undefined
       ? module.default(props)
       : runWithOwner(owner, () => module.default(props))
