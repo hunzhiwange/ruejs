@@ -146,17 +146,21 @@
 创建状态句柄，支持根值读写和显式路径读写。对象不会转换为代理。
 
 ```ts
-import { signal, computed } from '@rue-js/rue'
+import { signal, computed, watchPath } from '@rue-js/rue'
 
 const state = signal({ user: { name: 'Rue' }, count: 0 })
 const name = computed(() => state.getPath('user.name'))
+const watcher = watchPath(state, ['user', 'name'], name => console.log(name), { flush: 'sync' })
 state.setPath('user.name', 'Signal')
 state.updatePath('count', value => Number(value) + 1)
 const snapshot = structuredClone(state.get())
 state.set(snapshot)
+watcher.dispose()
+name.dispose()
+state.dispose()
 ```
 
-`get()` 追踪根读取，`peek()` 不收集依赖，两者都返回当前值而不克隆。`getPath(path)` 追踪路径，`setPath(path, value)` 写入，`updatePath(path, updater)` 基于当前路径值更新。路径可使用点分字符串或键数组；键中包含点时使用数组。路径读取返回 `unknown`，在 TypeScript 中按数据结构缩窄类型。
+`get()` 追踪根读取，`peek()` 不收集依赖，两者都返回当前值而不克隆。`getPath(path)` 追踪路径，`peekPath(path)` 读取路径而不收集依赖，`setPath(path, value)` 写入，`updatePath(path, updater)` 基于当前路径值更新。路径可使用点分字符串或键数组；例如 `user.name` 与 `['user', 'name']` 等价，含点的单个键使用 `['user.name']`。路径读取返回 `unknown`，在 TypeScript 中按数据结构缩窄类型。
 
 原地路径更新可保持对象引用不变；通过普通对象引用写入不会通知依赖。组件成员语法需要 Rue SWC 的 `useState` 编译支持。
 
@@ -350,7 +354,7 @@ state.set(snapshot)
   })
   ```
 
-  路径侦听应在 getter 中调用 `getPath`。普通对象的属性赋值不会触发通知，`deep` 也不能恢复已删除的代理行为。需要旧值比较时优先侦听标量路径；需要独立的历史对象时显式复制。
+  路径侦听可在 getter 中调用 `getPath`，也可直接使用 `watchPath(state, path, callback)`。替换根值后，侦听器会读取新根上的同一路径。调用返回句柄的 `dispose()` 可停止侦听。普通对象的属性赋值不会触发通知，`deep` 也不能恢复已删除的代理行为。需要旧值比较时优先侦听标量路径；需要独立的历史对象时显式复制。
 
   `watch()` 与 [`watchEffect()`](#watcheffect) 共享刷新时机和调度选项：
 

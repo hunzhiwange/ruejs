@@ -1,5 +1,5 @@
 // Compiler capability entry: explicit exports from implementation modules only.
-export { signal } from '../../runtime-core/compiled'
+export { _$compiledStateSignal as signal } from '../../runtime-core/compiled'
 export { effect } from '../../runtime-core/compiled'
 export { batch } from '../../runtime-core/compiled'
 export { untrack } from '../../runtime-core/compiled'

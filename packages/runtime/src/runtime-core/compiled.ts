@@ -157,6 +157,7 @@ export const setReactiveScheduling = (mode: ReactiveSchedulingMode): void => {
   effects.effectSetScheduling(reactiveRuntime(), mode)
 }
 
+/** Root-only handle for compact runtime primitives. */
 export const signal = <T>(
   initial: T,
   options?: SignalOptions<T> | null,
@@ -172,7 +173,7 @@ export const signal = <T>(
 /** Path-aware state shares the public signal trie and the compiler's owner lifetime. */
 export const _$compiledStateSignal = <T>(
   initial: T,
-  options?: SignalOptions<T>,
+  options?: SignalOptions<T> | null,
 ): SignalHandle<T> => {
   const handle = createPathSignal(getSharedReactiveRuntime(), initial, options)
   const runtime = reactiveRuntime()

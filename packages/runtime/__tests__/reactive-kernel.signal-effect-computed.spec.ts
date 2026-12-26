@@ -114,7 +114,7 @@ const runComputedScenario = (kernel: ScenarioKernel): Record<string, unknown> =>
   source.set(2)
   source.set(3)
   const cached = [bucket.get(), bucket.get()]
-  bucket.set(99)
+  expect(() => bucket.set(99)).toThrow(/readonly/)
   const manual = bucket.get()
   source.set(4)
 
@@ -345,8 +345,8 @@ describe('runtime TypeScript Computed', () => {
         cached: [1, 1],
         getterRuns: 4,
         lazyRuns: 0,
-        manual: 99,
-        values: [0, 1, 99, 2],
+        manual: 1,
+        values: [0, 1, 2],
       })
     })
   })

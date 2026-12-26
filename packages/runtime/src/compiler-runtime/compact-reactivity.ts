@@ -738,7 +738,7 @@ export const watchSignal = <T>(
 
 export const watchPath = <T>(
   source: import('../runtime-core/reactive-kernel/signal').SignalHandle<T>,
-  path: readonly PropertyKey[],
+  path: string | readonly PropertyKey[],
   callback: WatchCallback<unknown>,
   options?: WatchOptions<unknown> | null,
 ): EffectHandle => runCompactWatch(() => source.getPath(path), callback, options ?? {})
