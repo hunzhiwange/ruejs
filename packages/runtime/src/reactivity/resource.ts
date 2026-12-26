@@ -219,8 +219,11 @@ const createSuspenseResource = <TSrc, TData>(
   let version = 0
   let disposed = false
   let abortController: AbortController | undefined
+  let releaseWait: (() => void) | undefined
 
   const abortActiveRequest = () => {
+    releaseWait?.()
+    releaseWait = undefined
     if (abortController) {
       abortController.abort()
       abortController = undefined
@@ -247,7 +250,11 @@ const createSuspenseResource = <TSrc, TData>(
     abortController = controller
     loading.set(true)
     error.set(undefined)
-    const trackedPending: Promise<void> = Promise.resolve()
+    // The fetcher can ignore abort. Boundaries wait only while this request is current.
+    const invalidated = new Promise<void>(resolve => {
+      releaseWait = resolve
+    })
+    const request: Promise<void> = Promise.resolve()
       .then(() => {
         if (disposed || version !== currentVersion) {
           return undefined as unknown as TData
@@ -257,6 +264,7 @@ const createSuspenseResource = <TSrc, TData>(
       .then(
         result => {
           if (state.pending === trackedPending) {
+            releaseWait = undefined
             state.pending = null
           }
           if (abortController === controller) {
@@ -270,6 +278,7 @@ const createSuspenseResource = <TSrc, TData>(
         },
         reason => {
           if (state.pending === trackedPending) {
+            releaseWait = undefined
             state.pending = null
           }
           if (abortController === controller) {
@@ -282,6 +291,7 @@ const createSuspenseResource = <TSrc, TData>(
           loading.set(false)
         },
       )
+    const trackedPending = Promise.race([request, invalidated])
     state.pending = trackedPending
 
     forEachBoundary(state, boundary => {

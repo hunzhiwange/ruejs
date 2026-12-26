@@ -408,6 +408,87 @@ describe('Suspense initial pending, dynamic async switching, waterfall & createR
     dispose()
   })
 
+  it('keeps an independent resource pending across source changes and exposes its current error', async () => {
+    const { app, host, dispose } = mountFixture(`
+      import { Suspense, createResource, signal } from '@rue-js/rue';
+      export const source = signal('old');
+      export const requests = {};
+      export const events = [];
+      const fetch = (key, { signal }) => new Promise((resolve, reject) => {
+        requests[key] = { resolve, reject, signal };
+      });
+      export let other;
+      const Child = () => {
+        const first = createResource(source, fetch);
+        other = createResource(signal('other'), fetch);
+        return <span>{first.data.get()}{other.data.get()}{other.error.get()?.message}</span>;
+      };
+      export const View = () => <Suspense fallback={<b>wait</b>} onResolve={() => events.push('resolved')}><Child /></Suspense>;
+    `)
+    try {
+      await flush()
+      app.source.set('middle')
+      await flush()
+      app.source.set('new')
+      await flush()
+      expect(app.requests.old.signal.aborted).toBe(true)
+      expect(app.requests.middle.signal.aborted).toBe(true)
+      app.requests.new.resolve('fresh')
+      app.requests.middle.reject(new Error('obsolete'))
+      await flush()
+      expect(host.textContent).toBe('wait')
+      expect(app.events).toEqual([])
+      const error = new Error('unavailable')
+      app.requests.other.reject(error)
+      await flush()
+      expect(app.other.error.get()).toBe(error)
+      expect(app.other.loading.get()).toBe(false)
+      expect(host.textContent).toBe('freshunavailable')
+      expect(app.events).toEqual(['resolved'])
+    } finally {
+      dispose()
+    }
+    app.requests.old.reject(new Error('after unmount'))
+    await flush()
+    expect(host.textContent).toBe('')
+    expect(app.events).toEqual(['resolved'])
+  })
+
+  it('releases a live boundary when the resource owner is disposed during a fetch', async () => {
+    const owner = createOwner()
+    let rejectFetch!: (reason: Error) => void
+    const resource = withOwnerContext(owner, () =>
+      createResource(
+        signal('old'),
+        () =>
+          new Promise<string>((_, reject) => {
+            rejectFetch = reject
+          }),
+      ),
+    )!
+    const { host, dispose } = mountFixture(
+      `
+      import { Suspense, resource } from '@rue-js/rue';
+      const Child = () => <span>{resource.data.get() ?? 'idle'}</span>;
+      export const View = () => <Suspense fallback={<b>wait</b>}><Child /></Suspense>;
+    `,
+      { resource },
+    )
+    try {
+      await flush()
+      expect(host.textContent).toBe('wait')
+      disposeOwner(owner)
+      await flush()
+      expect(host.textContent).toBe('idle')
+      rejectFetch(new Error('after disposal'))
+      await flush()
+      expect(resource.error.get()).toBeUndefined()
+      expect(host.textContent).toBe('idle')
+    } finally {
+      dispose()
+    }
+  })
+
   it('BUG-BI-12 + BUG-HK-10: disposing Suspense cancels pending createResource created inside suspended child', async () => {
     let aborted = false
     let resolveFetch!: (value: string) => void

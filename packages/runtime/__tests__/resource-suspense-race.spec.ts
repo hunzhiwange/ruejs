@@ -73,6 +73,45 @@ describe('createResource Suspense microtask race and pending dependency tracking
     }
   })
 
+  it.each(['resolve', 'reject'] as const)(
+    'retries suspended content before an obsolete request can %s',
+    async settle => {
+      const fixture = mountCompiledFixture(`
+      import { Suspense, createResource, signal } from '@rue-js/rue';
+      export const source = signal('old');
+      export const requests = {};
+      export let resource;
+      export const View = () => {
+        resource = createResource(source, (value, { signal }) => new Promise((resolve, reject) => {
+          requests[value] = { resolve, reject, signal };
+        }));
+        const Child = () => <span>{resource.data.get()}</span>;
+        return <Suspense fallback={<b>wait</b>}><Child /></Suspense>;
+      };
+    `)
+      const { source, requests, resource } = fixture.exports
+      try {
+        await flushMicrotasks()
+        expect(document.body.textContent).toBe('wait')
+        source.set('new')
+        await flushMicrotasks()
+        expect(requests.old.signal.aborted).toBe(true)
+        requests.new.resolve('fresh')
+        await flushMicrotasks(12)
+        expect(resource.data.get()).toBe('fresh')
+        expect(resource.loading.get()).toBe(false)
+        expect(document.body.textContent).toBe('fresh')
+        expect(document.querySelector('b')).toBeNull()
+        requests.old[settle](settle === 'reject' ? new Error('obsolete') : 'obsolete')
+        await flushMicrotasks()
+        expect(resource.error.get()).toBeUndefined()
+        expect(document.body.textContent).toBe('fresh')
+      } finally {
+        fixture.dispose()
+      }
+    },
+  )
+
   it('tracks resource.data dependency inside effect when read while pending under a Suspense container', async () => {
     setReactiveScheduling('sync')
 

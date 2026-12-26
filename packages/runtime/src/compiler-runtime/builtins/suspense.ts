@@ -137,7 +137,8 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
     let contentCommitted = false
     let mountingSlot = false
     let syncPending: Set<PromiseLike<unknown>> | undefined
-    let activePending = new Set<PromiseLike<unknown>>()
+    let retryOnSettlement = false
+    const activePending = new Set<PromiseLike<unknown>>()
     let timer: ReturnType<typeof setTimeout> | undefined
     let deferredFallbackCleanup: (() => void) | undefined
     let cycleSettlement: CycleSettlement | undefined
@@ -350,24 +351,23 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
       thenable: PromiseLike<unknown>,
       expectedGen: number,
       props: CompiledSuspenseProps,
-      mode: 'staged' | 'retry',
     ) => {
       if (activePending.has(thenable)) return
       activePending.add(thenable)
       Promise.resolve(thenable).then(
         () => {
-          activePending.delete(thenable)
           if (generation !== expectedGen) return
+          activePending.delete(thenable)
           if (activePending.size > 0) return
-          if (mode === 'retry') {
+          if (retryOnSettlement) {
             runWithOwner(owner, () => render(latestProps ?? props, true))
           } else {
             commitContent(latestProps ?? props)
           }
         },
         reason => {
-          activePending.delete(thenable)
           if (generation !== expectedGen) return
+          activePending.delete(thenable)
           handleRejection(reason, latestProps ?? props)
         },
       )
@@ -387,7 +387,7 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
         props.onPending?.()
         scheduleFallback(generation, props, deferPark, false)
       }
-      trackPending(thenable, generation, props, 'staged')
+      trackPending(thenable, generation, props)
     }
 
     const boundary: InternalSuspenseBoundary = {
@@ -411,6 +411,7 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
     const render = (props: CompiledSuspenseProps, isRetry = false) => {
       latestProps = props
       const current = ++generation
+      retryOnSettlement = false
       if (!isRetry) {
         cancelTimer()
         cancelDeferredFallback()
@@ -446,9 +447,10 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
         } else if (!showingFallback && timer === undefined) {
           scheduleFallback(current, props, false, true)
         }
+        retryOnSettlement = true
         const dependencies = collected.size > 0 ? [...collected, error] : [error]
         for (const dependency of dependencies) {
-          trackPending(dependency, current, props, 'retry')
+          trackPending(dependency, current, props)
         }
         return
       }
@@ -469,7 +471,7 @@ export const _$suspense = (readProps: () => CompiledSuspenseProps): BlockRecord 
           scheduleFallback(current, props, false, true)
         }
         for (const dependency of collected) {
-          trackPending(dependency, current, props, 'staged')
+          trackPending(dependency, current, props)
         }
         return
       }
