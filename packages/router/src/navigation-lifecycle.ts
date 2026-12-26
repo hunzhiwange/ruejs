@@ -92,25 +92,31 @@ export const scheduleNavigationPageLoad = (
   isCurrent: () => boolean,
   beforePageLoad?: () => void | Promise<void>,
 ) => {
-  void nextTick().then(async () => {
-    if (!isCurrent()) {
-      return
-    }
-    await beforePageLoad?.()
-    if (!isCurrent()) {
-      return
-    }
-    await new Promise<void>(resolve => setTimeout(resolve, 0))
-    if (!isCurrent()) {
-      return
-    }
-    const announcer = ensureRouteAnnouncer()
-    if (announcer) {
-      announcer.textContent = getAnnouncementText(detail.to)
-    }
-    if (manageFocus) {
-      focusPageMain()
-    }
-    dispatchNavigationEvent('rue:page-load', detail)
-  })
+  void nextTick()
+    .then(async () => {
+      if (!isCurrent()) {
+        return
+      }
+      if (beforePageLoad) {
+        try {
+          await beforePageLoad()
+        } catch {}
+      }
+      if (!isCurrent()) {
+        return
+      }
+      await new Promise<void>(resolve => setTimeout(resolve, 0))
+      if (!isCurrent()) {
+        return
+      }
+      const announcer = ensureRouteAnnouncer()
+      if (announcer) {
+        announcer.textContent = getAnnouncementText(detail.to)
+      }
+      if (manageFocus) {
+        focusPageMain()
+      }
+      dispatchNavigationEvent('rue:page-load', detail)
+    })
+    .catch(() => {})
 }

@@ -250,6 +250,10 @@ const __routerByContainer = new WeakMap<object, Router>()
 // RouterLink 的编译快路径会通过实例级 resolver 把 to 转为路径。
 const __routerResolvePathByInstance = new WeakMap<Router, (to: RouteLocationRaw) => string>()
 const __routerPersistKeysByInstance = new WeakMap<Router, string[]>()
+const __routerMountLifecycleByInstance = new WeakMap<
+  Router,
+  { mount: () => void; unmount: () => void }
+>()
 let __activeRouter: Router | null = null
 // 组件树级 RouterContext，与 appTarget 协同隔离多应用和并发 SSR。
 const RouterContext = createContext<Router | null>(null)
@@ -284,6 +288,29 @@ const safeDecodeParam = (raw: string): string => {
     return decodeURIComponent(raw)
   } catch {
     return raw
+  }
+}
+
+const safeDecodePathname = (pathname: string): string => {
+  if (!pathname || !pathname.includes('%')) {
+    return pathname
+  }
+  try {
+    return decodeURI(pathname)
+  } catch {
+    return pathname
+      .split('/')
+      .map(segment => {
+        if (!segment.includes('%')) {
+          return segment
+        }
+        try {
+          return decodeURI(segment)
+        } catch {
+          return segment
+        }
+      })
+      .join('/')
   }
 }
 
@@ -426,6 +453,20 @@ const normalizeRouteLocation = (path: string) => {
 const normalizeRouteLocationPath = (path: string) => normalizeRouteLocation(path).path
 const normalizeRouteLocationHref = (path: string) => normalizeRouteLocation(path).href
 
+const isSameRoutePath = (a: string, b: string) =>
+  a === b || safeDecodePathname(a) === safeDecodePathname(b)
+
+const isSameRouteHref = (a: string, b: string) => {
+  if (a === b) {
+    return true
+  }
+  const locA = normalizeRouteLocation(a)
+  const locB = normalizeRouteLocation(b)
+  const suffixA = locA.href.slice(locA.path.length)
+  const suffixB = locB.href.slice(locB.path.length)
+  return suffixA === suffixB && isSameRoutePath(locA.path, locB.path)
+}
+
 const joinRoutePath = (parentPath: string, path: string) => {
   // 子路由相对父路径拼接；绝对路径保持自身语义。
   if (!path) {
@@ -482,7 +523,13 @@ const loadRouteComponent = (component: RouteRecord['component']) => {
   }
 
   if (!component.__rue_route_pending) {
-    component.__rue_route_pending = Promise.resolve(component.__rue_route_loader())
+    let loaderResult: ReturnType<RouteComponentLoader>
+    try {
+      loaderResult = component.__rue_route_loader()
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    component.__rue_route_pending = Promise.resolve(loaderResult)
       .then(value => {
         const resolved = normalizeLoadedRouteComponent(value)
         component.__rue_route_resolved = resolved
@@ -529,11 +576,13 @@ export const attachRouter = (router: Router) => {
   if (target) {
     __routerByContainer.set(target, router)
     if (owner) {
+      const lifecycle = __routerMountLifecycleByInstance.get(router)
+      lifecycle?.mount()
       onOwnerCleanup(() => {
         if (__routerByContainer.get(target) === router) {
           __routerByContainer.delete(target)
         }
-        router.dispose?.()
+        lifecycle?.unmount()
       })
     }
   } else if (!isServerRendering()) {
@@ -551,10 +600,6 @@ export const createWebHashHistory = () => {
   const normalize = (path: string) => {
     return normalizeRouteLocationHref(path)
   }
-  if (g && g.location) {
-    // 没有 hash 时，默认跳到根路径 '/'
-    if (!g.location.hash) g.location.hash = '#/'
-  }
   // 规范化 location：取 hash 去掉 '#'，空串回退到 '/'
   const loc = () => {
     const s = g && g.location && g.location.hash ? String(g.location.hash).replace(/^#/, '') : ''
@@ -562,15 +607,26 @@ export const createWebHashHistory = () => {
   }
   const initialPosition = readHistoryPosition(g?.history?.state)
   let currentPosition = initialPosition ?? 0
-  if (initialPosition === undefined) {
+  const needsInitialHash = !!(g && g.location && !g.location.hash)
+  if (needsInitialHash || initialPosition === undefined) {
+    const initialHref = '#' + normalize(loc())
+    let replaced = false
     if (g && g.history && typeof g.history.replaceState === 'function') {
       try {
         g.history.replaceState(
           withHistoryPosition(g.history.state, currentPosition),
           '',
-          '#' + normalize(loc()),
+          initialHref,
         )
+        replaced = true
       } catch {}
+    }
+    if (!replaced && needsInitialHash && g && g.location) {
+      if (typeof g.location.replace === 'function') {
+        g.location.replace(initialHref)
+      } else {
+        g.location.hash = initialHref
+      }
     }
   }
   let suppressedPopCount = 0
@@ -594,8 +650,26 @@ export const createWebHashHistory = () => {
     }
     notify('pop', delta !== undefined && delta !== 0 ? { delta } : undefined)
   }
-  if (g && g.addEventListener) g.addEventListener('hashchange', onHashChange)
+  let listeningToWindow = false
+  const attachWindowListener = () => {
+    if (!listeningToWindow && g && g.addEventListener) {
+      g.addEventListener('hashchange', onHashChange)
+      listeningToWindow = true
+    }
+  }
+  const detachWindowListener = () => {
+    if (listeningToWindow && g && g.removeEventListener) {
+      g.removeEventListener('hashchange', onHashChange)
+      listeningToWindow = false
+    }
+  }
+  attachWindowListener()
   const listen = (cb: HistoryListener) => {
+    attachWindowListener()
+    const pos = readHistoryPosition(g?.history?.state)
+    if (pos !== undefined) {
+      currentPosition = pos
+    }
     listeners.add(cb)
     return () => {
       listeners.delete(cb)
@@ -605,7 +679,7 @@ export const createWebHashHistory = () => {
     location: loc,
     push: (p: string) => {
       const next = normalize(p)
-      if (next === loc()) return
+      if (isSameRouteHref(next, loc())) return
       const nextPosition = currentPosition + 1
       currentPosition = nextPosition
       let pushed = false
@@ -623,7 +697,7 @@ export const createWebHashHistory = () => {
     },
     replace: (p: string) => {
       const next = normalize(p)
-      if (next === loc()) return
+      if (isSameRouteHref(next, loc())) return
       const href = '#' + next
       let replaced = false
       if (g && g.history && typeof g.history.replaceState === 'function') {
@@ -660,7 +734,7 @@ export const createWebHashHistory = () => {
     },
     createHref: (p: string) => '#' + normalize(p),
     destroy: () => {
-      if (g && g.removeEventListener) g.removeEventListener('hashchange', onHashChange)
+      detachWindowListener()
       listeners.clear()
     },
   } as HistoryLike
@@ -747,8 +821,14 @@ export const createWebHistory = () => {
   const normalize = (path: string) => {
     return normalizeRouteLocationHref(path)
   }
-  const loc = () => {
+  const rawLoc = () => {
     const pathname = g && g.location ? String(g.location.pathname || '') : ''
+    const search = g && g.location ? String(g.location.search || '') : ''
+    const hash = g && g.location ? String(g.location.hash || '') : ''
+    return `${pathname || '/'}${search}${hash}`
+  }
+  const loc = () => {
+    const pathname = g && g.location ? safeDecodePathname(String(g.location.pathname || '')) : ''
     const search = g && g.location ? String(g.location.search || '') : ''
     const hash = g && g.location ? String(g.location.hash || '') : ''
     return `${pathname || '/'}${search}${hash}`
@@ -758,7 +838,7 @@ export const createWebHistory = () => {
   if (initialPosition === undefined) {
     if (g && g.history && typeof g.history.replaceState === 'function') {
       try {
-        g.history.replaceState(withHistoryPosition(g.history.state, currentPosition), '', loc())
+        g.history.replaceState(withHistoryPosition(g.history.state, currentPosition), '', rawLoc())
       } catch {}
     }
   }
@@ -782,8 +862,26 @@ export const createWebHistory = () => {
     }
     notify('pop', delta !== undefined && delta !== 0 ? { delta } : undefined)
   }
-  if (g && g.addEventListener) g.addEventListener('popstate', onPopState)
+  let listeningToWindow = false
+  const attachWindowListener = () => {
+    if (!listeningToWindow && g && g.addEventListener) {
+      g.addEventListener('popstate', onPopState)
+      listeningToWindow = true
+    }
+  }
+  const detachWindowListener = () => {
+    if (listeningToWindow && g && g.removeEventListener) {
+      g.removeEventListener('popstate', onPopState)
+      listeningToWindow = false
+    }
+  }
+  attachWindowListener()
   const listen = (cb: HistoryListener) => {
+    attachWindowListener()
+    const pos = readHistoryPosition(g?.history?.state)
+    if (pos !== undefined) {
+      currentPosition = pos
+    }
     listeners.add(cb)
     return () => {
       listeners.delete(cb)
@@ -793,7 +891,7 @@ export const createWebHistory = () => {
     location: loc,
     push: (p: string) => {
       const next = normalize(p)
-      if (next === loc()) return
+      if (isSameRouteHref(next, loc())) return
       const nextPosition = currentPosition + 1
       currentPosition = nextPosition
       if (g && g.history && typeof g.history.pushState === 'function') {
@@ -806,7 +904,7 @@ export const createWebHistory = () => {
     },
     replace: (p: string) => {
       const next = normalize(p)
-      if (next === loc()) return
+      if (isSameRouteHref(next, loc())) return
       if (g && g.history && typeof g.history.replaceState === 'function') {
         g.history.replaceState(withHistoryPosition(g.history.state, currentPosition), '', next)
         notifyHistoryChange()
@@ -836,7 +934,7 @@ export const createWebHistory = () => {
     },
     createHref: (p: string) => normalize(p),
     destroy: () => {
-      if (g && g.removeEventListener) g.removeEventListener('popstate', onPopState)
+      detachWindowListener()
       listeners.clear()
     },
   } as HistoryLike
@@ -857,19 +955,34 @@ export type RouterOptions = {
 }
 
 export const createRouter = (options: RouterOptions): Router => {
+  const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
   const compilePath = (path: string) => {
-    // 将 `/users/:id(\\d+)` 这类模式编译成完整正则，同时记录捕获组对应的参数名。
+    // 将 `/users/:id(\\d+)` 这类模式编译成完整正则，静态片段按字面量转义，同时记录捕获组对应的参数名。
     const keys: string[] = []
-    const reStr =
-      '^' +
-      path.replace(/\/:([^/()]+)(?:\(([^)]+)\))?/g, (_m, name, pattern) => {
-        // 累积命名参数键
-        keys.push(name)
-        // 若提供子模式，则使用该模式作为捕获组，否则匹配非 '/' 的片段
-        const group = pattern ? `(${pattern})` : '([^/]+)'
-        return `/${group}`
-      }) +
-      '$'
+    const paramRe = /\/:([^/()]+)(?:\(([^)]+)\))?/g
+    let reStr = '^'
+    let lastIndex = 0
+    let paramMatch: RegExpExecArray | null
+
+    while ((paramMatch = paramRe.exec(path)) !== null) {
+      if (paramMatch.index > lastIndex) {
+        reStr += escapeRegExp(path.slice(lastIndex, paramMatch.index))
+      }
+      const [, name, pattern] = paramMatch
+      // 累积命名参数键
+      keys.push(name)
+      // 若提供子模式，则使用该模式作为捕获组，否则匹配非 '/' 的片段
+      const group = pattern ? `(${pattern})` : '([^/]+)'
+      reStr += `/${group}`
+      lastIndex = paramMatch.index + paramMatch[0].length
+    }
+
+    if (lastIndex < path.length) {
+      reStr += escapeRegExp(path.slice(lastIndex))
+    }
+
+    reStr += '$'
     // 生成完整正则与对应键列表
     return { re: new RegExp(reStr), keys }
   }
@@ -940,26 +1053,18 @@ export const createRouter = (options: RouterOptions): Router => {
   }
 
   const resolveRouteRedirect = (to: Route) => {
-    // redirect 从最深层记录向父级查找，子路由可以覆盖父级重定向行为。
-    if (!to) {
+    // 仅对命中的末端记录执行 redirect，避免父路由的默认子路由重定向在命中子路由后无限循环。
+    const redirect = to?.record.redirect
+    if (!to || !redirect) {
       return { kind: 'none' } as const
     }
 
-    for (let i = to.matched.length - 1; i >= 0; i -= 1) {
-      const redirect = to.matched[i].redirect
-      if (!redirect) {
-        continue
-      }
-
-      try {
-        const target = typeof redirect === 'function' ? redirect(to) : redirect
-        return { kind: 'redirect', href: resolveLocation(target, to.params).href } as const
-      } catch (error) {
-        return { kind: 'error', error: toNavigationError(error) } as const
-      }
+    try {
+      const target = typeof redirect === 'function' ? redirect(to) : redirect
+      return { kind: 'redirect', href: resolveLocation(target, to.params).href } as const
+    } catch (error) {
+      return { kind: 'error', error: toNavigationError(error) } as const
     }
-
-    return { kind: 'none' } as const
   }
 
   const compileRecords = (records: RouteRecord[], parentPath = ''): CompiledRouteRecord[] =>
@@ -1020,12 +1125,15 @@ export const createRouter = (options: RouterOptions): Router => {
   const match = (path: string): Route => {
     // 按声明顺序匹配分支，命中后提取 params，并合并 matched 链上的 meta。
     const normalizedPath = normalizeRoutePath(path)
+    const decodedPath = safeDecodePathname(normalizedPath)
 
     for (let i = 0; i < branches.length; i++) {
       const branch = branches[i]
       const r = branch.record
-      // 顺序匹配，命中即返回（后续规则不再检查）
-      const m = r._c.re.exec(normalizedPath)
+      // 顺序匹配，命中即返回（后续规则不再检查）；静态非 ASCII/空格片段同时兼容百分号编码路径。
+      const m =
+        r._c.re.exec(normalizedPath) ||
+        (decodedPath !== normalizedPath ? r._c.re.exec(decodedPath) : null)
       if (m) {
         const params: RouteParams = {}
         // 将捕获组与命名键对应并安全解码
@@ -1080,10 +1188,28 @@ export const createRouter = (options: RouterOptions): Router => {
   const afterGuards: AfterEachGuard[] = []
   let pendingNavigation: PendingNavigation | null = null
   let navigationRequestId = 0
-  let readyPromise: Promise<void> = Promise.resolve()
+  let activeReadyPromise: Promise<void> | null = null
+  let disposed = false
   const scrollManager = createRouterScrollManager(options.scrollBehavior)
   const runViewTransition = createRouterViewTransitionRunner(options.viewTransitions)
   let committedHistoryHref = initialRouteState.href
+
+  const trackReadyPromise = (promise: Promise<unknown>) => {
+    const settled = promise.then(
+      () => {
+        if (activeReadyPromise === settled) {
+          activeReadyPromise = null
+        }
+      },
+      () => {
+        if (activeReadyPromise === settled) {
+          activeReadyPromise = null
+        }
+      },
+    )
+    activeReadyPromise = settled
+    return settled
+  }
 
   const createNavigationFailure = (
     type: NavigationFailureType,
@@ -1094,8 +1220,9 @@ export const createRouter = (options: RouterOptions): Router => {
   const runAfterGuards = (to: Route, from: Route, failure?: AfterEachFailure) => {
     // Router callbacks are imperative boundaries. Keep reactive reads performed by user
     // callbacks from leaking into the effect that happened to initiate navigation.
-    for (let i = 0; i < afterGuards.length; i++) {
-      untrack(() => afterGuards[i](to, from, failure))
+    const guards = afterGuards.slice()
+    for (let i = 0; i < guards.length; i++) {
+      untrack(() => guards[i](to, from, failure))
     }
   }
 
@@ -1134,10 +1261,11 @@ export const createRouter = (options: RouterOptions): Router => {
     requestId: number,
   ): Promise<GuardDecision> => {
     // 全局 beforeEach 先运行，随后按 matched 链从父到子执行 beforeEnter。
-    for (let i = 0; i < beforeGuards.length; i++) {
+    const guards = beforeGuards.slice()
+    for (let i = 0; i < guards.length; i++) {
       let result: NavigationGuardResult
       try {
-        result = await beforeGuards[i](to, from)
+        result = await guards[i](to, from)
       } catch (error) {
         if (isStaleNavigation(requestId)) {
           return { kind: 'cancelled' }
@@ -1373,7 +1501,7 @@ export const createRouter = (options: RouterOptions): Router => {
         scheduleNavigationPageLoad(
           { to: nextRoute, from, type: navigationType },
           manageFocus,
-          () => route.get() === nextRoute,
+          () => !disposed && route.get() === nextRoute,
           () => scrollManager.scroll({ to: nextRoute, from, type: navigationType, href }),
         )
         return undefined
@@ -1391,7 +1519,7 @@ export const createRouter = (options: RouterOptions): Router => {
     }
 
     const currentLocation = normalizeRouteLocationPath(options.history.location())
-    if (currentLocation !== nextPending.path) {
+    if (!isSameRoutePath(currentLocation, nextPending.path)) {
       return false
     }
 
@@ -1419,7 +1547,7 @@ export const createRouter = (options: RouterOptions): Router => {
     requestId: number,
     delta?: number,
   ) => {
-    if (!rollbackHref || getCurrentHistoryHref() === rollbackHref) {
+    if (!rollbackHref || isSameRouteHref(getCurrentHistoryHref(), rollbackHref)) {
       return
     }
 
@@ -1484,16 +1612,10 @@ export const createRouter = (options: RouterOptions): Router => {
       )
     }
 
-    const currentReadyPromise = navigationPromise.then(() => undefined)
-    readyPromise = currentReadyPromise
-    return navigationPromise.finally(() => {
-      if (readyPromise === currentReadyPromise) {
-        readyPromise = Promise.resolve()
-      }
-    })
+    return navigationPromise
   }
 
-  const navigate = async (
+  const runNavigate = async (
     rawPath: RouteLocationRaw,
     method: 'push' | 'replace',
   ): Promise<NavigationFailure | undefined> => {
@@ -1522,8 +1644,8 @@ export const createRouter = (options: RouterOptions): Router => {
         }
 
         if (
-          syncResolution.path === currentPath.get() &&
-          syncResolution.href === getCurrentHistoryHref()
+          isSameRoutePath(syncResolution.path, currentPath.get()) &&
+          isSameRouteHref(syncResolution.href, getCurrentHistoryHref())
         ) {
           const failure = createNavigationFailure(
             NavigationFailureType.duplicated,
@@ -1569,7 +1691,10 @@ export const createRouter = (options: RouterOptions): Router => {
       return failure
     }
 
-    if (resolution.path === currentPath.get() && resolution.href === getCurrentHistoryHref()) {
+    if (
+      isSameRoutePath(resolution.path, currentPath.get()) &&
+      isSameRouteHref(resolution.href, getCurrentHistoryHref())
+    ) {
       const failure = createNavigationFailure(
         NavigationFailureType.duplicated,
         resolution.route,
@@ -1579,7 +1704,22 @@ export const createRouter = (options: RouterOptions): Router => {
       return failure
     }
 
-    await loadRouteComponents(resolution.route)
+    try {
+      await loadRouteComponents(resolution.route)
+    } catch (error) {
+      if (isStaleNavigation(requestId)) {
+        const failure = createNavigationFailure(
+          NavigationFailureType.cancelled,
+          resolution.route,
+          from,
+        )
+        finishNavigation(resolution.route, from, method, failure)
+        return failure
+      }
+      const navError = toNavigationError(error)
+      finishNavigation(resolution.route, from, method, navError)
+      throw navError
+    }
     if (isStaleNavigation(requestId)) {
       const failure = createNavigationFailure(
         NavigationFailureType.cancelled,
@@ -1590,34 +1730,24 @@ export const createRouter = (options: RouterOptions): Router => {
       return failure
     }
 
-    const navigationPromise = new Promise<NavigationFailure | undefined>(resolve => {
-      pendingNavigation = {
-        id: requestId,
-        path: resolution.path,
-        href: resolution.href,
-        route: resolution.route,
-        from,
-        notify: true,
-        navigationType: method,
-        manageFocus,
-        resolve,
-      }
-
-      options.history[method](resolution.href)
-      settlePendingNavigation()
-    })
-
-    const currentReadyPromise = navigationPromise.then(
-      () => undefined,
-      () => undefined,
+    return commitHistoryNavigation(
+      resolution.href,
+      resolution.path,
+      resolution.route,
+      from,
+      requestId,
+      method,
+      manageFocus,
     )
-    readyPromise = currentReadyPromise
+  }
 
-    return await navigationPromise.finally(() => {
-      if (readyPromise === currentReadyPromise) {
-        readyPromise = Promise.resolve()
-      }
-    })
+  const navigate = (
+    rawPath: RouteLocationRaw,
+    method: 'push' | 'replace',
+  ): Promise<NavigationFailure | undefined> => {
+    const task = runNavigate(rawPath, method)
+    trackReadyPromise(task)
+    return task
   }
 
   // route 保存当前路径对应的匹配结果；当前实现要求初始路径必须命中路由。
@@ -1636,39 +1766,45 @@ export const createRouter = (options: RouterOptions): Router => {
   }
 
   const preloadAndRefreshRoute = async (targetRoute: Route) => {
+    if (!hasPendingLazyRouteComponents(targetRoute)) {
+      return
+    }
     await loadRouteComponents(targetRoute)
     refreshRouteAfterPreload(targetRoute)
   }
 
   if (hasPendingLazyRouteComponents(matchRoute)) {
-    readyPromise = preloadAndRefreshRoute(matchRoute)
+    trackReadyPromise(preloadAndRefreshRoute(matchRoute))
   }
 
-  if (initialRouteState.href !== getCurrentHistoryHref()) {
+  if (!isSameRouteHref(initialRouteState.href, getCurrentHistoryHref())) {
     options.history.replace(initialRouteState.href)
   }
 
-  let disposed = false
+  let attachedAppCount = 0
+  let historyListening = false
+  let stopHistoryListen: (() => void) | void = undefined
 
   // 监听浏览器前进/后退或 history 主动通知，并走同一套导航解析流程。
-  const stopHistoryListen = options.history.listen((source, meta) => {
+  const onHistoryChange: HistoryListener = (source, meta) => {
     if (disposed) {
       return
     }
-    void (async () => {
-      const rawLocation = options.history.location()
-      const rawHref = normalizeRouteLocationHref(rawLocation)
-      const p = normalizeRouteLocationPath(rawLocation)
+    const rawLocation = options.history.location()
+    const rawHref = normalizeRouteLocationHref(rawLocation)
+    const p = normalizeRouteLocationPath(rawLocation)
 
-      if (settlePendingNavigation()) {
-        return
-      }
+    if (settlePendingNavigation()) {
+      return
+    }
 
-      // 去重：避免重复设置导致无意义的通知
-      if (rawHref === committedHistoryHref) {
-        return
-      }
+    // 回到已提交的历史项时，先递增导航令牌取消尚未提交的挂起导航，再跳过重复提交。
+    if (isSameRouteHref(rawHref, committedHistoryHref)) {
+      navigationRequestId += 1
+      return
+    }
 
+    const popTask = (async () => {
       const from = route.get()
       const requestId = ++navigationRequestId
       const navigationType = source ?? 'pop'
@@ -1724,7 +1860,7 @@ export const createRouter = (options: RouterOptions): Router => {
           return
         }
 
-        if (resolution.path !== p) {
+        if (!isSameRoutePath(resolution.path, p)) {
           await loadRouteComponents(resolution.route)
           if (isStaleNavigation(requestId)) {
             const failure = createNavigationFailure(
@@ -1778,8 +1914,32 @@ export const createRouter = (options: RouterOptions): Router => {
           rollbackHistory(committedHistoryHref, from, requestId, delta)
         }
       }
-    })().catch(() => {})
-  })
+    })()
+
+    trackReadyPromise(popTask)
+  }
+
+  const startHistoryListening = () => {
+    if (disposed || historyListening) {
+      return
+    }
+    historyListening = true
+    stopHistoryListen = options.history.listen(onHistoryChange)
+  }
+
+  const stopHistoryListening = () => {
+    if (!historyListening) {
+      return
+    }
+    historyListening = false
+    if (typeof stopHistoryListen === 'function') {
+      stopHistoryListen()
+    }
+    stopHistoryListen = undefined
+    options.history.destroy?.()
+  }
+
+  startHistoryListening()
 
   const router: Router = {
     currentPath,
@@ -1795,11 +1955,15 @@ export const createRouter = (options: RouterOptions): Router => {
         await loadRouteComponents(resolution.route)
       }
     },
-    isReady: () =>
-      readyPromise.then(() => {
-        const currentRoute = route.get()
-        return preloadAndRefreshRoute(currentRoute)
-      }),
+    isReady: async () => {
+      while (activeReadyPromise) {
+        await activeReadyPromise
+      }
+      const currentRoute = route.get()
+      if (hasPendingLazyRouteComponents(currentRoute)) {
+        await preloadAndRefreshRoute(currentRoute)
+      }
+    },
     back: () => {
       // 优先使用 HistoryLike.back；否则退回到全局 history
       if (options.history.back) return options.history.back()
@@ -1835,10 +1999,7 @@ export const createRouter = (options: RouterOptions): Router => {
       disposed = true
       navigationRequestId += 1
       pendingNavigation = null
-      if (typeof stopHistoryListen === 'function') {
-        stopHistoryListen()
-      }
-      options.history.destroy?.()
+      stopHistoryListening()
       if (__activeRouter === router) {
         __activeRouter = null
       }
@@ -1847,6 +2008,25 @@ export const createRouter = (options: RouterOptions): Router => {
 
   __routerResolvePathByInstance.set(router, (to: RouteLocationRaw) => resolveLocation(to).href)
   __routerPersistKeysByInstance.set(router, persistKeys)
+  __routerMountLifecycleByInstance.set(router, {
+    mount: () => {
+      if (disposed) {
+        return
+      }
+      attachedAppCount += 1
+      if (!historyListening) {
+        startHistoryListening()
+      }
+    },
+    unmount: () => {
+      if (attachedAppCount > 0) {
+        attachedAppCount -= 1
+      }
+      if (attachedAppCount === 0 && !disposed) {
+        stopHistoryListening()
+      }
+    },
+  })
 
   return router
 }
@@ -2066,6 +2246,20 @@ const RouterLinkImpl: FC<RouterLinkProps> = props => {
       e.ctrlKey ||
       e.shiftKey ||
       e.altKey
+    ) {
+      return
+    }
+    const anchor = e.currentTarget instanceof Element ? e.currentTarget : null
+    const rawTarget =
+      (typeof rest.target === 'string' ? rest.target : undefined) ??
+      (anchor ? (anchor.getAttribute('target') ?? undefined) : undefined)
+    const target = rawTarget?.trim().toLowerCase()
+    if (target && target !== '_self') {
+      return
+    }
+    if (
+      (rest.download != null && rest.download !== false) ||
+      (anchor != null && anchor.hasAttribute('download'))
     ) {
       return
     }
