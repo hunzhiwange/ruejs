@@ -157,7 +157,7 @@ fn get_static_literal_value_expr(e: &Expr) -> Option<Expr> {
     }
 }
 
-fn get_static_attr_expr(name: &str, e: &Expr) -> Option<Option<Expr>> {
+fn get_static_attr_expr(native: bool, name: &str, e: &Expr) -> Option<Option<Expr>> {
     let inner = unwrap_expr(e);
     if is_static_nullish_expr(inner) {
         return Some(None);
@@ -166,7 +166,7 @@ fn get_static_attr_expr(name: &str, e: &Expr) -> Option<Option<Expr>> {
         Expr::Lit(Lit::Str(s)) => Some(Some(Expr::Lit(Lit::Str(s.clone())))),
         Expr::Lit(Lit::Num(n)) => Some(Some(string_expr(&n.value.to_string()))),
         Expr::Lit(Lit::Bool(b)) => {
-            if is_string_boolean_attr(name) {
+            if is_string_boolean_attr(native, name) {
                 Some(Some(string_expr(if b.value { "true" } else { "false" })))
             } else if b.value {
                 Some(Some(string_expr("true")))
@@ -249,8 +249,33 @@ fn emit_static_multiple_assign(stmts: &mut Vec<Stmt>, target: &Ident, value: boo
     );
 }
 
-fn is_string_boolean_attr(name: &str) -> bool {
-    name.starts_with("data-") || name.starts_with("aria-")
+pub(crate) fn is_string_boolean_attr(native: bool, name: &str) -> bool {
+    name.starts_with("data-")
+        || name.starts_with("aria-")
+        || (native
+            && matches!(
+                name,
+                "draggable" | "spellcheck" | "spellCheck" | "contentEditable" | "contenteditable"
+            ))
+}
+
+fn should_remove_attr(native: bool, name: &str, value: &Ident) -> Expr {
+    let nullish = is_nullish(Expr::Ident(value.clone()));
+    if is_string_boolean_attr(native, name) {
+        nullish
+    } else {
+        Expr::Bin(BinExpr {
+            span: DUMMY_SP,
+            op: BinaryOp::LogicalOr,
+            left: Box::new(nullish),
+            right: Box::new(Expr::Bin(BinExpr {
+                span: DUMMY_SP,
+                op: BinaryOp::EqEqEq,
+                left: Box::new(Expr::Ident(value.clone())),
+                right: Box::new(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: false }))),
+            })),
+        })
+    }
 }
 
 fn normalize_html_pattern(value: &str) -> String {
@@ -360,6 +385,7 @@ fn emit_dynamic_property(stmts: &mut Vec<Stmt>, target: &Ident, name: &str, inne
 }
 
 fn try_emit_static_expr_attr(
+    native: bool,
     stmts: &mut Vec<Stmt>,
     target: &Ident,
     name: &str,
@@ -379,7 +405,7 @@ fn try_emit_static_expr_attr(
             return true;
         }
     } else if name == "className" || name == "class" {
-        if let Some(class_name) = get_static_attr_expr(name, inner) {
+        if let Some(class_name) = get_static_attr_expr(native, name, inner) {
             if let Some(class_name) = class_name {
                 push_expr_stmt(
                     stmts,
@@ -429,7 +455,7 @@ fn try_emit_static_expr_attr(
             );
             return true;
         }
-    } else if let Some(attr_value) = get_static_attr_expr(name, inner) {
+    } else if let Some(attr_value) = get_static_attr_expr(native, name, inner) {
         if let Some(attr_value) = attr_value {
             let attr_name = crate::vapor::template::normalized_attr_name(name);
             let value = normalized_static_attr_expr(attr_name, attr_value);
@@ -645,6 +671,7 @@ fn compiled_event_spec(name: &str) -> Option<CompiledEventSpec> {
     };
     (!event.is_empty()).then(|| {
         let name = match (event.to_ascii_lowercase().as_str(), capture) {
+            ("doubleclick", _) => "dblclick".to_string(),
             // JSX focus events bubble through component wrappers. The corresponding
             // native focus/blur events do not, so non-capture listeners use their
             // bubbling variants while capture listeners observe the native events.
@@ -816,7 +843,7 @@ fn classify_dom_attr_with_shadows(
             } else if name == "value" {
                 get_static_literal_value_expr(inner).is_some()
             } else {
-                get_static_attr_expr(name, inner).is_some()
+                get_static_attr_expr(true, name, inner).is_some()
             };
             if is_static {
                 DomBindingClass::Static
@@ -1059,6 +1086,14 @@ fn emit_compiled_ref(
     target: &Ident,
     value: &Expr,
 ) {
+    if matches!(value, Expr::Member(_)) {
+        let reader = compiled_arrow(vec![], BlockStmtOrExpr::Expr(Box::new(value.clone())));
+        push_expr_stmt(
+            stmts,
+            call_ident("_$compiledBindUseRef", vec![Expr::Ident(target.clone()), reader]),
+        );
+        return;
+    }
     let reference = vt.next_ref_ident();
     stmts.push(const_decl(reference.clone(), value.clone()));
     stmts.push(compiled_ref_apply(&reference, Expr::Ident(target.clone())));
@@ -1181,7 +1216,7 @@ fn emit_direct_static_attr(
                     }
                 }
                 "className" | "class" => {
-                    if let Some(Some(value)) = get_static_attr_expr(name, inner) {
+                    if let Some(Some(value)) = get_static_attr_expr(true, name, inner) {
                         emit_direct_attribute(stmts, target, "class", value);
                     }
                 }
@@ -1204,7 +1239,7 @@ fn emit_direct_static_attr(
                     }
                 }
                 _ => {
-                    if let Some(Some(value)) = get_static_attr_expr(name, inner) {
+                    if let Some(Some(value)) = get_static_attr_expr(true, name, inner) {
                         emit_direct_attribute(
                             stmts,
                             target,
@@ -1223,7 +1258,7 @@ fn emit_direct_static_attr(
                     Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })),
                 ))
             }
-            name if is_string_boolean_attr(name) => {
+            name if is_string_boolean_attr(true, name) => {
                 emit_direct_attribute(stmts, target, name, string_expr("true"));
             }
             _ => {}
@@ -1365,24 +1400,9 @@ fn emit_compiled_binding_effect(
                     )),
                 })
             };
-            let false_value = Expr::Bin(BinExpr {
-                span: DUMMY_SP,
-                op: BinaryOp::EqEqEq,
-                left: Box::new(Expr::Ident(next.clone())),
-                right: Box::new(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: false }))),
-            });
             Stmt::If(IfStmt {
                 span: DUMMY_SP,
-                test: Box::new(Expr::Bin(BinExpr {
-                    span: DUMMY_SP,
-                    op: BinaryOp::LogicalOr,
-                    left: Box::new(is_nullish(Expr::Ident(next.clone()))),
-                    right: Box::new(if is_string_boolean_attr(name) {
-                        Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: false }))
-                    } else {
-                        false_value
-                    }),
-                })),
+                test: Box::new(should_remove_attr(true, name, &next)),
                 cons: Box::new(remove),
                 alt: Some(Box::new(set)),
             })
@@ -1432,7 +1452,7 @@ fn spread_attr_value_expr(name: &str, value: Option<&JSXAttrValue>) -> Option<Ex
         None => {
             if crate::vapor::template::is_boolean_attr(name) {
                 Some(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })))
-            } else if is_string_boolean_attr(name) {
+            } else if name.starts_with("data-") || name.starts_with("aria-") {
                 Some(string_expr("true"))
             } else {
                 Some(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })))
@@ -1815,7 +1835,13 @@ pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpenin
                             emit_dynamic_property(stmts, target, &name, inner);
                             continue;
                         }
-                        if try_emit_static_expr_attr(stmts, target, &name, inner) {
+                        if try_emit_static_expr_attr(
+                            !is_custom_element,
+                            stmts,
+                            target,
+                            &name,
+                            inner,
+                        ) {
                             continue;
                         }
                         // 动态属性统一进入 watch，具体属性按类别分别处理
@@ -2241,27 +2267,13 @@ pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpenin
                                     )),
                                 })
                             };
-                            let should_remove = if is_string_boolean_attr(attr_name) {
-                                is_nullish(Expr::Ident(val_ident.clone()))
-                            } else {
-                                Expr::Bin(BinExpr {
-                                    span: DUMMY_SP,
-                                    op: BinaryOp::LogicalOr,
-                                    left: Box::new(is_nullish(Expr::Ident(val_ident.clone()))),
-                                    right: Box::new(Expr::Bin(BinExpr {
-                                        span: DUMMY_SP,
-                                        op: BinaryOp::EqEqEq,
-                                        left: Box::new(Expr::Ident(val_ident.clone())),
-                                        right: Box::new(Expr::Lit(Lit::Bool(Bool {
-                                            span: DUMMY_SP,
-                                            value: false,
-                                        }))),
-                                    })),
-                                })
-                            };
                             let branch = Stmt::If(IfStmt {
                                 span: DUMMY_SP,
-                                test: Box::new(should_remove),
+                                test: Box::new(should_remove_attr(
+                                    !is_custom_element,
+                                    attr_name,
+                                    &val_ident,
+                                )),
                                 cons: Box::new(remove),
                                 alt: Some(Box::new(set)),
                             });
@@ -2308,7 +2320,7 @@ pub fn emit_attrs_for(stmts: &mut Vec<Stmt>, target: &Ident, opening: &JSXOpenin
                             ],
                         );
                         stmts.push(Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(call) }));
-                    } else if is_string_boolean_attr(&name) {
+                    } else if is_string_boolean_attr(!is_custom_element, &name) {
                         let call = call_ident(
                             "_$setAttribute",
                             vec![

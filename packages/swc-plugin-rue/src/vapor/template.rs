@@ -389,7 +389,7 @@ fn static_expr_attr_value(name: &str, expr: &Expr) -> Option<Option<String>> {
         Expr::Lit(Lit::Str(value)) => Some(Some(value.value.as_str()?.to_string())),
         Expr::Lit(Lit::Num(value)) => Some(Some(value.value.to_string())),
         Expr::Lit(Lit::Bool(value)) => {
-            if name.starts_with("data-") || name.starts_with("aria-") {
+            if crate::attrs::is_string_boolean_attr(true, name) {
                 Some(Some(if value.value { "true" } else { "false" }.to_string()))
             } else if value.value {
                 Some(Some("true".to_string()))
@@ -458,7 +458,7 @@ fn serialize_attr(tag: &str, attr: &JSXAttr, out: &mut String) -> Option<bool> {
             static_expr_attr_value(name, expr)?
         }
         None if is_boolean_attr(name) => Some(String::new()),
-        None if name.starts_with("data-") || name.starts_with("aria-") => Some("true".to_string()),
+        None if crate::attrs::is_string_boolean_attr(true, name) => Some("true".to_string()),
         None => return None,
         _ => return None,
     };

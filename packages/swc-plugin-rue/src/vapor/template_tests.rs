@@ -603,6 +603,15 @@ const SpreadView = props => (
     let after = vapor.find("_el1.setAttribute(\"title\",\"after\")").expect("after attr");
     assert!(spread < after, "{vapor_output}");
 
+    let bind_ref_helper = r#"const _$compiledBindUseRef = (el, read) => {
+  const ref = read();
+  if (typeof ref === "function") ref(el);
+  else if (ref && typeof ref === "object" && "current" in ref) ref.current = el;
+  cleanups.push(() => {
+    if (typeof ref === "function") ref(null);
+    else if (ref && typeof ref === "object" && "current" in ref) ref.current = null;
+  });
+};"#;
     let compiled_executable = without_imports(&compiled_output);
     let compiled_script = format!(
         r#"
@@ -649,6 +658,7 @@ const _$setClassName = (el, value) => {{ el.className = value == null ? "" : Str
 const _$setStyle = (el, value) => {{ el.style.cssText = value == null ? "" : String(value); }};
 const _$setValue = (el, value) => {{ el.value = value == null ? "" : String(value); }};
 const onOwnerCleanup = fn => cleanups.push(fn);
+{bind_ref_helper}
 {compiled_executable}
 const calls = [];
 const refs = [];
@@ -749,15 +759,7 @@ const _$compiledSpreadAttributes = (el, read, excluded) => {{
   }}
 }};
 const onOwnerCleanup = fn => cleanups.push(fn);
-const _$compiledBindUseRef = (el, read) => {{
-  const ref = read();
-  if (typeof ref === "function") ref(el);
-  else if (ref && typeof ref === "object" && "current" in ref) ref.current = el;
-  cleanups.push(() => {{
-    if (typeof ref === "function") ref(null);
-    else if (ref && typeof ref === "object" && "current" in ref) ref.current = null;
-  }});
-}};
+{bind_ref_helper}
 {vapor_executable}
 const refs = [];
 const props = {{

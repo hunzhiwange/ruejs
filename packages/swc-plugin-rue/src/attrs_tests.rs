@@ -285,11 +285,9 @@ export const View = (props) => (
     assert!(out.contains(".removeEventListener(\"focus\", __event"), "{output}");
     assert!(out.contains("capture: true"), "{output}");
     assert!(out.contains("_$compiledPropsGet(props, \"onClick\")"), "{output}");
-    assert!(out.contains("typeof __ref"), "{output}");
-    assert!(out.contains(".current ="), "{output}");
-    assert!(out.contains("null"), "{output}");
+    assert!(out.contains(r#"()=>_$compiledPropsGet(props, "buttonRef")"#), "{output}");
     assert!(!out.contains("_$addEventListener"), "{output}");
-    assert!(!out.contains("_$compiledBindUseRef"), "{output}");
+    assert_eq!(out.matches("_$compiledBindUseRef(").count(), 1, "{output}");
     assert!(!out.contains("from \"@rue-js/rue/internal\""), "{output}");
 }
 
@@ -414,22 +412,28 @@ fn extracts_static_literals_strings_truthy_values_and_style_objects() {
     assert!(get_static_literal_value_expr(&parse_expr("count + 1", false)).is_none());
 
     assert!(matches!(
-        get_static_attr_expr("title", &parse_expr("1", false)),
+        get_static_attr_expr(true, "title", &parse_expr("1", false)),
         Some(Some(Expr::Lit(Lit::Str(s)))) if s.value.as_str().unwrap_or("") == "1"
     ));
-    assert!(matches!(get_static_attr_expr("title", &parse_expr("false", false)), Some(None)));
+    assert!(matches!(get_static_attr_expr(true, "title", &parse_expr("false", false)), Some(None)));
     assert!(matches!(
-        get_static_attr_expr("aria-expanded", &parse_expr("false", false)),
+        get_static_attr_expr(true, "aria-expanded", &parse_expr("false", false)),
         Some(Some(Expr::Lit(Lit::Str(s)))) if s.value.as_str().unwrap_or("") == "false"
     ));
     assert!(matches!(
-        get_static_attr_expr("title", &parse_expr("true", false)),
+        get_static_attr_expr(true, "title", &parse_expr("true", false)),
         Some(Some(Expr::Lit(Lit::Str(s)))) if s.value.as_str().unwrap_or("") == "true"
     ));
-    assert!(matches!(get_static_attr_expr("title", &parse_expr("null", false)), Some(None)));
-    assert!(matches!(get_static_attr_expr("title", &parse_expr("undefined", false)), Some(None)));
-    assert!(matches!(get_static_attr_expr("title", &parse_expr("void 0", false)), Some(None)));
-    assert!(get_static_attr_expr("title", &parse_expr("!ready", false)).is_none());
+    assert!(matches!(get_static_attr_expr(true, "title", &parse_expr("null", false)), Some(None)));
+    assert!(matches!(
+        get_static_attr_expr(true, "title", &parse_expr("undefined", false)),
+        Some(None)
+    ));
+    assert!(matches!(
+        get_static_attr_expr(true, "title", &parse_expr("void 0", false)),
+        Some(None)
+    ));
+    assert!(get_static_attr_expr(true, "title", &parse_expr("!ready", false)).is_none());
     assert!(get_static_stringified_expr(&parse_expr("null", false)).is_none());
     assert!(get_static_stringified_expr(&parse_expr("false", false)).is_none());
     assert_eq!(get_static_truthy_bool(&parse_expr("''", false)), Some(false));
@@ -495,28 +499,50 @@ fn emits_static_expr_attrs_for_special_cases() {
     let mut stmts = Vec::new();
 
     assert!(try_emit_static_expr_attr(
+        true,
         &mut stmts,
         &target,
         "style",
         &parse_expr("({ color: 'red' })", false)
     ));
     assert!(try_emit_static_expr_attr(
+        true,
         &mut stmts,
         &target,
         "className",
         &parse_expr("'active'", false)
     ));
-    assert!(try_emit_static_expr_attr(&mut stmts, &target, "value", &parse_expr("7", false)));
-    assert!(try_emit_static_expr_attr(&mut stmts, &target, "disabled", &parse_expr("true", false)));
+    assert!(try_emit_static_expr_attr(true, &mut stmts, &target, "value", &parse_expr("7", false)));
     assert!(try_emit_static_expr_attr(
+        true,
+        &mut stmts,
+        &target,
+        "disabled",
+        &parse_expr("true", false)
+    ));
+    assert!(try_emit_static_expr_attr(
+        true,
         &mut stmts,
         &target,
         "multiple",
         &parse_expr("false", false)
     ));
-    assert!(try_emit_static_expr_attr(&mut stmts, &target, "checked", &parse_expr("true", false)));
-    assert!(try_emit_static_expr_attr(&mut stmts, &target, "title", &parse_expr("42", false)));
+    assert!(try_emit_static_expr_attr(
+        true,
+        &mut stmts,
+        &target,
+        "checked",
+        &parse_expr("true", false)
+    ));
+    assert!(try_emit_static_expr_attr(
+        true,
+        &mut stmts,
+        &target,
+        "title",
+        &parse_expr("42", false)
+    ));
     assert!(!try_emit_static_expr_attr(
+        true,
         &mut stmts,
         &target,
         "title",
@@ -866,4 +892,90 @@ export const View = () => (
     assert!(out.contains("_$setClassName("), "{output}");
     assert_eq!(out.matches("_$setValue(").count(), 3, "{output}");
     assert!(!out.contains(".setAttribute(\"class\""), "{output}");
+}
+
+#[test]
+fn serializes_native_enumerated_booleans_in_templates() {
+    let output = transform_module(
+        r#"export const View = () => <div draggable={false} spellCheck={true} contentEditable={false} aria-expanded={false} data-ready={false} disabled={false}><span onClick={handle}>text</span></div>;"#,
+    );
+    assert!(output.contains("_$template("), "{output}");
+    let lower = output.to_ascii_lowercase();
+    for attr in [
+        "draggable=\"false\"",
+        "spellcheck=\"true\"",
+        "contenteditable=\"false\"",
+        "aria-expanded=\"false\"",
+        "data-ready=\"false\"",
+    ] {
+        assert!(lower.contains(attr), "{output}");
+    }
+    assert!(!lower.contains("disabled"), "{output}");
+}
+
+#[test]
+fn writes_native_enumerated_booleans_after_spreads() {
+    let output = transform_module(
+        r#"
+export const Before = () => <div draggable={true} {...props} />;
+export const After = () => <div {...props} draggable={false} disabled={false} />;
+export const Static = () => <div draggable={true} />;
+export const Dynamic = () => <div draggable={enabled.value} />;
+"#,
+    );
+    let out = normalize(&output);
+    assert!(out.contains("draggable: true, ...props"), "{output}");
+    assert!(out.contains("\"draggable\", \"disabled\""), "{output}");
+    assert!(out.contains("setAttribute(\"draggable\", \"true\")"), "{output}");
+    assert!(out.contains("setAttribute(\"draggable\", \"false\")"), "{output}");
+    assert!(out.contains(".disabled = false"), "{output}");
+    assert!(out.contains("setAttribute(\"draggable\", String("), "{output}");
+    assert!(!out.contains("=== false"), "{output}");
+}
+
+#[test]
+fn maps_double_click_once_per_phase() {
+    let output = transform_module(
+        "export const View = () => <button onDoubleClick={bubble} onDoubleClickCapture={capture} />;",
+    );
+    let out = normalize(&output);
+    for method in ["addEventListener", "removeEventListener"] {
+        assert_eq!(out.matches(&format!("{method}(\"dblclick\"")).count(), 2, "{output}");
+        assert!(out.contains(&format!("{method}(\"dblclick\", __event1)")), "{output}");
+        assert!(
+            out.contains(&format!("{method}(\"dblclick\", __event2, __event2_options)")),
+            "{output}"
+        );
+    }
+    assert_eq!(out.matches("capture: true").count(), 1, "{output}");
+}
+
+#[test]
+fn binds_member_refs_with_a_live_reader() {
+    let output = transform_module("export const View = () => <input ref={current.value} />;");
+    let out = normalize(&output);
+    assert_eq!(out.matches("_$compiledBindUseRef(").count(), 1, "{output}");
+    assert!(out.contains(", ()=>current.value)"), "{output}");
+    assert!(!out.contains("onOwnerCleanup("), "{output}");
+    for reference in ["handle", "objectRef", "(el) => record(el)"] {
+        let output =
+            transform_module(&format!("export const View = () => <input ref={{{reference}}} />;"));
+        assert!(output.contains("typeof __ref"), "{output}");
+        assert!(output.contains(".current = null"), "{output}");
+        assert_eq!(output.matches("onOwnerCleanup(").count(), 1, "{output}");
+        assert!(!output.contains("_$compiledBindUseRef("), "{output}");
+    }
+}
+
+#[test]
+fn preserves_custom_element_boolean_attributes() {
+    let opening = parse_jsx_opening(
+        "<x-item draggable={false} spellCheck={enabled} aria-expanded={false} />",
+    );
+    let mut stmts = Vec::new();
+    emit_attrs_for(&mut stmts, &ident("el"), &opening);
+    let out = normalize(&emit_stmts(stmts));
+    assert!(!out.contains("draggable"), "{out}");
+    assert!(out.contains("=== false"), "{out}");
+    assert!(out.contains(r#""aria-expanded", "false""#), "{out}");
 }
