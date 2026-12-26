@@ -339,3 +339,66 @@ describe('SSR fallback composer', () => {
     expect(useI18n()._('headline')).toBe('client')
   })
 })
+
+describe('format preset ownership', () => {
+  it.each(['create', 'set', 'merge', 'get'])('isolates date and number options at %s', boundary => {
+    setReactiveScheduling('sync')
+    const locale = 'en-US'
+    const date = Date.UTC(2026, 0, 1)
+    const shortYear = new Intl.DateTimeFormat(locale, { year: '2-digit', timeZone: 'UTC' }).format(
+      date,
+    )
+    const year: Intl.DateTimeFormatOptions = { year: 'numeric', timeZone: 'UTC' }
+    const price = { minimumFractionDigits: 2 }
+    const composer = createComposer({
+      locale,
+      datetimeFormats: { [locale]: { year, other: {} }, fr: { year } },
+      numberFormats: { [locale]: { price, other: {} }, fr: { price } },
+    })
+    const read = () => [composer.d(date, 'year'), composer.n(1, 'price')]
+    const observed: string[][] = []
+    const effect = watchEffect(() => {
+      observed.push(read())
+    })
+    try {
+      let dateCopy = year
+      let numberCopy: Intl.NumberFormatOptions = price
+      if (boundary === 'set' || boundary === 'merge') {
+        dateCopy = { year: '2-digit', timeZone: 'UTC' }
+        numberCopy = { minimumFractionDigits: 1 }
+        if (boundary === 'set') {
+          composer.setDateTimeFormat(locale, { year: dateCopy })
+          composer.setNumberFormat(locale, { price: numberCopy })
+        } else {
+          composer.mergeDateTimeFormat(locale, { year: dateCopy })
+          composer.mergeNumberFormat(locale, { price: numberCopy })
+        }
+      } else if (boundary === 'get') {
+        dateCopy = composer.getDateTimeFormat(locale).year
+        numberCopy = composer.getNumberFormat(locale).price
+      }
+
+      const updated = boundary === 'set' || boundary === 'merge'
+      dateCopy.year = updated ? 'numeric' : '2-digit'
+      numberCopy.minimumFractionDigits = 0
+      expect(composer.getDateTimeFormat(locale).year.year).toBe(updated ? '2-digit' : 'numeric')
+      expect(composer.getNumberFormat(locale).price.minimumFractionDigits).toBe(updated ? 1 : 2)
+      expect(read()).toEqual(updated ? [shortYear, '1.0'] : ['2026', '1.00'])
+      expect(observed).toEqual(
+        updated
+          ? [
+              ['2026', '1.00'],
+              [shortYear, '1.00'],
+              [shortYear, '1.0'],
+            ]
+          : [['2026', '1.00']],
+      )
+      expect(composer.getDateTimeFormat('fr').year.year).toBe('numeric')
+      expect(composer.getNumberFormat('fr').price.minimumFractionDigits).toBe(2)
+      expect('other' in composer.getDateTimeFormat(locale)).toBe(boundary !== 'set')
+      expect('other' in composer.getNumberFormat(locale)).toBe(boundary !== 'set')
+    } finally {
+      effect.dispose()
+    }
+  })
+})

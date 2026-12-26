@@ -250,25 +250,28 @@ const cloneLocaleMessages = (messages?: LocaleMessages): LocaleMessages => {
   return cloned
 }
 
+const cloneFormatSchema = <T extends object>(schema: Record<string, T>): Record<string, T> =>
+  Object.fromEntries(
+    Object.entries(schema ?? {}).map(([name, options]) => [name, options && { ...options }]),
+  )
+
 const cloneDateTimeFormats = (formats?: DateTimeFormats): DateTimeFormats => {
-  // Intl 格式配置是按 locale 分组的普通对象，这里只需要克隆到 schema 层。
   const cloned: DateTimeFormats = {}
   const source = formats ?? {}
 
   Object.keys(source).forEach(locale => {
-    cloned[locale] = { ...source[locale] }
+    cloned[locale] = cloneFormatSchema(source[locale])
   })
 
   return cloned
 }
 
 const cloneNumberFormats = (formats?: NumberFormats): NumberFormats => {
-  // 与日期格式一致，数字格式也保持按 locale 分组的新对象引用。
   const cloned: NumberFormats = {}
   const source = formats ?? {}
 
   Object.keys(source).forEach(locale => {
-    cloned[locale] = { ...source[locale] }
+    cloned[locale] = cloneFormatSchema(source[locale])
   })
 
   return cloned
@@ -286,13 +289,13 @@ const mergeLocaleMessage = (
   }
 }
 
-const mergeFormatSchema = <T extends Record<string, unknown>>(base: T, patch: T): T => {
-  // 日期/数字格式预设也是浅合并，patch 中同名格式覆盖旧格式。
-  return {
-    ...(base ?? ({} as T)),
-    ...(patch ?? ({} as T)),
-  }
-}
+const mergeFormatSchema = <T extends object>(
+  base: Record<string, T>,
+  patch: Record<string, T>,
+) => ({
+  ...base,
+  ...cloneFormatSchema(patch),
+})
 
 const resolveLocaleMessageLoader = (loaders: LocaleMessageLoaders | undefined, locale: Locale) => {
   // messageLoader 可以是一个通用函数，也可以是按 locale 注册的函数表。
@@ -912,7 +915,7 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
       const localeKey = normalizeLocale(targetLocale)
       const currentFormats = datetimeFormats.value
       return isRecord(currentFormats) && Object.hasOwn(currentFormats, localeKey)
-        ? { ...currentFormats[localeKey] }
+        ? cloneFormatSchema(currentFormats[localeKey])
         : {}
     },
     setDateTimeFormat(targetLocale, format) {
@@ -920,7 +923,7 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
       const localeKey = normalizeLocale(targetLocale)
       datetimeFormats.value = {
         ...datetimeFormats.value,
-        [localeKey]: { ...format },
+        [localeKey]: cloneFormatSchema(format),
       }
     },
     mergeDateTimeFormat(targetLocale, format) {
@@ -941,7 +944,7 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
       const localeKey = normalizeLocale(targetLocale)
       const currentFormats = numberFormats.value
       return isRecord(currentFormats) && Object.hasOwn(currentFormats, localeKey)
-        ? { ...currentFormats[localeKey] }
+        ? cloneFormatSchema(currentFormats[localeKey])
         : {}
     },
     setNumberFormat(targetLocale, format) {
@@ -949,7 +952,7 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
       const localeKey = normalizeLocale(targetLocale)
       numberFormats.value = {
         ...numberFormats.value,
-        [localeKey]: { ...format },
+        [localeKey]: cloneFormatSchema(format),
       }
     },
     mergeNumberFormat(targetLocale, format) {
