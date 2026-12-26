@@ -172,7 +172,7 @@ state.set(snapshot)
 
   ```ts
   function watchEffect(
-    effect: (onCleanup: OnCleanup) => void,
+    effect: (onCleanup: OnCleanup) => unknown,
     options?: WatchEffectOptions,
   ): WatchHandle
 
@@ -180,15 +180,15 @@ state.set(snapshot)
 
   interface WatchEffectOptions {
     flush?: 'pre' | 'post' | 'sync' // 默认：'pre'
-    onTrack?: (event: DebuggerEvent) => void
-    onTrigger?: (event: DebuggerEvent) => void
+    scheduler?: (run: () => void) => void
+    debounce?: number
   }
 
   interface WatchHandle {
-    (): void // 可调用，与 `stop` 相同
-    pause: () => void
-    resume: () => void
-    stop: () => void
+    readonly id: number
+    dispose(): void
+    free(): void
+    [Symbol.dispose](): void
   }
   ```
 
@@ -196,11 +196,9 @@ state.set(snapshot)
 
   第一个参数是要运行的 effect 函数。effect 函数接收一个可用于注册清理回调的函数。清理回调将在 effect 下次重新运行之前被调用，可用于清理失效的副作用，例如待处理的异步请求（见下方示例）。
 
-  第二个参数是可选的 options 对象，可用于调整 effect 的刷新时机或调试 effect 的依赖。
+  effect 首轮立即运行。默认的 `flush: 'pre'` 跟随当前响应式调度模式。`'sync'` 会在依赖失效时同步刷新，`'post'` 会合并同轮更新，等当前刷新完成后再运行。自定义 `scheduler(run)` 优先级最高，由调用方安排后续执行。其次是 `debounce`，每次写入都会重新计算以毫秒为单位的等待时间。
 
-  默认情况下，侦听器将在组件渲染之前运行。将 `flush` 设置为 `'post'` 将使侦听器延迟到组件渲染之后。有关详细信息，请参阅 [回调刷新时机](/guide/guide/essentials/watchers#callback-flush-timing)。在极少数情况下，可能有必要在响应式依赖项更改时立即触发侦听器，例如使缓存失效。这可以通过使用 `flush: 'sync'` 来实现。但是，如果同时更新多个属性，此设置应谨慎使用，因为它可能导致性能和数据一致性问题。
-
-  返回值是一个句柄函数，可以调用它来停止 effect 再次运行。
+  effect 也可以直接返回清理函数。本轮注册和返回的清理函数会按顺序在下次执行前、手动调用句柄的 `dispose()` 或组件卸载时运行。清理期间读取的数据不会成为依赖。异步 effect 可在等待请求前注册取消操作。
 
 - **示例**
 
@@ -217,32 +215,15 @@ state.set(snapshot)
   停止侦听器：
 
   ```js
-  const stop = watchEffect(() => {})
-
-  // 当不再需要侦听器时：
-  stop()
-  ```
-
-  暂停/恢复侦听器：
-
-  ```js
-  const { stop, pause, resume } = watchEffect(() => {})
-
-  // 临时暂停侦听器
-  pause()
-
-  // 稍后恢复
-  resume()
-
-  // 停止
-  stop()
+  const handle = watchEffect(() => {})
+  handle.dispose()
   ```
 
   副作用清理：
 
   ```js
   watchEffect(async onCleanup => {
-    const { response, cancel } = doAsyncWork(newId)
+    const { response, cancel } = doAsyncWork(id.value)
     // 如果 `id` 更改，将调用 `cancel`，
     // 取消先前的请求（如果尚未完成）
     onCleanup(cancel)
@@ -255,18 +236,11 @@ state.set(snapshot)
   ```js
   watchEffect(() => {}, {
     flush: 'post',
-    onTrack(e) {
-      debugger
-    },
-    onTrigger(e) {
-      debugger
-    },
   })
   ```
 
 - **另请参阅**
   - [指南 - 侦听器](/guide/guide/essentials/watchers#watcheffect)
-  - [指南 - 侦听器调试](/guide/guide/extras/reactivity-in-depth#watcher-debugging)
 
 ## watchEffect 刷新选项 {#watchposteffect}
 
@@ -295,28 +269,26 @@ state.set(snapshot)
 
   type WatchCallback<T> = (
     value: T,
-    oldValue: T,
+    oldValue: T | undefined,
     onCleanup: (cleanupFn: () => void) => void,
-  ) => void
+  ) => unknown
 
   type WatchSource<T> =
     | Ref<T> // ref
     | (() => T) // getter
 
-  interface WatchOptions extends WatchEffectOptions {
+  interface WatchOptions<T = unknown> extends WatchEffectOptions {
     immediate?: boolean // 默认：false
     deep?: boolean | number // 默认：false
-    flush?: 'pre' | 'post' | 'sync' // 默认：'pre'
-    onTrack?: (event: DebuggerEvent) => void
-    onTrigger?: (event: DebuggerEvent) => void
+    equals?: (previous: T, next: T) => boolean
     once?: boolean // 默认：false
   }
 
   interface WatchHandle {
-    (): void // 可调用，与 `stop` 相同
-    pause: () => void
-    resume: () => void
-    stop: () => void
+    readonly id: number
+    dispose(): void
+    free(): void
+    [Symbol.dispose](): void
   }
   ```
 
@@ -332,7 +304,7 @@ state.set(snapshot)
   - Signal 句柄
   - ...或上述内容的数组。
 
-  第二个参数是源更改时调用的回调。回调接收三个参数：新值、旧值和用于注册副作用清理回调的函数。清理回调将在 effect 下次重新运行之前被调用，可用于清理失效的副作用，例如待处理的异步请求。
+  第二个参数是源更改时调用的回调。回调接收三个参数：新值、旧值和用于注册副作用清理回调的函数。清理回调将在 effect 下次重新运行之前被调用，可用于清理失效的副作用，例如待处理的异步请求。回调也可以直接返回清理函数。
 
   当侦听多个源时，回调接收两个数组，分别包含对应源数组的新值/旧值。
 
@@ -340,7 +312,6 @@ state.set(snapshot)
   - **`immediate`**：在侦听器创建时立即触发回调。第一次调用时旧值将为 `undefined`。
   - **`deep`**：如果源是对象，则强制深度遍历，以便在深度变更时触发回调。在版本中，这也可以是指示最大遍历深度的数字。请参阅 [深度侦听器](/guide/guide/essentials/watchers#deep-watchers)。
   - **`flush`**：调整回调的刷新时机。请参阅 [回调刷新时机](/guide/guide/essentials/watchers#callback-flush-timing) 和 [`watchEffect()`](/api/api/reactivity-core#watcheffect)。
-  - **`onTrack / onTrigger`**：调试侦听器的依赖。请参阅 [侦听器调试](/guide/guide/extras/reactivity-in-depth#watcher-debugging)。
   - **`once`**：只运行一次回调。侦听器在第一次回调运行后自动停止。
 
   与 [`watchEffect()`](#watcheffect) 相比，`watch()` 使我们能够：
@@ -381,42 +352,19 @@ state.set(snapshot)
 
   路径侦听应在 getter 中调用 `getPath`。普通对象的属性赋值不会触发通知，`deep` 也不能恢复已删除的代理行为。需要旧值比较时优先侦听标量路径；需要独立的历史对象时显式复制。
 
-  `watch()` 与 [`watchEffect()`](#watcheffect) 共享相同的刷新时机和调试选项：
+  `watch()` 与 [`watchEffect()`](#watcheffect) 共享刷新时机和调度选项：
 
   ```js
   watch(source, callback, {
     flush: 'post',
-    onTrack(e) {
-      debugger
-    },
-    onTrigger(e) {
-      debugger
-    },
   })
   ```
 
   停止侦听器：
 
   ```js
-  const stop = watch(source, callback)
-
-  // 当不再需要侦听器时：
-  stop()
-  ```
-
-  暂停/恢复侦听器：
-
-  ```js
-  const { stop, pause, resume } = watch(() => {})
-
-  // 临时暂停侦听器
-  pause()
-
-  // 稍后恢复
-  resume()
-
-  // 停止
-  stop()
+  const handle = watch(source, callback)
+  handle.dispose()
   ```
 
   副作用清理：
@@ -433,7 +381,6 @@ state.set(snapshot)
 
 - **另请参阅**
   - [指南 - 侦听器](/guide/guide/essentials/watchers)
-  - [指南 - 侦听器调试](/guide/guide/extras/reactivity-in-depth#watcher-debugging)
 
 ## onWatcherCleanup（已移除） {#onwatchercleanup}
 

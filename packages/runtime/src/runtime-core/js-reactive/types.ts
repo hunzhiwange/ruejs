@@ -40,6 +40,7 @@ interface KernelSignalHandle<T> extends KernelWritableSignal<T> {
 }
 
 interface KernelEffectHandle {
+  readonly id: number
   [Symbol.dispose](): void
   dispose(): void
   free(): void
@@ -274,12 +275,18 @@ export interface KernelEffectOptions extends WatchEffectOptions {
 }
 
 export interface WatchOptions<T = unknown> extends WatchEffectOptions {
+  deep?: boolean | number
+  once?: boolean
   immediate?: boolean
   equals?: EqualityComparator<T>
 }
 
 export type WatchCallback<T = unknown> = {
-  bivarianceHack(newValue: T, oldValue: T): void
+  bivarianceHack(
+    newValue: T,
+    oldValue: T | undefined,
+    onCleanup: (fn: EffectCleanup) => void,
+  ): unknown
 }['bivarianceHack']
 
 export type WatchSource<T = unknown> =
@@ -311,7 +318,10 @@ export interface WatchFunction {
 }
 
 export interface WatchEffectFunction {
-  (callback: () => void, options?: WatchEffectOptions | null): EffectHandle
+  (
+    callback: (onCleanup: (fn: EffectCleanup) => void) => unknown,
+    options?: WatchEffectOptions | null,
+  ): EffectHandle
 }
 
 export interface Resource<TData = unknown> {
@@ -364,7 +374,10 @@ export interface SignalHandleConstructorLike {
 export interface ReactiveKernelEffectCapabilities {
   batch<T>(callback: () => T): T
   createEffect(callback: () => void, options?: KernelEffectOptions | null): EffectHandle
-  watchEffect(callback: () => void, options?: WatchEffectOptions | null): EffectHandle
+  watchEffect(
+    callback: (onCleanup: (fn: EffectCleanup) => void) => unknown,
+    options?: WatchEffectOptions | null,
+  ): EffectHandle
   watch(
     source: unknown,
     handler: WatchCallback<unknown>,

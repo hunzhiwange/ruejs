@@ -1,3 +1,8 @@
+import type {
+  WatchEffectOptions,
+  WatchCallback,
+  WatchOptions,
+} from '../runtime-core/js-reactive/types'
 import {
   _$compiledSetup,
   _$compiledStateSignal,
@@ -172,8 +177,6 @@ export function computed<T>(
   return handle as CompactComputed<T> | ReadonlyCompactComputed<T>
 }
 
-export const watchEffect = (callback: () => void | (() => void)) => effect(callback)
-
 export const onMounted = (callback: () => void): void => {
   if (getCurrentOwner() === undefined) queueMicrotask(callback)
   else registerOwnerLifecycle('mounted', callback)
@@ -206,22 +209,8 @@ export const toValue = <T>(value: T | (() => T) | CompactRef<T> | ReadonlyCompac
 export const triggerRef = (value: CompactRef<unknown> | ReadonlyCompactRef<unknown>): void =>
   value.trigger()
 
-export type WatchFlush = 'pre' | 'post' | 'sync'
+export type { WatchFlush, WatchOptions, WatchCallback } from '../runtime-core/js-reactive/types'
 export type WatchCleanupRegistrar = (cleanupFn: () => void) => void
-
-export interface WatchOptions<T = unknown> {
-  immediate?: boolean
-  deep?: boolean | number
-  flush?: WatchFlush
-  once?: boolean
-  debounce?: number
-  scheduler?: (run: () => void) => void
-  equals?: (previous: T, next: T) => boolean
-}
-
-export type WatchCallback<T = unknown> = {
-  bivarianceHack(next: T, previous: T | undefined, onCleanup: WatchCleanupRegistrar): unknown
-}['bivarianceHack']
 
 export type WatchSource<T = unknown> =
   | { get(): T }
@@ -240,39 +229,10 @@ interface WatchRunnerConfig<T> {
   initialOld?: () => unknown
 }
 
-const runCompactWatch = <T>(
-  read: () => T,
-  callback: WatchCallback<T>,
-  options: WatchOptions<T> = {},
-  config: WatchRunnerConfig<T> = {},
-): EffectHandle => {
-  let initialized = false
+const createWatchCleanups = () => {
   let disposed = false
-  let autoStopped = false
-  let stopAfterCreate = false
-  let previous: T | undefined
   let runVersion = 0
   let cleanups: Array<() => void> = []
-  let debounceTimer: ReturnType<typeof setTimeout> | undefined
-  let postScheduled = false
-  let pendingImmediate: (() => void) | undefined
-  let pendingPostRunner: (() => void) | undefined
-  let handle: EffectHandle | undefined
-  let effectHandle: EffectHandle | undefined
-
-  const equals = options.equals ?? config.fallbackEquals ?? Object.is
-  const snapshot = config.snapshot
-  const usePostFlush =
-    options.scheduler === undefined &&
-    typeof options.debounce !== 'number' &&
-    options.flush === 'post'
-
-  const clearDebounceTimer = (): void => {
-    if (debounceTimer !== undefined) {
-      clearTimeout(debounceTimer)
-      debounceTimer = undefined
-    }
-  }
 
   const flushCleanups = (): void => {
     if (cleanups.length === 0) return
@@ -287,9 +247,9 @@ const runCompactWatch = <T>(
     })
   }
 
-  const invokeCallback = (next: T, old: unknown): void => {
-    if (disposed) return
+  const run = (callback: (onCleanup: WatchCleanupRegistrar) => unknown): void => {
     flushCleanups()
+    if (disposed) return
     const currentVersion = ++runVersion
     const registerCleanup: WatchCleanupRegistrar = fn => {
       if (typeof fn !== 'function') return
@@ -303,24 +263,35 @@ const runCompactWatch = <T>(
       }
       cleanups.push(fn)
     }
-    const mockImpl = (
-      callback as unknown as {
-        getMockImplementation?: () => ((...args: unknown[]) => unknown) | undefined
-      }
-    ).getMockImplementation?.()
-    const wantsCleanupArg =
-      callback.length >= 3 || (typeof mockImpl === 'function' && mockImpl.length >= 3)
-    let returnedCleanup: unknown
-    untrack(() => {
-      returnedCleanup = wantsCleanupArg
-        ? callback(next, old as T | undefined, registerCleanup)
-        : (callback as (next: T, previous: T | undefined) => unknown)(next, old as T | undefined)
-    })
-    if (typeof returnedCleanup === 'function') registerCleanup(returnedCleanup as () => void)
-    if (options.once) {
-      autoStopped = true
-      if (effectHandle !== undefined) effectHandle.dispose()
-      else stopAfterCreate = true
+    const returned = callback(registerCleanup)
+    if (typeof returned === 'function') registerCleanup(returned as () => void)
+  }
+
+  const dispose = () => {
+    disposed = true
+    flushCleanups()
+  }
+  return { run, dispose }
+}
+
+const createWatchSchedule = (
+  options: WatchEffectOptions,
+  getHandle: () => EffectHandle | undefined,
+) => {
+  let disposed = false
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined
+  let postScheduled = false
+  let pendingImmediate: (() => void) | undefined
+  let pendingPostRunner: (() => void) | undefined
+  const usePostFlush =
+    options.scheduler === undefined &&
+    typeof options.debounce !== 'number' &&
+    options.flush === 'post'
+
+  const clearDebounceTimer = (): void => {
+    if (debounceTimer !== undefined) {
+      clearTimeout(debounceTimer)
+      debounceTimer = undefined
     }
   }
 
@@ -342,7 +313,7 @@ const runCompactWatch = <T>(
     }
     const immediateTask = pendingImmediate
     pendingImmediate = undefined
-    if (immediateTask) immediateTask()
+    immediateTask?.()
     const runner = pendingPostRunner
     pendingPostRunner = undefined
     if (runner && !disposed) runner()
@@ -363,6 +334,7 @@ const runCompactWatch = <T>(
   }
 
   const rearmForNextInvalidation = (): void => {
+    const handle = getHandle()
     if (handle === undefined) return
     const storage = getSharedReactiveStorage()
     const record = storage.effects.get(handle.id)
@@ -376,21 +348,10 @@ const runCompactWatch = <T>(
 
   let scheduler: ((runner: () => void) => void) | undefined
   if (options.scheduler !== undefined) {
-    const customScheduler = options.scheduler
-    scheduler = runner => {
-      if (!initialized) {
-        runner()
-        return
-      }
-      customScheduler(runner)
-    }
+    scheduler = options.scheduler
   } else if (typeof options.debounce === 'number') {
     const delay = options.debounce
     scheduler = runner => {
-      if (!initialized) {
-        runner()
-        return
-      }
       clearDebounceTimer()
       rearmForNextInvalidation()
       debounceTimer = setTimeout(() => {
@@ -402,26 +363,72 @@ const runCompactWatch = <T>(
     scheduler = runner => runner()
   } else if (usePostFlush) {
     scheduler = runner => {
-      if (!initialized) {
-        runner()
-        return
-      }
       pendingPostRunner = runner
       schedulePost()
     }
   }
 
-  const cleanupWatcher = (): void => {
-    disposed = true
-    runVersion += 1
-    clearDebounceTimer()
-    postScheduled = false
-    pendingImmediate = undefined
-    pendingPostRunner = undefined
-    flushCleanups()
+  return {
+    scheduler: scheduler && ((runner: () => void) => (getHandle() ? scheduler(runner) : runner())),
+    immediate(run: () => void) {
+      if (usePostFlush) {
+        pendingImmediate = run
+        schedulePost()
+      } else run()
+    },
+    dispose() {
+      disposed = true
+      clearDebounceTimer()
+      postScheduled = false
+      pendingImmediate = undefined
+      pendingPostRunner = undefined
+    },
+  }
+}
+
+export const watchEffect = (
+  callback: (onCleanup: WatchCleanupRegistrar) => unknown,
+  options?: WatchEffectOptions | null,
+): EffectHandle => {
+  const cleanups = createWatchCleanups()
+  let handle: EffectHandle | undefined
+  const schedule = createWatchSchedule(options ?? {}, () => handle)
+  handle = effect(() => cleanups.run(callback), {
+    scheduler: schedule.scheduler,
+    onDispose() {
+      schedule.dispose()
+      cleanups.dispose()
+    },
+  })
+  return handle
+}
+
+const runCompactWatch = <T>(
+  read: () => T,
+  callback: WatchCallback<T>,
+  options: WatchOptions<T> = {},
+  config: WatchRunnerConfig<T> = {},
+): EffectHandle => {
+  let initialized = false
+  let autoStopped = false
+  let stopAfterCreate = false
+  let previous: T | undefined
+  let effectHandle: EffectHandle | undefined
+  const cleanups = createWatchCleanups()
+  const schedule = createWatchSchedule(options, () => effectHandle)
+  const equals = options.equals ?? config.fallbackEquals ?? Object.is
+  const snapshot = config.snapshot
+
+  const invokeCallback = (next: T, old: unknown): void => {
+    cleanups.run(register => untrack(() => callback(next, old as T | undefined, register)))
+    if (options.once) {
+      autoStopped = true
+      if (effectHandle !== undefined) effectHandle.dispose()
+      else stopAfterCreate = true
+    }
   }
 
-  onOwnerCleanup(cleanupWatcher)
+  onOwnerCleanup(cleanups.dispose)
 
   effectHandle = effect(
     () => {
@@ -432,12 +439,7 @@ const runCompactWatch = <T>(
         initialized = true
         if (options.immediate) {
           const old = config.initialOld ? config.initialOld() : undefined
-          if (usePostFlush) {
-            pendingImmediate = () => invokeCallback(next, old)
-            schedulePost()
-          } else {
-            invokeCallback(next, old)
-          }
+          schedule.immediate(() => invokeCallback(next, old))
         }
         return
       }
@@ -451,27 +453,20 @@ const runCompactWatch = <T>(
       }
     },
     {
-      scheduler,
+      scheduler: schedule.scheduler,
       onDispose: () => {
-        clearDebounceTimer()
-        postScheduled = false
-        pendingImmediate = undefined
-        pendingPostRunner = undefined
-        if (!autoStopped) {
-          disposed = true
-          runVersion += 1
-          flushCleanups()
-        }
+        schedule.dispose()
+        if (!autoStopped) cleanups.dispose()
       },
     },
   )
 
   const dispose = (): void => {
     autoStopped = false
-    cleanupWatcher()
+    cleanups.dispose()
     effectHandle?.dispose()
   }
-  handle = {
+  const handle = {
     id: effectHandle.id,
     dispose,
     free: dispose,

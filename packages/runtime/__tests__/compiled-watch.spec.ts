@@ -16,7 +16,7 @@ describe('compiled watch dependency isolation', () => {
     try {
       expect(callback).toHaveBeenCalledTimes(immediate ? 1 : 0)
       source.set(1)
-      expect(callback).toHaveBeenLastCalledWith(1, 0)
+      expect(callback).toHaveBeenLastCalledWith(1, 0, expect.any(Function))
       const calls = callback.mock.calls.length
 
       scheduled.set(false)
@@ -25,7 +25,7 @@ describe('compiled watch dependency isolation', () => {
 
       source.set(2)
       expect(callback).toHaveBeenCalledTimes(calls + 1)
-      expect(callback).toHaveBeenLastCalledWith(2, 1)
+      expect(callback).toHaveBeenLastCalledWith(2, 1, expect.any(Function))
     } finally {
       watcher.dispose()
       source.dispose()
