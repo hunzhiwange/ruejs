@@ -16,6 +16,7 @@ import {
   useShadowRoot,
   useState,
 } from '@rue-js/rue'
+import { _$compiledSpreadAttributes } from '../src/compiled-dom-bindings'
 
 let tagCounter = 0
 const uniqueTag = (prefix: string) => `${prefix}-${++tagCounter}`
@@ -392,6 +393,61 @@ describe('custom element host context isolation and lossless prop updates', () =
     expect(shadow.querySelector('input.editor')).toBe(input)
     expect(input.value).toBe('user-typed')
     expect(shadow.activeElement).toBe(input)
+  })
+
+  it('restores host inputs when a spread props bag is withdrawn', async () => {
+    setReactiveScheduling('sync')
+    const tag = uniqueTag('x-spread-host')
+    const View = (p: { label?: string; extra?: string; class?: string; ok?: boolean }) => (
+      <b>{[p.label, p.extra, p.class, String(p.ok)].join('|')}</b>
+    )
+    const Host = useCustomElement(View)
+    customElements.define(tag, Host)
+    const host = new Host()
+    host.setAttribute('label', 'fallback')
+    host.setAttribute('props', 'attribute')
+    Object.assign(host, { extra: 'property' })
+    const refs: Array<Element | null> = []
+    const base = {
+      class: 'host',
+      ref: (node: Element | null) => {
+        refs.push(node)
+      },
+    }
+    const bag = { label: 'old', extra: 'override', class: 'bag', ok: false }
+    let spread: Record<string, unknown> = { ...base, props: bag }
+    const apply = _$compiledSpreadAttributes(host, () => spread)
+    document.body.append(host)
+    await flush()
+    const output = host.shadowRoot!.querySelector('b')!
+    expect(output.textContent).toBe('old|override|bag|false')
+
+    let overlay: Record<string, unknown> = { props: { label: 'later' } }
+    const applyOverlay = _$compiledSpreadAttributes(host, () => overlay)
+    spread = base
+    apply()
+    await flush()
+    expect(output.textContent).toBe('later|property|host|undefined')
+
+    overlay = {}
+    applyOverlay()
+    for (const next of [base, { ...base, props: null }, { ...base, props: false }]) {
+      spread = next
+      apply()
+      await flush()
+      expect(output.textContent).toBe('fallback|property|host|undefined')
+      expect(host.getAttribute('props')).toBe('attribute')
+    }
+
+    spread = { ...base, props: bag }
+    apply()
+    await flush()
+    expect(output.textContent).toBe('old|override|bag|false')
+    host.props = {}
+    await flush()
+    expect(output.textContent).toBe('fallback|property|host|undefined')
+    expect(host.shadowRoot!.querySelector('b')).toBe(output)
+    expect(refs).toEqual([host])
   })
 
   it('updates destructured props on Custom Element without remounting', async () => {

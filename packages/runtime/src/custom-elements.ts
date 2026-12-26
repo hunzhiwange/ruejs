@@ -236,7 +236,8 @@ const createReactivePropsState = (host: HTMLElement) => {
 const getPropsBag = <P>(host: HTMLElement) => (propsByHost.get(host) ?? {}) as Partial<P>
 
 const setPropsBag = <P>(host: HTMLElement, value: Partial<P> | null | undefined) => {
-  propsByHost.set(host, normalizePropsBag(value))
+  if (value == null) propsByHost.delete(host)
+  else propsByHost.set(host, normalizePropsBag(value))
 }
 
 const getPropsState = <P>(host: HTMLElement) =>

@@ -121,6 +121,11 @@ const shouldUseDOMProperty = (element: Element, key: string, value: unknown) => 
   return key in element || isObjectOrFunction(value)
 }
 
+const isRuePropsBag = (element: Element, name: string) =>
+  name === 'props' &&
+  typeof (element as unknown as Record<string, unknown>)[CUSTOM_ELEMENT_SYNC_PROPS_KEY] ===
+    'function'
+
 const notifyCustomElementPropertyChanged = (element: Element) => {
   const sync = (element as unknown as Record<string, unknown>)[CUSTOM_ELEMENT_SYNC_PROPS_KEY]
   if (typeof sync === 'function') sync.call(element)
@@ -297,6 +302,10 @@ export const setDOMProperty = (element: Element, name: string, value: unknown): 
     return
   if (name === 'pattern' && typeof value === 'string') value = normalizeHTMLPattern(value)
   if (isCustomElement(element)) {
+    if (isRuePropsBag(element, name)) {
+      target[name] = value === false ? undefined : value
+      return
+    }
     if (value == null || value === false) {
       try {
         delete target[name]
@@ -450,7 +459,9 @@ export const patchDOMProp = (
 
   if (shouldUseDOMProperty(element, key, value) || shouldUseDOMProperty(element, key, previous)) {
     setDOMProperty(element, key, value)
-    if (value == null || value === false) element.removeAttribute(normalizeAttributeName(key))
+    if ((value == null || value === false) && !isRuePropsBag(element, key)) {
+      element.removeAttribute(normalizeAttributeName(key))
+    }
     return false
   }
 
