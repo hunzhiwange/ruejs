@@ -1,6 +1,6 @@
 import type { ReactiveNodeId } from './graph.js'
 import type { ReactiveRuntimeServices as ReactiveEffectRuntime } from './runtime-services.js'
-import { SignalBase, scalarBridge, type SignalOptions } from './signal-base.js'
+import { SignalBase, notifySignalDependencies, type SignalOptions } from './signal-base.js'
 export type { EqualityComparator, SignalOptions } from './signal-base.js'
 
 /** Stable, signal-owned path cursor. Resolve once for allocation-free path reads. */
@@ -454,7 +454,7 @@ export class SignalHandle<T> extends SignalBase<T> {
         for (const prefix of this.#aliasPaths(ancestor) ?? [])
           this.#addDescendantObservers(prefix, nodes)
       }
-      this.runtime.triggerDependencies([...nodes], {
+      notifySignalDependencies(this.kernel, nodes, {
         key: token.key,
         path: token.path,
         target: this,
@@ -462,7 +462,6 @@ export class SignalHandle<T> extends SignalBase<T> {
         oldValue: currentAtPath,
         newValue: currentAtPath,
       })
-      scalarBridge.__rue_s__?.(this, true)
     }
   }
 
@@ -528,7 +527,7 @@ export class SignalHandle<T> extends SignalBase<T> {
         // Subscribers recollect these identities on their next read.
         if (oldValue !== newValue || ancestors) this.#forgetBindings(path)
       }
-      this.runtime.triggerDependencies([...nodes], {
+      notifySignalDependencies(this.kernel, nodes, {
         key: token.key,
         newValue,
         oldValue,
@@ -536,7 +535,6 @@ export class SignalHandle<T> extends SignalBase<T> {
         target: this,
         type: 'set',
       })
-      scalarBridge.__rue_s__?.(this, true)
     }
   }
 
@@ -597,7 +595,8 @@ export class SignalHandle<T> extends SignalBase<T> {
       }
       return changedChain || !Object.is(previous, next)
     }
-    this.runtime.triggerDependencies(
+    notifySignalDependencies(
+      this.kernel,
       this.#affectedNodes(this.#pathRoot, oldValue !== newValue ? compare : undefined),
       {
         key: 'value',
@@ -608,7 +607,6 @@ export class SignalHandle<T> extends SignalBase<T> {
         type: 'set',
       },
     )
-    scalarBridge.__rue_s__?.(this, true)
   }
   #affectedNodes(
     changed = this.#pathRoot,

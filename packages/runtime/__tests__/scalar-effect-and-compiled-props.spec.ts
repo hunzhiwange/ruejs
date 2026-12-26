@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { signal as publicSignal } from '../../rue/src'
 import { _$mountCompiledSlotFactory } from '../src/compiler-runtime/block-factory'
 import { createCompiledProps } from '../src/compiler-runtime/props'
 import {
@@ -25,29 +26,36 @@ afterEach(() => {
 })
 
 describe('kernel and scalar notification bridge', () => {
-  it('updates scalar text even when a kernel effect throws', ({ onTestFinished }) => {
-    setReactiveScheduling('sync')
-    const source = signal(0)
-    const sub = effect(() => {
-      if (source.get() === 1) throw new Error('kernel failure')
-    })
-    const text = document.createTextNode('')
-    const root = _$compiledScalarRoot(() => {
-      _$compiledScalarText(text, () => source.get())
-      return [text, text]
-    })
-    root.__rue_compiled_mount(document.body)
-    onTestFinished(() => {
-      root.dispose()
-      sub.dispose()
-      source.dispose()
-    })
-    expect(text.data).toBe('0')
-    expect(() => source.set(1)).toThrow('kernel failure')
-    expect(text.data).toBe('1')
-    source.set(2)
-    expect(text.data).toBe('2')
-  })
+  it.for(['compact', 'public root', 'public path'] as const)(
+    'updates scalar text after a throwing kernel effect (%s)',
+    (kind, { onTestFinished }) => {
+      setReactiveScheduling('sync')
+      const source = kind === 'compact' ? signal({ n: 0 }) : publicSignal({ n: 0 })
+      const write = (n: number) => {
+        if (kind === 'public path' && 'setPath' in source) source.setPath('n', n)
+        else source.set({ n })
+      }
+      const sub = effect(() => {
+        if (source.get().n === 1) throw new Error('kernel failure')
+      })
+      const text = document.createTextNode('')
+      const root = _$compiledScalarRoot(() => {
+        _$compiledScalarText(text, () => source.get().n)
+        return [text, text]
+      })
+      root.__rue_compiled_mount(document.body)
+      onTestFinished(() => {
+        root.dispose()
+        sub.dispose()
+        source.dispose()
+      })
+      expect(text.data).toBe('0')
+      expect(() => write(1)).toThrow('kernel failure')
+      expect(text.data).toBe('1')
+      write(2)
+      expect(text.data).toBe('2')
+    },
+  )
 
   it('flushes sibling computed readers after a scalar subscriber throws', ({ onTestFinished }) => {
     setReactiveScheduling('sync')

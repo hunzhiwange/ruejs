@@ -15,6 +15,23 @@ export interface SignalOptions<T> {
   readonly equals?: EqualityComparator<T>
 }
 
+export function notifySignalDependencies(
+  runtime: ReactiveEffectRuntimeStorage,
+  nodes: Iterable<ReactiveNodeId>,
+  event: effects.ReactiveTriggerEvent & { readonly target: object },
+): void {
+  try {
+    effects.effectTriggerDependencies(runtime, nodes, event)
+  } catch (kernelError) {
+    // Give scalar readers the write while preserving the first notification error.
+    try {
+      scalarBridge.__rue_s__?.(event.target, true)
+    } catch {}
+    throw kernelError
+  }
+  scalarBridge.__rue_s__?.(event.target, true)
+}
+
 function notifyRoot<T>(
   runtime: ReactiveEffectRuntimeStorage,
   node: ReactiveNodeId,
@@ -22,23 +39,14 @@ function notifyRoot<T>(
   oldValue: T,
   newValue: T,
 ): void {
-  try {
-    effects.effectTriggerDependency(runtime, node, {
-      key: 'value',
-      oldValue,
-      newValue,
-      path: [],
-      target,
-      type: 'set',
-    })
-  } catch (kernelError) {
-    // Give scalar readers the write while preserving the first notification error.
-    try {
-      scalarBridge.__rue_s__?.(target, true)
-    } catch {}
-    throw kernelError
-  }
-  scalarBridge.__rue_s__?.(target, true)
+  notifySignalDependencies(runtime, [node], {
+    key: 'value',
+    oldValue,
+    newValue,
+    path: [],
+    target,
+    type: 'set',
+  })
 }
 
 /** Root signal operations shared by compiler handles and path-aware public handles. */
