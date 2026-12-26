@@ -374,6 +374,59 @@ const hasContiguousRowsBefore = <T, K>(
   return true
 }
 
+const canDisposeDirectRows = <T, K>(rows: readonly CompactCompiledKeyedRow<T, K>[]): boolean =>
+  rows.every(
+    row =>
+      row.memo === undefined &&
+      (
+        row as CompactCompiledKeyedRow<T, K> & {
+          [directCleanups]?: SelectorKeyCleanup[]
+        }
+      )[directCleanups] !== undefined,
+  )
+
+const disposeDirectRowCleanups = <T, K>(
+  rows: readonly CompactCompiledKeyedRow<T, K>[],
+  errors: unknown[],
+): void => {
+  let registryHandles: Map<SelectorCleanupRegistry, SelectorKeyCleanup[]> | undefined
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    const cleanups = (
+      rows[rowIndex] as CompactCompiledKeyedRow<T, K> & {
+        [directCleanups]?: SelectorKeyCleanup[]
+      }
+    )[directCleanups]
+    if (cleanups === undefined || cleanups.length === 0) continue
+    for (let cleanupIndex = 0; cleanupIndex < cleanups.length; cleanupIndex += 1) {
+      const cleanup = cleanups[cleanupIndex]
+      const registry = cleanup[_$selectorCleanupRegistry]
+      if (registry !== undefined) {
+        registryHandles ??= new Map()
+        let handles = registryHandles.get(registry)
+        if (handles === undefined) {
+          handles = []
+          registryHandles.set(registry, handles)
+        }
+        handles.push(cleanup)
+      } else {
+        collectError(errors, cleanup)
+      }
+    }
+    cleanups.length = 0
+  }
+  if (registryHandles !== undefined) {
+    for (const [registry, handles] of registryHandles) {
+      collectError(errors, () => {
+        if (typeof registry.disposeHandles === 'function') {
+          registry.disposeHandles(handles)
+        } else {
+          registry.clear()
+        }
+      })
+    }
+  }
+}
+
 const clearContiguousRows = <T, K>(
   parent: Node & ParentNode,
   before: Node | null,
@@ -387,43 +440,23 @@ const clearContiguousRows = <T, K>(
     clearAllOwnerless &&
     rows[0].node === parent.firstChild &&
     (before === null || before === parent.lastChild) &&
-    parent.childNodes.length === rows.length + (before === null ? 0 : 1)
+    parent.childNodes.length === rows.length + (before === null ? 0 : 1) &&
+    canDisposeDirectRows(rows)
   ) {
-    const registries = new Set<SelectorCleanupRegistry>()
-    const canBatchCleanups = rows.every(row => {
-      const cleanups = (
-        row as CompactCompiledKeyedRow<T, K> & {
-          [directCleanups]?: SelectorKeyCleanup[]
-        }
-      )[directCleanups]
-      if (cleanups === undefined) return false
-      return cleanups.every(cleanup => {
-        const registry = cleanup[_$selectorCleanupRegistry]
-        if (registry === undefined) return false
-        registries.add(registry)
-        return true
-      })
-    })
-    if (canBatchCleanups) {
-      for (const row of rows) disposedRows.add(row)
-      const errors: unknown[] = []
-      try {
-        for (const registry of registries) registry.clear()
-        if (before === null) parent.replaceChildren()
-        else parent.replaceChildren(before)
-      } catch (error) {
-        errors.push(error)
-        for (const row of rows) {
-          try {
-            row.dispose()
-          } catch (disposeError) {
-            errors.push(disposeError)
-          }
-        }
+    for (const row of rows) disposedRows.add(row)
+    const errors: unknown[] = []
+    disposeDirectRowCleanups(rows, errors)
+    try {
+      if (before === null) parent.replaceChildren()
+      else parent.replaceChildren(before)
+    } catch (error) {
+      errors.push(error)
+      for (const row of rows) {
+        collectError(errors, () => row.dispose())
       }
-      throwCollectedErrors(errors)
-      return true
     }
+    throwCollectedErrors(errors)
+    return true
   }
   if (!hasContiguousRowsBefore(parent, before, rows)) return false
   const ownerDocument = rows[0].node.ownerDocument
@@ -441,38 +474,16 @@ const clearContiguousRows = <T, K>(
   for (const row of rows) disposedRows.add(row)
   const errors: unknown[] = []
   if (ownerless) {
-    let batchCleanupsCleared = false
-    const registries = new Set<SelectorCleanupRegistry>()
-    const canBatchCleanups =
-      clearAllOwnerless &&
-      rows.every(row => {
-        const cleanups = (
-          row as CompactCompiledKeyedRow<T, K> & {
-            [directCleanups]?: SelectorKeyCleanup[]
-          }
-        )[directCleanups]
-        if (cleanups === undefined) return false
-        return cleanups.every(cleanup => {
-          const registry = cleanup[_$selectorCleanupRegistry]
-          if (registry === undefined) return false
-          registries.add(registry)
-          return true
-        })
-      })
-    if (canBatchCleanups) {
-      try {
-        for (const registry of registries) registry.clear()
-        batchCleanupsCleared = true
-      } catch (error) {
-        errors.push(error)
-      }
+    const directRows = clearAllOwnerless && canDisposeDirectRows(rows)
+    if (directRows) {
+      disposeDirectRowCleanups(rows, errors)
     }
     // Compiler-proven ownerless rows cannot observe their DOM during cleanup, so
     // detach the contiguous range once instead of letting every block remove its
     // node individually before the range operation becomes a no-op.
     try {
       if (
-        batchCleanupsCleared &&
+        directRows &&
         rows[0].node === parent.firstChild &&
         (before === null || before === parent.lastChild)
       ) {
@@ -483,14 +494,15 @@ const clearContiguousRows = <T, K>(
       }
     } catch (error) {
       errors.push(error)
-    }
-    if (!batchCleanupsCleared) {
-      for (const row of rows) {
-        try {
-          row.dispose()
-        } catch (error) {
-          errors.push(error)
+      if (directRows) {
+        for (const row of rows) {
+          collectError(errors, () => row.dispose())
         }
+      }
+    }
+    if (!directRows) {
+      for (const row of rows) {
+        collectError(errors, () => row.dispose())
       }
     }
   } else {

@@ -9,6 +9,7 @@ let currentDirectSelectorSubscriber: DirectSelectorSubscriber | undefined
 export const _$selectorCleanupRegistry = Symbol('rue.selectorCleanupRegistry')
 export interface SelectorCleanupRegistry {
   clear(): void
+  disposeHandles?(handles: Iterable<SelectorKeyCleanup>): void
 }
 export type SelectorKeyCleanup = (() => void) & {
   [_$selectorCleanupRegistry]?: SelectorCleanupRegistry
@@ -35,6 +36,13 @@ export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) =
   const uniqueKeyedSubscribers = new Map<T, (() => unknown) | Set<() => unknown>>()
   const uniqueCleanupRegistry: SelectorCleanupRegistry = {
     clear: () => uniqueKeyedSubscribers.clear(),
+    disposeHandles: handles => {
+      for (const cleanup of handles) {
+        if (cleanup[_$selectorCleanupRegistry] === uniqueCleanupRegistry) {
+          cleanup()
+        }
+      }
+    },
   }
   let readingKeyedSubscription = false
   const runKeyedSubscriber = (callback: () => unknown): void => {
@@ -153,7 +161,11 @@ export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) =
           uniqueKeyedSubscribers.delete(key)
         } else if (current instanceof Set) {
           current.delete(callback)
-          if (current.size === 0) uniqueKeyedSubscribers.delete(key)
+          if (current.size === 0) {
+            uniqueKeyedSubscribers.delete(key)
+          } else if (current.size === 1) {
+            uniqueKeyedSubscribers.set(key, current.values().next().value!)
+          }
         }
       }
       dispose[_$selectorCleanupRegistry] = uniqueCleanupRegistry

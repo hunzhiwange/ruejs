@@ -194,6 +194,17 @@ const captureBlockPath = (block: FocusableBlockRange, target: Node): number[] | 
   path.unshift(index)
   return path
 }
+const SELECTION_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'password'])
+const supportsTextSelection = (node: Element): node is HTMLInputElement | HTMLTextAreaElement => {
+  if (typeof (node as HTMLInputElement).setSelectionRange !== 'function') return false
+  const tagName = node.tagName.toUpperCase()
+  if (tagName === 'TEXTAREA') return true
+  if (tagName === 'INPUT') {
+    const type = ((node as HTMLInputElement).type || 'text').toLowerCase()
+    return SELECTION_INPUT_TYPES.has(type)
+  }
+  return false
+}
 export const captureBlockFocus = (
   block: FocusableBlockRange | undefined,
 ): FocusState | undefined => {
@@ -202,12 +213,25 @@ export const captureBlockFocus = (
   if (!active) return
   const path = captureBlockPath(block, active)
   if (!path) return
-  const input = active as HTMLInputElement
+  let start: number | null = null
+  let end: number | null = null
+  let direction: FocusState['direction'] = null
+  if (supportsTextSelection(active)) {
+    try {
+      start = active.selectionStart ?? null
+      end = active.selectionEnd ?? null
+      direction = active.selectionDirection ?? null
+    } catch {
+      start = null
+      end = null
+      direction = null
+    }
+  }
   return {
     path,
-    start: input.selectionStart ?? null,
-    end: input.selectionEnd ?? null,
-    direction: input.selectionDirection ?? null,
+    start,
+    end,
+    direction,
   }
 }
 export const restoreBlockFocus = (block: FocusableBlockRange, focus: FocusState | undefined) => {
@@ -222,12 +246,12 @@ export const restoreBlockFocus = (block: FocusableBlockRange, focus: FocusState 
   }
   if (!(node instanceof HTMLElement)) return
   node.focus()
-  if (focus.start != null && focus.end != null && 'setSelectionRange' in node) {
-    ;(node as HTMLInputElement).setSelectionRange(
-      focus.start,
-      focus.end,
-      focus.direction ?? undefined,
-    )
+  if (focus.start != null && focus.end != null && supportsTextSelection(node)) {
+    try {
+      node.setSelectionRange(focus.start, focus.end, focus.direction ?? undefined)
+    } catch {
+      // Ignore InvalidStateError or platform-specific selection restoration failures.
+    }
   }
 }
 
@@ -303,11 +327,11 @@ export const _$compiledBranchAt = (
         throw error
       }
       active = next
+      key = selected.__rue_compiled_branch_key
+      initialized = true
       commitFragment(before)
       restoreBlockFocus(next, focus)
     })
-    key = selected.__rue_compiled_branch_key
-    initialized = true
   })
   const stop = runner.dispose.bind(runner)
   runner.dispose = () => {
