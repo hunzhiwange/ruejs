@@ -1,3 +1,4 @@
+import { sameCompiledValue } from './compiler-signal'
 import { commitFragment } from './fragment-updates'
 import { isClaiming, hasPositions, markListBatch } from './block-position'
 import {
@@ -123,6 +124,8 @@ const batchPlacement = Symbol('rue.batchPlacement')
 const directCleanups = Symbol('rue.directCleanups')
 const directPatch = Symbol('rue.directPatch')
 const ownerlessRowOwner = 0
+// Reconciliation of the same source array can follow an in-place field edit.
+const sourceByRows = new WeakMap<readonly unknown[], readonly unknown[]>()
 const disposedRows = new WeakSet<CompactCompiledKeyedRow<any, any>>()
 let initializingRowOwner: ReturnType<typeof createOwner> | undefined
 
@@ -337,8 +340,12 @@ const refreshReusedRow = <T, K>(
   item: T,
   index: number,
   rowUsesIndex: boolean,
+  sameSource: boolean,
 ): void => {
-  const itemChanged = !Object.is(row.item, item)
+  const itemChanged =
+    sameSource && row.memo === undefined
+      ? !sameCompiledValue(row.item, item)
+      : !Object.is(row.item, item)
   const indexChanged = row.index !== index
   if (itemChanged || (rowUsesIndex && indexChanged)) {
     withRowPatch(() => row.patch(item, index, false))
@@ -549,6 +556,8 @@ const mountStableAppend = <T, K>(
   tailKeys: readonly K[],
   mount: CompactCompiledKeyedMount<T>,
   ownerless: boolean,
+  sameSource: boolean,
+  rowUsesIndex: boolean,
 ): CompactCompiledKeyedRow<T, K>[] => {
   const staging = createDocumentFragment(parent)
   const created: CompactCompiledKeyedRow<T, K>[] = []
@@ -563,6 +572,11 @@ const mountStableAppend = <T, K>(
         created,
         ownerless,
       )
+    }
+    if (sameSource) {
+      for (let index = 0; index < previous.length; index += 1) {
+        refreshReusedRow(previous[index], items[index], index, rowUsesIndex, sameSource)
+      }
     }
   } catch (error) {
     const errors = [error]
@@ -588,6 +602,7 @@ export const _$reconcileKeyed = <T, K>(
 ): CompactCompiledKeyedRow<T, K>[] => {
   // A fragment may have moved from its staging parent since the list was created.
   parent = before?.parentNode ?? parent
+  const sameSource = sourceByRows.get(previous) === items
   let livePrevious = previous
   for (let index = 0; index < previous.length; index += 1) {
     if (disposedRows.has(previous[index])) {
@@ -633,7 +648,17 @@ export const _$reconcileKeyed = <T, K>(
               throw new Error('duplicate key')
             }
             if (!filteredDisposed) stablePrefixLength = previous.length
-            return mountStableAppend(parent, before, previous, items, tailKeys, mount, ownerless)
+            return mountStableAppend(
+              parent,
+              before,
+              previous,
+              items,
+              tailKeys,
+              mount,
+              ownerless,
+              sameSource,
+              rowUsesIndex,
+            )
           }
         }
         if (
@@ -667,7 +692,7 @@ export const _$reconcileKeyed = <T, K>(
             disposeRow(parent, removed)
             const next = previous.slice(0, removedIndex).concat(previous.slice(removedIndex + 1))
             for (let index = 0; index < next.length; index += 1) {
-              refreshReusedRow(next[index], items[index], index, rowUsesIndex)
+              refreshReusedRow(next[index], items[index], index, rowUsesIndex, sameSource)
             }
             return next
           }
@@ -689,7 +714,7 @@ export const _$reconcileKeyed = <T, K>(
             next[next.length - 1].node.nextSibling === before &&
             parent.childNodes.length === next.length + (before === null ? 0 : 1)
           for (let index = 0; index < next.length; index += 1) {
-            refreshReusedRow(next[index], items[index], index, rowUsesIndex)
+            refreshReusedRow(next[index], items[index], index, rowUsesIndex, sameSource)
           }
           if (!placementIntact) {
             let cursor = before
@@ -713,7 +738,7 @@ export const _$reconcileKeyed = <T, K>(
             const reused = old.get(key)
             if (reused) {
               old.delete(key)
-              refreshReusedRow(reused, item, index, rowUsesIndex)
+              refreshReusedRow(reused, item, index, rowUsesIndex, sameSource)
               return reused
             }
             mountBatchRow(staging, item, index, key, mount, created, ownerless)
@@ -775,6 +800,7 @@ export const _$reconcileKeyed = <T, K>(
     throw error
   }
   commitFragment(before, result, stablePrefixLength)
+  sourceByRows.set(result, items)
   return result
 }
 
