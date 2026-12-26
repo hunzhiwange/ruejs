@@ -41,6 +41,7 @@ const parseEventProp = (name: string): { name: string; capture: boolean } => {
     capture = true
   }
   const event = base.toLowerCase()
+  if (event === 'doubleclick') return { name: 'dblclick', capture }
   // JSX focus handlers are expected to observe focus changes from descendants.
   // Native focus/blur do not bubble, while focusin/focusout preserve that semantic.
   // Capture listeners observe the native focus/blur events directly in capture phase.
@@ -96,6 +97,9 @@ const applyEnumeratedBooleanProp = (element: Element, name: string, value: unkno
 
 const normalizeAttributeName = (name: string) =>
   name === 'className' ? 'class' : name === 'htmlFor' ? 'for' : name
+
+const isStringBooleanAttribute = (name: string) =>
+  name.startsWith('aria-') || name.startsWith('data-')
 
 const extractInnerHTML = (value: unknown) =>
   value && typeof value === 'object' && '__html' in (value as Record<string, unknown>)
@@ -180,19 +184,81 @@ export const setDOMAttribute = (element: Element, name: string, value: unknown):
   }
 }
 
+const appendNormalizedClass = (value: unknown, parts: string[]): void => {
+  if (value == null || typeof value === 'boolean') return
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed) parts.push(trimmed)
+    return
+  }
+  if (typeof value === 'number') {
+    if (value) parts.push(String(value))
+    return
+  }
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) {
+      appendNormalizedClass(value[index], parts)
+    }
+    return
+  }
+  if (typeof value === 'object') {
+    for (const [key, enabled] of Object.entries(value)) {
+      if (enabled) {
+        const trimmed = key.trim()
+        if (trimmed) parts.push(trimmed)
+      }
+    }
+    return
+  }
+  const str = String(value).trim()
+  if (str) parts.push(str)
+}
+
+export const normalizeDOMClassName = (value: unknown): string => {
+  if (typeof value === 'string') return value
+  if (value == null || typeof value === 'boolean') return ''
+  const parts: string[] = []
+  appendNormalizedClass(value, parts)
+  return parts.join(' ')
+}
+
 export const setDOMClassName = (element: Element, value: unknown): void => {
-  const className = value == null || value === false ? '' : String(value)
+  const className = normalizeDOMClassName(value)
   if (element instanceof SVGElement) element.setAttribute('class', className)
   else (element as HTMLElement).className = className
 }
 
+const IMPORTANT_STYLE_RE = /\s*!important\s*$/i
+
+const toCssPropertyName = (key: string): string => {
+  if (key.startsWith('--') || key.includes('-')) return key
+  if (key === 'cssFloat') return 'float'
+  return key.replace(/[A-Z]/g, char => `-${char.toLowerCase()}`)
+}
+
 const setStyleField = (style: CSSStyleDeclaration, key: string, value: unknown): void => {
-  if (key.startsWith('--') || key.includes('-')) {
-    if (value == null || value === '') style.removeProperty(key)
-    else style.setProperty(key, String(value))
+  const cssProp = toCssPropertyName(key)
+  if (value == null || value === false || value === '') {
+    style.removeProperty(cssProp)
     return
   }
-  Reflect.set(style, key, value == null ? '' : value)
+  const stringValue = typeof value === 'string' ? value : String(value)
+  if (IMPORTANT_STYLE_RE.test(stringValue)) {
+    const rawValue = stringValue.replace(IMPORTANT_STYLE_RE, '').trim()
+    if (rawValue) style.setProperty(cssProp, rawValue, 'important')
+    else style.removeProperty(cssProp)
+    return
+  }
+  if (key.startsWith('--') || key.includes('-')) {
+    style.setProperty(key, stringValue)
+    return
+  }
+  // Overwrite any previous !important priority cleanly when updating to a normal value.
+  if (style.getPropertyPriority(cssProp)) {
+    style.setProperty(cssProp, stringValue)
+    return
+  }
+  Reflect.set(style, key, value)
 }
 
 export const setDOMStyle = (element: Element, value: unknown): void => {
@@ -380,7 +446,7 @@ export const patchDOMProp = (
     return false
   }
 
-  if (key === 'className') {
+  if (key === 'className' || key === 'class') {
     if (value == null || value === false) element.removeAttribute('class')
     else setDOMClassName(element, value)
     return false
@@ -421,6 +487,11 @@ export const patchDOMProp = (
   }
 
   const attribute = normalizeAttributeName(key)
+  if (isStringBooleanAttribute(attribute)) {
+    if (value == null) element.removeAttribute(attribute)
+    else setDOMAttribute(element, attribute, value)
+    return false
+  }
   if (value == null || value === false) element.removeAttribute(attribute)
   else setDOMAttribute(element, attribute, value === true ? '' : value)
   return false
