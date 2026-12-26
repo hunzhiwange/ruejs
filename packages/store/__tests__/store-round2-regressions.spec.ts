@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { computed, nextTick, ref, setReactiveScheduling, signal, watchEffect } from '@rue-js/rue'
+import {
+  computed,
+  nextTick,
+  onScopeDispose,
+  ref,
+  setReactiveScheduling,
+  signal,
+  watchEffect,
+} from '@rue-js/rue'
 
 import {
   attachStoreRoot,
@@ -30,6 +38,107 @@ afterEach(() => {
 })
 
 describe('@rue-js/store round 2 regressions', () => {
+  it('keeps borrowed refs reactive across roots and releases refs created in setup', ({
+    onTestFinished,
+  }) => {
+    setReactiveScheduling('sync')
+    const shared = ref(0)
+    const use = defineStore('shared', () => ({ shared, local: ref(0) }))
+    const a = use(createTestRoot())
+    const b = use(createTestRoot())
+    const sharedSeen: number[] = []
+    const localSeen: number[] = []
+    const observeShared = watchEffect(() => {
+      sharedSeen.push(b.shared)
+    })
+    const observeLocal = watchEffect(() => {
+      localSeen.push(a.local)
+    })
+    onTestFinished(() => {
+      observeShared.dispose()
+      observeLocal.dispose()
+      shared.dispose()
+    })
+    shared.value = a.local = 1
+    a.$dispose()
+    shared.value = a.local = 2
+    expect(sharedSeen).toEqual([0, 1, 2])
+    expect(localSeen).toEqual([0, 1])
+  })
+
+  it.each(['before', 'after'])('releases plugin effects installed %s store creation', when => {
+    setReactiveScheduling('sync')
+    const root = createTestRoot()
+    const source = ref(0)
+    const seen: number[] = []
+    const plugin = () => {
+      watchEffect(() => {
+        seen.push(source.value)
+      })
+    }
+    if (when === 'before') root.use(plugin)
+    const store = defineStore('plugin', {})(root)
+    if (when === 'after') root.use(plugin)
+    source.value = 1
+    store.$dispose()
+    source.value = 2
+    expect(seen).toEqual([0, 1])
+    source.dispose()
+  })
+
+  it('releases a partially initialized plugin once and allows a fresh instance', () => {
+    const root = createTestRoot()
+    const cleanup = vi.fn()
+    let disposePartial: (() => void) | undefined
+    root.use(({ store }) => {
+      onScopeDispose(cleanup)
+      if (!disposePartial) {
+        disposePartial = store.$dispose
+        throw new Error('plugin failed')
+      }
+    })
+    const use = defineStore('retry', {})
+    expect(() => use(root)).toThrow('plugin failed')
+    expect(cleanup).toHaveBeenCalledTimes(1)
+    const replacement = use(root)
+    disposePartial?.()
+    expect(use(root)).toBe(replacement)
+    expect(cleanup).toHaveBeenCalledTimes(1)
+    root.dispose()
+    expect(cleanup).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the replacement created by a failing cleanup and releases siblings on root disposal', () => {
+    const root = createTestRoot()
+    const failure = new Error('cleanup failed')
+    let cleanups = 0
+    const use = defineStore('broken', () => {
+      onScopeDispose(() => {
+        ++cleanups
+        if (cleanups === 1) use(root)
+        throw failure
+      })
+      return { n: 0 }
+    })
+    const old = use(root)
+    old.n = 3
+    expect(() => old.$dispose()).toThrow(failure)
+    const replacement = root._s.get('broken')
+    expect(use(root)).toBe(replacement)
+    expect(replacement?.n).toBe(0)
+    old.$dispose()
+    const siblingCleanup = vi.fn()
+    defineStore('sibling', () => {
+      onScopeDispose(siblingCleanup)
+      return {}
+    })(root)
+    expect(() => root.dispose()).toThrow(failure)
+    root.dispose()
+    expect(root._s.size).toBe(0)
+    expect(siblingCleanup).toHaveBeenCalledTimes(1)
+    expect(cleanups).toBe(2)
+  })
+
   it('BUG-ST-01: setup store $dispose stops setup effects without disposing sibling nested stores', () => {
     setReactiveScheduling('sync')
     const root = createTestRoot()

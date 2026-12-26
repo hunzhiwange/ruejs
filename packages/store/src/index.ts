@@ -22,7 +22,7 @@ Store 架构概述
 - 响应式：底层直接复用 Rue 现有 signal/computed/watchEffect，避免重复造轮子。
 - 变更入口：提供 $patch/$set/$reset/$subscribe，既保留集中管理体验，也补上细粒度路径更新能力。
 */
-import { batch, computed, signal, triggerRef, watchEffect } from '@rue-js/rue'
+import { batch, computed, onScopeDispose, signal, triggerRef, watchEffect } from '@rue-js/rue'
 
 /** Store 状态树，要求顶层是可枚举的对象结构。 */
 export type StateTree = Record<string, any>
@@ -201,7 +201,6 @@ type CompiledQueryField = {
 type QueryStoreBinding = {
   store: StoreInstance
   fields: CompiledQueryField[]
-  unsubscribe: (() => void) | null
   lastSerializedByKey: Map<string, string | null>
   observedSerializedByKey: Map<string, string | null>
   scheduleStateByKey: Map<string, QueryFieldScheduleState>
@@ -209,6 +208,7 @@ type QueryStoreBinding = {
 
 // 按 Rue 渲染容器及 SSR 渲染上下文隔离 store root，保证多应用与并发 SSR 不会互相串用状态。
 const storeOwners = new WeakMap<StoreRoot, ReturnType<typeof createOwner>>()
+const instanceOwners = new WeakMap<StoreInstance, ReturnType<typeof createOwner>>()
 const __storeRootByContainer = new WeakMap<object, StoreRoot>()
 // 显式 root 调用栈：在 setup、action、getter 与插件执行期间优先解析当前 store 所属 root。
 const storeRootStack: StoreRoot[] = []
@@ -1003,7 +1003,6 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
     const binding: QueryStoreBinding = {
       store,
       fields,
-      unsubscribe: null,
       lastSerializedByKey: new Map(),
       observedSerializedByKey: new Map(),
       scheduleStateByKey: new Map(),
@@ -1018,6 +1017,12 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
     })
 
     activeBindings.set(store, binding)
+    onScopeDispose(() => {
+      activeBindings.delete(store)
+      resetPendingWrites(binding)
+      if (activeBindings.size === 0) cleanupListener()
+      else scheduleFlush()
+    })
     ensureListener()
 
     // 插件安装时先用当前 URL 初始化 store，再建立订阅基线。
@@ -1029,7 +1034,7 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
       binding.observedSerializedByKey.set(field.queryKey, serialized)
     })
 
-    binding.unsubscribe = store.subscribe(() => {
+    store.subscribe(() => {
       const now = Date.now()
       let sawDirtyField = false
 
@@ -1063,27 +1068,6 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
 
       scheduleFlush()
     })
-
-    const originalDispose = store.$dispose
-    const extension = Object.create(null)
-    Object.defineProperty(extension, '$dispose', {
-      enumerable: false,
-      configurable: true,
-      value: () => {
-        // query 插件包装 $dispose，先清理自身绑定，再调用 store 原始释放逻辑。
-        binding.unsubscribe?.()
-        activeBindings.delete(store)
-        resetPendingWrites(binding)
-        if (activeBindings.size === 0) {
-          cleanupListener()
-        } else {
-          scheduleFlush()
-        }
-        originalDispose.call(store)
-      },
-    })
-
-    return extension
   }
 }
 
@@ -1094,7 +1078,11 @@ const applyStorePlugin = (
   plugin: StorePlugin,
 ) => {
   // 插件可以返回属性描述符对象；这里按 descriptor 原样混入，保留 getter/setter。
-  const extension = withStoreRoot(root, () => plugin({ store, root, id }))
+  const owner = instanceOwners.get(store)
+  if (owner === undefined) return
+  const extension = runWithOwner(owner, () =>
+    withStoreRoot(root, () => plugin({ store, root, id })),
+  )
   if (!isObjectLike(extension)) {
     return
   }
@@ -1178,7 +1166,7 @@ export const createStore = (): StoreRoot => {
       attachStoreRoot(root)
     },
     use: (plugin: StorePlugin) => {
-      if (typeof plugin !== 'function') {
+      if (!storeOwners.has(root) || typeof plugin !== 'function') {
         return root
       }
       plugins.push(plugin)
@@ -1189,15 +1177,27 @@ export const createStore = (): StoreRoot => {
       return root
     },
     dispose: () => {
-      // dispose root 时逐个释放 store，订阅和插件包装的清理逻辑会跟随触发。
-      Array.from(stores.values()).forEach(store => {
-        store.$dispose()
-      })
-      disposeOwner(owner)
-      storeOwners.delete(root)
-      if (__activeStoreRoot === root) {
-        __activeStoreRoot = null
+      if (!storeOwners.delete(root)) return
+      if (__activeStoreRoot === root) __activeStoreRoot = null
+      const instances = Array.from(stores.values())
+      stores.clear()
+      plugins.length = 0
+      const errors: unknown[] = []
+      for (const store of instances) {
+        if (!instanceOwners.has(store)) continue
+        try {
+          store.$dispose()
+        } catch (error) {
+          errors.push(error)
+        }
       }
+      try {
+        disposeOwner(owner)
+      } catch (error) {
+        errors.push(error)
+      }
+      if (errors.length === 1) throw errors[0]
+      if (errors.length > 1) throw new AggregateError(errors, 'Store root cleanup failed')
     },
   }
 
@@ -1216,10 +1216,8 @@ const createStoreInstance = (
 ): StoreInstance => {
   const store = Object.create(null) as StoreInstance
   const stateAccessors = new Map<string, StateAccessor>()
-  const stops = new Set<EffectHandle>()
   const state = signal<StateTree>({})
   const sources = new Map<string, SignalHandle<any>>()
-  const owned = new Set<{ dispose(): void }>([state])
   let disposed = false
   const defineStateProperty = (key: string, accessor: StateAccessor) => {
     stateAccessors.set(key, accessor)
@@ -1272,7 +1270,6 @@ const createStoreInstance = (
         return source ? readPath(source.get(), keys.slice(1)) : readPath(state.get(), keys)
       }
       pathValues.set(cacheKey, value)
-      owned.add(value)
     }
     return value.get()
   }
@@ -1345,8 +1342,6 @@ const createStoreInstance = (
 
       if (isRefLike(value)) {
         const writable = isWritableRefLike(value)
-        if (typeof (value as SignalHandle<unknown>).dispose === 'function')
-          owned.add(value as SignalHandle<unknown>)
         const descriptor: PropertyDescriptor = {
           enumerable: true,
           configurable: true,
@@ -1387,7 +1382,6 @@ const createStoreInstance = (
       }
       // getter 用 computed 包装，保持 Rue 响应式依赖追踪与缓存语义，同时绑定所属 root。
       const value = computed(() => withStoreRoot(root, () => getter.call(store, store)))
-      owned.add(value as unknown as EffectHandle)
       Object.defineProperty(store, key, {
         enumerable: true,
         configurable: true,
@@ -1472,7 +1466,6 @@ const createStoreInstance = (
     ) as EffectHandle | undefined
     if (stop) {
       subscriberStop = stop
-      stops.add(stop)
     }
   }
   const subscribe = (callback: StoreSubscription, options?: { immediate?: boolean }) => {
@@ -1495,11 +1488,18 @@ const createStoreInstance = (
         return
       }
       if (subscribers.size === 0 && subscriberStop) {
-        stops.delete(subscriberStop)
         subscriberStop.dispose()
         subscriberStop = null
       }
     }
+  }
+  const detach = () => {
+    disposed = true
+    subscribers.clear()
+    subscriberStop = null
+    pathValues.clear()
+    instanceOwners.delete(store)
+    if (root._s.get(id) === store) root._s.delete(id)
   }
   Object.defineProperties(store, {
     $id: { enumerable: true, get: () => id },
@@ -1522,20 +1522,16 @@ const createStoreInstance = (
         if (disposed) {
           return
         }
-        disposed = true
-        subscribers.clear()
-        subscriberStop = null
-        stops.forEach(stop => stop.dispose())
-        stops.clear()
-        owned.forEach(handle => handle.dispose())
-        owned.clear()
-        pathValues.clear()
+        detach()
         disposeOwner(storeOwner)
-        root._s.delete(id)
       },
     },
   })
 
+  instanceOwners.set(store, storeOwner)
+  onScopeDispose(() => {
+    if (!disposed) detach()
+  })
   root._p.forEach(plugin => {
     // store 创建完成后安装 root 上已有的全部插件。
     applyStorePlugin(root, store, id, plugin)
@@ -1568,14 +1564,14 @@ export function defineStore<TStore extends StoreInstance = StoreInstance>(
 ) {
   const useDefinedStore = (root?: StoreRoot): TStore => {
     const targetRoot = root || useStoreRoot()
+    const rootOwner = storeOwners.get(targetRoot)
+    if (rootOwner === undefined) throw new Error('Store root has been disposed')
     const existing = targetRoot._s.get(id)
     if (existing) {
       // 同一个 root 下的 store 是单例，重复调用 useStore 复用已有实例。
       return existing as TStore
     }
 
-    const rootOwner = storeOwners.get(targetRoot)
-    if (rootOwner === undefined) throw new Error('Store root has been disposed')
     const storeOwner = createOwner()
     adoptOwner(storeOwner, rootOwner)
     let store: StoreInstance
@@ -1583,8 +1579,15 @@ export function defineStore<TStore extends StoreInstance = StoreInstance>(
       store = withStoreRoot(targetRoot, () =>
         runWithOwner(storeOwner, () => createStoreInstance(targetRoot, storeOwner, id, input)),
       )!
+      if (!instanceOwners.has(store) || !storeOwners.has(targetRoot)) {
+        throw new Error('Store disposed during initialization')
+      }
     } catch (error) {
-      disposeOwner(storeOwner)
+      try {
+        disposeOwner(storeOwner)
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], 'Store initialization failed')
+      }
       throw error
     }
     targetRoot._s.set(id, store)
