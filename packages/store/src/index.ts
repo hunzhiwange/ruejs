@@ -1460,6 +1460,15 @@ const createStoreInstance = (
   }
   const subscribers = new Set<SubscriberEntry>()
   let subscriberStop: EffectHandle | null = null
+  const notifySubscriber = (entry: SubscriberEntry) =>
+    withStoreRoot(root, () =>
+      untrack(() => {
+        const snapshot = cloneValue(get())
+        try {
+          entry.callback({ storeId: id }, snapshot)
+        } catch {}
+      }),
+    )
   const ensureSubscriberEffect = () => {
     if (subscriberStop || disposed) {
       return
@@ -1467,7 +1476,8 @@ const createStoreInstance = (
     let initialized = false
     const stop = runWithOwner(storeOwner, () =>
       watchEffect(() => {
-        const rawState = get()
+        // Track the store once per run. Earlier subscribers may write before the next delivery.
+        get()
         const shouldInvoke = initialized
         initialized = true
         if (!shouldInvoke || subscribers.size === 0) {
@@ -1477,12 +1487,7 @@ const createStoreInstance = (
           if (disposed || !subscribers.has(entry)) {
             continue
           }
-          const snapshot = untrack(() => cloneValue(rawState))
-          try {
-            untrack(() => {
-              entry.callback({ storeId: id }, snapshot)
-            })
-          } catch {}
+          notifySubscriber(entry)
         }
       }),
     ) as EffectHandle | undefined
@@ -1498,12 +1503,7 @@ const createStoreInstance = (
     ensureSubscriberEffect()
     subscribers.add(entry)
     if (options?.immediate) {
-      const snapshot = untrack(() => cloneValue(get()))
-      try {
-        untrack(() => {
-          callback({ storeId: id }, snapshot)
-        })
-      } catch {}
+      notifySubscriber(entry)
     }
     return () => {
       if (!subscribers.delete(entry)) {

@@ -408,6 +408,57 @@ describe('@rue-js/store round 2 regressions', () => {
     stopEffect.dispose()
   })
 
+  it('runs immediate and subsequent callbacks in the store root and restores the active root', () => {
+    setReactiveScheduling('sync')
+    const a = createTestRoot()
+    const b = createTestRoot()
+    attachStoreRoot(b)
+    const target = defineStore('target', { state: () => ({ count: 0 }) })
+    const source = defineStore('source', { state: () => ({ count: 0 }) })(a)
+    source.$subscribe(
+      () => {
+        target().count++
+        throw new Error('subscriber failed')
+      },
+      { immediate: true },
+    )
+    expect([target(a).count, target(b).count]).toEqual([1, 0])
+    source.count++
+    expect([target(a).count, target(b).count]).toEqual([2, 0])
+    expect(target()).toBe(target(b))
+  })
+
+  it('delivers the latest snapshot once to later subscribers after a synchronous write', () => {
+    setReactiveScheduling('sync')
+    const store = defineStore('totals', { state: () => ({ count: 0, total: 0 }) })(createTestRoot())
+    const totals: number[] = []
+    store.$subscribe((_, state) => {
+      if (state.total === 0) store.total = 10
+      state.total = -1
+    })
+    store.$subscribe((_, state) => totals.push(state.total))
+    store.count++
+    expect(totals).toEqual([10])
+    expect(store.total).toBe(10)
+  })
+
+  it.each(['unsubscribe', 'dispose'])(
+    'skips pending callbacks after %s during delivery',
+    action => {
+      setReactiveScheduling('sync')
+      const store = defineStore('cleanup', { state: () => ({ count: 0 }) })(createTestRoot())
+      const pending = vi.fn()
+      store.$subscribe(() => {
+        if (action === 'dispose') store.$dispose()
+        else unsubscribe()
+      })
+      const unsubscribe = store.$subscribe(pending)
+      store.count++
+      store.count++
+      expect(pending).not.toHaveBeenCalled()
+    },
+  )
+
   it('BUG-ST-07: isolates throwing $subscribe callbacks across sync and microtask scheduling without starving siblings', async () => {
     setReactiveScheduling('sync')
     const root = createTestRoot()
