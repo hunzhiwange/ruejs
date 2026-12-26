@@ -78,10 +78,6 @@ export type {
   WatchFlush,
   /** watchEffect 选项。 */
   WatchEffectOptions,
-  /** watch 选项。 */
-  WatchOptions,
-  /** watch 回调。 */
-  WatchCallback,
   /** 单个侦听来源。 */
   WatchSource,
   /** 多源侦听来源。 */
@@ -97,6 +93,23 @@ export type {
   /** 渲染依赖调试回调。 */
   DebuggerHook,
 } from '@rue-js/runtime'
+
+import type { WatchOptions as RuntimeWatchOptions } from '@rue-js/runtime'
+
+/** watch 选项。 */
+export interface WatchOptions<T = unknown> extends RuntimeWatchOptions<T> {
+  deep?: boolean | number
+  once?: boolean
+}
+
+/** watch 回调。 */
+export type WatchCallback<T = unknown> = {
+  bivarianceHack(
+    newValue: T,
+    oldValue: T | undefined,
+    onCleanup: (cleanupFn: () => void) => void,
+  ): unknown
+}['bivarianceHack']
 
 export type {
   /** defineCustomElement/useCustomElement 的配置项。 */
@@ -205,7 +218,7 @@ export {
   watchPath,
   /** 创建异步资源状态，封装 loading、error 和 data。 */
   createResource,
-  /** 通用 watch API，支持 signal、函数和数组源。 */
+  /** 通用 watch API，支持 ref/signal、getter、响应式对象和多源数组（含 immediate/deep/flush 与清理回调）。 */
   watch,
   /** 创建组件本地状态，兼容基础值和对象。 */
   useState,

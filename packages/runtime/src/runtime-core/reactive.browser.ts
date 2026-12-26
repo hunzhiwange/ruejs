@@ -16,12 +16,13 @@ export {
   unref,
   toValue,
   triggerRef,
-  watch,
   watchFn,
   watchSignal,
   watchPath,
   watchEffect,
 } from '../compiler-runtime/compact-reactivity'
+// Public watch supports getter, ref/signal/computed, reactive objects, and multi-source arrays.
+export { watch } from '../compiler-runtime/compact-reactivity'
 export { useState, useEffect, useRef, useSetup } from '../compiler-runtime/hooks'
 // Legacy runtime construction is removed by the entry migration task; it uses only the kernel.
 export { reactiveKernel as default } from './reactive-kernel/shared'
