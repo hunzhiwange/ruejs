@@ -7,6 +7,7 @@ import {
   runOwnerLifecycle,
   untrack,
   runWithOwner,
+  withOwnerContext,
   type CompiledOwner,
 } from '../runtime-core/compiled'
 import { createComment, createTextNode, insertBefore, removeChild } from './dom.browser'
@@ -37,6 +38,35 @@ const isChildrenValueWrapper = (value: unknown): value is { children: unknown } 
   Object.prototype.hasOwnProperty.call(value, 'children')
 
 const compiledObjectValueFactories = new WeakMap<object, BlockFactory<object>>()
+
+type SlotContextReadRecorder = (read: () => unknown, value: unknown, owner?: CompiledOwner) => void
+type MountedContextRead = {
+  read: () => unknown
+  owner: CompiledOwner | undefined
+  value: unknown
+}
+const slotContextReadRecorderKey = /* @__PURE__ */ Symbol.for(
+  '@rue-js/runtime/slot-context-read-recorder',
+)
+const slotContextReadRecorderHolder = globalThis as typeof globalThis & {
+  [slotContextReadRecorderKey]?: SlotContextReadRecorder
+}
+
+const evaluateContextRead = (entry: MountedContextRead): unknown =>
+  entry.owner === undefined ? entry.read() : withOwnerContext(entry.owner, entry.read)
+
+const withSlotContextReadRecorder = <T>(
+  recorder: SlotContextReadRecorder | undefined,
+  run: () => T,
+): T => {
+  const previous = slotContextReadRecorderHolder[slotContextReadRecorderKey]
+  slotContextReadRecorderHolder[slotContextReadRecorderKey] = recorder
+  try {
+    return run()
+  } finally {
+    slotContextReadRecorderHolder[slotContextReadRecorderKey] = previous
+  }
+}
 
 /**
  * Turns an expression whose static type is not closed into the slot factory ABI.
@@ -92,8 +122,11 @@ export const _$compiledValueFactory = <Props extends object>(
         return
       }
       if (isCompactRoot(current)) {
-        const root = _$claimCompiledRoot(current)
-        root.__rue_compiled_mount(target.parent, target.before)
+        const root = withSlotContextReadRecorder(undefined, () => {
+          const claimed = _$claimCompiledRoot(current)
+          claimed.__rue_compiled_mount(target.parent, target.before)
+          return claimed
+        })
         roots.push(root)
         includeRange(root.first, root.last)
         return
@@ -148,9 +181,13 @@ export const _$mountCompiledSlotFactory = (
   owner: CompiledOwner,
   create: () => CompactCompiledRootHandle,
 ): CompiledBlock => {
-  const handle = untrack(create)
+  const handle = untrack(() => withSlotContextReadRecorder(undefined, create))
   try {
-    untrack(() => handle.__rue_compiled_mount(target.parent, target.before))
+    untrack(() =>
+      withSlotContextReadRecorder(undefined, () =>
+        handle.__rue_compiled_mount(target.parent, target.before),
+      ),
+    )
   } catch (error) {
     handle.dispose()
     disposeOwner(owner)
@@ -185,6 +222,7 @@ export const _$mountCompiledSlotAt = <Props extends object>(
 ): void => {
   let mountedFactory: BlockFactory<Props> | null | undefined
   let mountedProps: Props | undefined
+  let mountedContextReads: Map<() => unknown, MountedContextRead> | undefined
   let mounted: CompiledBlock | undefined
   const cleanup = () => {
     const previous = mounted
@@ -196,7 +234,14 @@ export const _$mountCompiledSlotAt = <Props extends object>(
     const value = readFactory()
     const factory = value == null ? value : _$compiledValueFactory<Props>(value)
     const props = readProps()
+    let contextChanged = false
+    if (mountedContextReads != null) {
+      for (const entry of mountedContextReads.values()) {
+        if (!Object.is(evaluateContextRead(entry), entry.value)) contextChanged = true
+      }
+    }
     if (
+      !contextChanged &&
       factory === mountedFactory &&
       mountedProps != null &&
       Object.keys(props).length === Object.keys(mountedProps).length &&
@@ -211,6 +256,8 @@ export const _$mountCompiledSlotAt = <Props extends object>(
     // and attempting to mount that same one-shot handle again.
     mountedFactory = factory
     mountedProps = { ...props }
+    mountedContextReads = undefined
+    const nextContextReads = new Map<() => unknown, MountedContextRead>()
     untrack(() => {
       const focus = captureBlockFocus(mounted)
       cleanup()
@@ -218,10 +265,15 @@ export const _$mountCompiledSlotAt = <Props extends object>(
         const owner = createOwner()
         try {
           mounted = runWithOwner(owner, () =>
-            factory(
-              { parent: target.before?.parentNode ?? target.parent, before: target.before },
-              props,
-              owner,
+            withSlotContextReadRecorder(
+              (read, currentValue, readOwner) =>
+                nextContextReads.set(read, { read, owner: readOwner, value: currentValue }),
+              () =>
+                factory(
+                  { parent: target.before?.parentNode ?? target.parent, before: target.before },
+                  props,
+                  owner,
+                ),
             ),
           )
           runOwnerLifecycle(owner, 'mounted')
@@ -238,5 +290,9 @@ export const _$mountCompiledSlotAt = <Props extends object>(
       commitFragment(target.before)
       if (mounted) restoreBlockFocus(mounted, focus)
     })
+    if (nextContextReads.size > 0) {
+      mountedContextReads = nextContextReads
+      for (const entry of nextContextReads.values()) evaluateContextRead(entry)
+    }
   })
 }

@@ -5,9 +5,19 @@ import {
   onOwnerCleanup,
   type CompiledOwner,
 } from '../runtime-core/compiled'
+import { peekSharedReactiveStorage } from '../runtime-core/reactive-kernel/shared-runtime'
 import { _$compiledRoot } from './block'
 import { _$mountCompiledSlotAt, type BlockFactory } from './block-factory'
 import type { CompiledComponentFactory } from './component'
+import { _$compiledPropsGet } from './props'
+
+type SlotContextReadRecorder = (read: () => unknown, value: unknown, owner?: CompiledOwner) => void
+const slotContextReadRecorderKey = /* @__PURE__ */ Symbol.for(
+  '@rue-js/runtime/slot-context-read-recorder',
+)
+const slotContextReadRecorderHolder = globalThis as typeof globalThis & {
+  [slotContextReadRecorderKey]?: SlotContextReadRecorder
+}
 
 export interface ContextProviderProps<T> {
   value: T
@@ -29,7 +39,7 @@ export function createContext<T>(defaultValue: T): RueContext<T> {
     defaultValue,
     values: new Map(),
     Provider: (props, slots) => {
-      provideContext(context, () => props.value)
+      provideContext(context, () => _$compiledPropsGet(props, 'value') as T)
       return _$compiledRoot(parent => {
         if (!parent) throw new Error('[rue] Provider requires a mount parent')
         const start = createComment('rue:context')
@@ -38,7 +48,7 @@ export function createContext<T>(defaultValue: T): RueContext<T> {
         appendChild(parent, end)
         _$mountCompiledSlotAt(
           { parent, before: end },
-          () => slots.default,
+          () => _$compiledPropsGet(slots, 'default') ?? _$compiledPropsGet(props, 'children'),
           () => ({}),
         )
         return [start, end]
@@ -48,10 +58,25 @@ export function createContext<T>(defaultValue: T): RueContext<T> {
   return context
 }
 export function useContext<T>(context: RueContext<T>): T {
-  let owner = getCurrentOwner()
+  const callerOwner = getCurrentOwner()
+  let owner = callerOwner
   while (owner) {
     const read = context.values.get(owner)
-    if (read) return read()
+    if (read) {
+      const record = slotContextReadRecorderHolder[slotContextReadRecorderKey]
+      if (record && peekSharedReactiveStorage()?.state.currentEffectId === undefined) {
+        slotContextReadRecorderHolder[slotContextReadRecorderKey] = undefined
+        let value: T
+        try {
+          value = read()
+        } finally {
+          slotContextReadRecorderHolder[slotContextReadRecorderKey] = record
+        }
+        record(read, value, callerOwner)
+        return value
+      }
+      return read()
+    }
     owner = getOwnerParent(owner)
   }
   return context.defaultValue
