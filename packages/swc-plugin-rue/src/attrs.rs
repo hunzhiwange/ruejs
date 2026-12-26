@@ -505,7 +505,7 @@ enum CompiledDomBinding {
     ClassName,
     Style,
     StyleProperty { name: String, set_property: bool },
-    Value,
+    Value { preserve_absence: bool },
     SelectValue,
     BooleanProperty(String),
     Attribute(String),
@@ -612,11 +612,37 @@ fn boolean_property_name(name: &str) -> &str {
     }
 }
 
-fn attr_binding_kind(name: &str) -> CompiledDomBinding {
+fn attr_binding_kind(name: &str, opening: &JSXOpeningElement) -> CompiledDomBinding {
     match name {
         "className" | "class" => CompiledDomBinding::ClassName,
         "style" => CompiledDomBinding::Style,
-        "value" => CompiledDomBinding::Value,
+        "value" => {
+            let tag = match &opening.name {
+                JSXElementName::Ident(tag) => tag.sym.as_ref(),
+                _ => "",
+            };
+            if tag == "select" {
+                return CompiledDomBinding::SelectValue;
+            }
+            let preserve_absence = matches!(tag, "progress" | "option")
+                || tag == "input"
+                    && opening.attrs.iter().any(|attr| match attr {
+                        JSXAttrOrSpread::SpreadElement(_) => true,
+                        JSXAttrOrSpread::JSXAttr(attr) if jsx_attr_name(&attr.name) == "type" => {
+                            match &attr.value {
+                                Some(JSXAttrValue::Str(kind)) => {
+                                    kind.value.as_str().is_some_and(|s| {
+                                        s.eq_ignore_ascii_case("radio")
+                                            || s.eq_ignore_ascii_case("checkbox")
+                                    })
+                                }
+                                _ => true,
+                            }
+                        }
+                        _ => false,
+                    });
+            CompiledDomBinding::Value { preserve_absence }
+        }
         name if crate::vapor::template::is_boolean_attr(name) => {
             CompiledDomBinding::BooleanProperty(boolean_property_name(name).to_string())
         }
@@ -1291,7 +1317,15 @@ fn emit_compiled_binding_effect(
             cons: Box::new(string_expr("")),
             alt: Box::new(normalized_string(Expr::Ident(raw.clone()))),
         }),
-        CompiledDomBinding::Value => normalized_string(Expr::Ident(raw.clone())),
+        CompiledDomBinding::Value { preserve_absence: false } => {
+            normalized_string(Expr::Ident(raw.clone()))
+        }
+        CompiledDomBinding::Value { preserve_absence: true } => Expr::Cond(CondExpr {
+            span: DUMMY_SP,
+            test: Box::new(is_nullish(Expr::Ident(raw.clone()))),
+            cons: Box::new(Expr::Lit(Lit::Null(Null { span: DUMMY_SP }))),
+            alt: Box::new(call_ident("String", vec![Expr::Ident(raw.clone())])),
+        }),
         CompiledDomBinding::Style => {
             if matches!(unwrap_expr(inner), Expr::Call(call) if matches!(&call.callee, Callee::Expr(callee) if matches!(callee.as_ref(), Expr::Ident(id) if id.sym == *"String")))
             {
@@ -1343,7 +1377,7 @@ fn emit_compiled_binding_effect(
                 compiled_assign_member(style, name, Expr::Ident(next.clone()))
             }
         }
-        CompiledDomBinding::Value => Stmt::Expr(ExprStmt {
+        CompiledDomBinding::Value { .. } => Stmt::Expr(ExprStmt {
             span: DUMMY_SP,
             expr: Box::new(call_ident(
                 "_$setValue",
@@ -1681,13 +1715,7 @@ pub(crate) fn emit_compiled_attrs_for(
                     stmts,
                     target,
                     unwrap_expr(expr.as_ref()),
-                    if name == "value"
-                        && matches!(&opening.name, JSXElementName::Ident(tag) if tag.sym == *"select")
-                    {
-                        CompiledDomBinding::SelectValue
-                    } else {
-                        attr_binding_kind(name)
-                    },
+                    attr_binding_kind(name, opening),
                 );
             }
             DomBindingClass::CompiledStyleRecord => {

@@ -328,3 +328,58 @@ it('gives an explicitly empty controlled input priority over spread defaults', (
   form.reset()
   expect(input.value).toBe('reset')
 })
+
+it.each(['direct', 'spread'])('restores native values after %s binding removal', async mode => {
+  const host = document.createElement('div')
+  const binding = mode === 'direct' ? 'value={props.get().value}' : '{...props.get()}'
+  const mounted = track(
+    mountCompiledFixture(
+      `
+        import { signal } from '@rue-js/rue'
+        export const props = signal({ value: 0.5 })
+        const selection = signal('Label')
+        export const View = () => <form>
+          <progress ${binding}/>
+          <select value={selection.get()}><option ${binding}>Label</option></select>
+          <input type="radio" checked name="kind" ${binding}/>
+          <input type="checkbox" name="flag"/>
+          <input type="text" ${binding}/>
+        </form>
+      `,
+      { host },
+    ),
+  )
+  const form = host.querySelector('form')!
+  const progress = form.querySelector('progress')!
+  const option = form.querySelector('option')!
+  const radio = form.querySelector<HTMLInputElement>('[type=radio]')!
+  const checkbox = form.querySelector<HTMLInputElement>('[type=checkbox]')!
+  const text = form.querySelector<HTMLInputElement>('[type=text]')!
+  for (const props of [
+    { value: 0.5 },
+    { value: null },
+    { value: '' },
+    {},
+    { value: undefined },
+    { value: 0 },
+    { value: 0.5 },
+  ]) {
+    mounted.exports.props.set(props)
+    await mounted.flush()
+    const value = props.value
+    const attribute = value == null ? null : String(value)
+    expect([progress, option, radio].map(el => el.getAttribute('value'))).toEqual([
+      attribute,
+      attribute,
+      attribute,
+    ])
+    expect(progress.position).toBe(value == null ? -1 : Number(value))
+    expect(option.value).toBe(attribute ?? 'Label')
+    expect(option.selected).toBe(value == null)
+    const data = new FormData(form)
+    expect(data.get('kind')).toBe(attribute ?? 'on')
+    expect(checkbox.value).toBe('on')
+    expect(data.has('flag')).toBe(false)
+    expect(text.value).toBe(attribute ?? '')
+  }
+})

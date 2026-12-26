@@ -446,14 +446,16 @@ export const setFormControlValue = (
     if (!claim?.preserve) syncPendingSelectValue(element)
     return
   }
-  if (tag === 'OPTION') {
-    element.value = value == null ? '' : String(value)
-    const owner = getSelectOwner(element)
-    if (owner) syncPendingSelectValue(owner)
-    return
-  }
-  if (tag === 'PROGRESS') {
-    element.setAttribute('value', String(value))
+  const isCheckableInput =
+    tag === 'INPUT' && (element.type === 'radio' || element.type === 'checkbox')
+  if (tag === 'OPTION' || tag === 'PROGRESS' || isCheckableInput) {
+    if (isCheckableInput && claim?.preserve) return
+    if (value == null) element.removeAttribute('value')
+    else element.setAttribute('value', String(value))
+    if (tag === 'OPTION') {
+      const owner = getSelectOwner(element)
+      if (owner) syncPendingSelectValue(owner)
+    }
     return
   }
   if (element.value !== undefined) {
