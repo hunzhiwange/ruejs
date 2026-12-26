@@ -3,8 +3,10 @@ type FormControlNodeLike = {
 }
 
 const RUE_PENDING_SELECT_VALUE = Symbol('rue.pendingSelectValue')
+const RUE_CONTROLLED_SELECT_VALUE = Symbol('rue.controlledSelectValue')
 const RUE_CONTROLLED_MULTI_SELECT_TOGGLE = Symbol('rue.controlledMultiSelectToggle')
 const RUE_CONTROLLED_TEXT_VALUE = Symbol('rue.controlledTextValue')
+const RUE_CONTROLLED_TEXT_LISTENERS = Symbol('rue.controlledTextListeners')
 const RUE_LAST_CONTROLLED_TEXT_VALUE = Symbol('rue.lastControlledTextValue')
 const RUE_PENDING_COMPOSITION_SYNC = Symbol('rue.pendingCompositionSync')
 const RUE_TEXT_CONTROL_COMPOSING_KEY = '__rue_is_composing__'
@@ -28,7 +30,7 @@ type TextControl = {
 }
 
 let trackedTextControl: TextControl | null = null
-let textControlTrackingInstalled = false
+const trackedDocuments = new WeakSet<Document>()
 let textControlRestoreSuppressedByPointer = false
 let trackedTextControlIdentity: {
   dataTestId?: string
@@ -56,12 +58,21 @@ const isTextControlElement = (value: unknown): value is TextControl => {
   return !NON_TEXT_INPUT_TYPES.has(inputType)
 }
 
+const getEventTarget = (event: Event): EventTarget | null => {
+  if (typeof event.composedPath === 'function') {
+    const path = event.composedPath()
+    if (path.length > 0) return path[0]
+  }
+  return event.target
+}
+
 const rememberTrackedTextControl = (event: Event) => {
-  if (!isTextControlElement(event.target)) return
+  const eventTarget = getEventTarget(event)
+  if (!isTextControlElement(eventTarget)) return
 
   textControlRestoreSuppressedByPointer = false
-  trackedTextControl = event.target
-  const target = event.target as {
+  trackedTextControl = eventTarget
+  const target = eventTarget as {
     getAttribute?: (name: string) => string | null
     id?: string
     name?: string
@@ -101,21 +112,22 @@ const scheduleControlledTextValueSync = (target: TextControl) => {
 }
 
 const setTrackedTextControlComposing = (event: Event, composing: boolean) => {
-  if (!isTextControlElement(event.target)) return
-  textControlRestoreSuppressedByPointer = false
-  trackedTextControl = event.target
-  ;(event.target as unknown as Record<string, unknown>)[RUE_TEXT_CONTROL_COMPOSING_KEY] = composing
+  const target = getEventTarget(event)
+  if (!isTextControlElement(target)) return
+  rememberTrackedTextControl(event)
+  ;(target as unknown as Record<string, unknown>)[RUE_TEXT_CONTROL_COMPOSING_KEY] = composing
   if (!composing) {
-    scheduleControlledTextValueSync(event.target)
+    scheduleControlledTextValueSync(target)
   }
 }
 
 const updateTextControlRestoreSuppressionFromPointer = (event: Event) => {
-  textControlRestoreSuppressedByPointer = !isTextControlElement(event.target)
+  textControlRestoreSuppressedByPointer = !isTextControlElement(getEventTarget(event))
 }
 
 const clearTrackedTextControl = (event: Event) => {
-  if (!trackedTextControl || event.target !== trackedTextControl) return
+  const target = getEventTarget(event)
+  if (!trackedTextControl || target !== trackedTextControl) return
   if (trackedTextControl.ownerDocument?.activeElement !== trackedTextControl) {
     trackedTextControl = null
   }
@@ -130,10 +142,10 @@ export const trackFormControlEvent = (event: Event) => {
       break
     case 'focusin':
     case 'input':
-    case 'compositionupdate':
       rememberTrackedTextControl(event)
       break
     case 'compositionstart':
+    case 'compositionupdate':
       setTrackedTextControlComposing(event, true)
       break
     case 'compositionend':
@@ -145,12 +157,11 @@ export const trackFormControlEvent = (event: Event) => {
   }
 }
 
-const ensureTextControlTracking = () => {
-  if (textControlTrackingInstalled) return
-  const ownerDocument = globalThis.document
-  if (!ownerDocument) return
+const ensureTextControlTracking = (doc?: Document | null) => {
+  const ownerDocument = doc ?? globalThis.document
+  if (!ownerDocument || trackedDocuments.has(ownerDocument)) return
 
-  textControlTrackingInstalled = true
+  trackedDocuments.add(ownerDocument)
   for (const type of [
     'pointerdown',
     'mousedown',
@@ -162,6 +173,15 @@ const ensureTextControlTracking = () => {
     'focusout',
   ]) {
     ownerDocument.addEventListener(type, trackFormControlEvent, true)
+  }
+}
+
+const ensureControlledTextControlListeners = (element: any) => {
+  if (element[RUE_CONTROLLED_TEXT_LISTENERS] === true) return
+  if (typeof element.addEventListener !== 'function') return
+  element[RUE_CONTROLLED_TEXT_LISTENERS] = true
+  for (const type of ['compositionstart', 'compositionupdate', 'compositionend']) {
+    element.addEventListener(type, trackFormControlEvent, true)
   }
 }
 
@@ -269,21 +289,30 @@ export const restoreTrackedTextControlWithin = (parent: FormControlNodeLike | nu
 }
 
 const getSelectOwner = (node: any): HTMLSelectElement | null => {
-  const parent = node?.parentElement ?? null
-  if (!parent || typeof parent.tagName !== 'string') return null
-  const parentTag = parent.tagName.toUpperCase()
-  if (parentTag === 'SELECT') return parent as HTMLSelectElement
-  if (parentTag === 'OPTGROUP' || parentTag === 'OPTION') {
-    const select = parent.parentElement
-    if (select?.tagName?.toUpperCase() === 'SELECT') return select as HTMLSelectElement
+  let current = node?.parentElement ?? node?.parentNode ?? null
+  while (current && typeof current.tagName === 'string') {
+    const tag = current.tagName.toUpperCase()
+    if (tag === 'SELECT') return current as HTMLSelectElement
+    if (tag !== 'OPTGROUP' && tag !== 'OPTION') return null
+    current = current.parentElement ?? current.parentNode ?? null
   }
   return null
 }
 
+const clearSelectSelection = (select: any) => {
+  const options = select.options as HTMLOptionsCollection | undefined
+  if (options) {
+    for (const option of options) {
+      option.selected = false
+    }
+  }
+  select.selectedIndex = -1
+}
+
 const syncPendingSelectValue = (select: any) => {
   if (select?.tagName?.toUpperCase() !== 'SELECT') return
+  if (select[RUE_CONTROLLED_SELECT_VALUE] !== true) return
   const pendingValue = select[RUE_PENDING_SELECT_VALUE]
-  if (pendingValue === undefined) return
 
   if (select.multiple) {
     const values = new Set(
@@ -295,9 +324,18 @@ const syncPendingSelectValue = (select: any) => {
     for (const option of select.options as HTMLOptionsCollection) {
       option.selected = values.has(option.value)
     }
+    if (values.size === 0) select.selectedIndex = -1
   } else {
     const value = Array.isArray(pendingValue) ? pendingValue[0] : pendingValue
-    select.value = value == null ? '' : String(value)
+    if (value == null) {
+      clearSelectSelection(select)
+    } else {
+      const nextValue = String(value)
+      select.value = nextValue
+      if (select.value !== nextValue) {
+        clearSelectSelection(select)
+      }
+    }
   }
 }
 
@@ -374,6 +412,7 @@ export const syncFormControlAfterMutation = (parent: any, child?: any) => {
 export const setFormControlValue = (element: any, value: unknown) => {
   const tag = (element.tagName || '').toUpperCase()
   if (tag === 'SELECT') {
+    element[RUE_CONTROLLED_SELECT_VALUE] = true
     element[RUE_PENDING_SELECT_VALUE] = value
     syncPendingSelectValue(element)
     return
@@ -391,7 +430,8 @@ export const setFormControlValue = (element: any, value: unknown) => {
   if (element.value !== undefined) {
     const nextValue = value == null ? '' : value
     if (tag === 'INPUT' || tag === 'TEXTAREA') {
-      ensureTextControlTracking()
+      ensureTextControlTracking(element.ownerDocument)
+      ensureControlledTextControlListeners(element)
       element[RUE_CONTROLLED_TEXT_VALUE] = true
       element[RUE_LAST_CONTROLLED_TEXT_VALUE] = String(nextValue)
       if (element[RUE_TEXT_CONTROL_COMPOSING_KEY] === true) return
