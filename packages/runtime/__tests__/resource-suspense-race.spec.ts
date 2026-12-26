@@ -5,7 +5,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { RUE_SUSPENSE_BOUNDARY_KEY, type SuspenseBoundary } from '../src/components/suspenseContext'
 import { createResource } from '../src/reactivity/resource'
 import { withCurrentContainer } from '../src/runtime-context'
-import { effect, setReactiveScheduling, signal } from '../src/runtime-core/compiled'
+import { nextTick } from '../src/runtime-core/reactive.browser'
+import {
+  createOwner,
+  disposeOwner,
+  effect,
+  setReactiveScheduling,
+  signal,
+  withOwnerContext,
+} from '../src/runtime-core/compiled'
 import { mountCompiledFixture } from './compiled-component-test-utils'
 
 const flushMicrotasks = async (turns = 6): Promise<void> => {
@@ -111,6 +119,85 @@ describe('createResource Suspense microtask race and pending dependency tracking
       }
     },
   )
+
+  describe.each(['sync', 'frame'] as const)('%s scheduling', scheduling => {
+    it.each(['resolve', 'reject', 'abort'] as const)(
+      'keeps the replacement request pending after %s triggers a source switch',
+      async trigger => {
+        setReactiveScheduling(scheduling)
+        const owner = createOwner()
+        const source = signal('A')
+        const requests = new Map<
+          string,
+          {
+            resolve: (value: string) => void
+            reject: (reason: Error) => void
+            signal: AbortSignal
+          }
+        >()
+        const waits: PromiseLike<unknown>[] = []
+        const container = document.createElement('div')
+        Object.assign(container, {
+          [RUE_SUSPENSE_BOUNDARY_KEY]: {
+            id: Symbol(),
+            register: (pending: PromiseLike<unknown>) => waits.push(pending),
+          },
+        })
+        try {
+          const resource = withOwnerContext(owner, () => {
+            const res = createResource(
+              source,
+              (key, info) =>
+                new Promise<string>((resolve, reject) => {
+                  requests.set(key, { resolve, reject, signal: info!.signal })
+                  if (key === 'A' && trigger === 'abort') {
+                    info!.signal.addEventListener('abort', () => source.set('C'))
+                  }
+                }),
+            )
+            effect(() => {
+              if (res.data.get() === 'first' || res.error.get()) source.set('C')
+            })
+            return res
+          })!
+          withCurrentContainer(container, () => resource.data.get())
+          await flushMicrotasks()
+          const first = requests.get('A')!
+          if (trigger === 'abort') source.set('B')
+          else if (trigger === 'resolve') first.resolve('first')
+          else first.reject(new Error('first failed'))
+          await flushMicrotasks()
+          await nextTick()
+          await flushMicrotasks()
+
+          expect(source.get()).toBe('C')
+          expect([...requests.keys()].at(-1)).toBe('C')
+          expect(first.signal.aborted).toBe(trigger === 'abort')
+          expect(resource.loading.get()).toBe(true)
+          expect(resource.error.get()).toBeUndefined()
+          const latest = requests.get('C')!
+          expect(latest.signal.aborted).toBe(false)
+          expect(waits.length).toBeGreaterThan(1)
+          let latestSettled = false
+          waits.at(-1)!.then(() => {
+            latestSettled = true
+          })
+          await waits[0]
+          if (trigger === 'abort') first.reject(new Error('obsolete'))
+          await flushMicrotasks()
+          expect(latestSettled).toBe(false)
+          latest.resolve('fresh')
+          await waits.at(-1)
+          await nextTick()
+          expect(resource.data.get()).toBe('fresh')
+          expect(resource.error.get()).toBeUndefined()
+          expect(resource.loading.get()).toBe(false)
+        } finally {
+          disposeOwner(owner)
+        }
+      },
+    )
+  })
 
   it('tracks resource.data dependency inside effect when read while pending under a Suspense container', async () => {
     setReactiveScheduling('sync')

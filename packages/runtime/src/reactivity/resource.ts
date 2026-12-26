@@ -222,20 +222,20 @@ const createSuspenseResource = <TSrc, TData>(
   let releaseWait: (() => void) | undefined
 
   const abortActiveRequest = () => {
-    releaseWait?.()
+    const release = releaseWait
+    const controller = abortController
     releaseWait = undefined
-    if (abortController) {
-      abortController.abort()
-      abortController = undefined
-    }
+    abortController = undefined
+    state.pending = null
+    state.scheduled.clear()
+    release?.()
+    controller?.abort()
   }
 
   onOwnerCleanup(() => {
     disposed = true
     version += 1
     abortActiveRequest()
-    state.pending = null
-    state.scheduled.clear()
     state.boundaries.clear()
   })
 
@@ -243,74 +243,58 @@ const createSuspenseResource = <TSrc, TData>(
     if (disposed) {
       return
     }
-    abortActiveRequest()
-    state.scheduled.clear()
     const currentVersion = ++version
+    const isCurrent = () => version === currentVersion
+    abortActiveRequest()
+    if (!isCurrent()) return
+
     const controller = typeof AbortController === 'function' ? new AbortController() : undefined
     abortController = controller
-    loading.set(true)
-    error.set(undefined)
+    const settle = (publish: () => void) => {
+      if (!isCurrent()) return
+      releaseWait = undefined
+      abortController = undefined
+      state.pending = null
+      publish()
+      if (isCurrent()) loading.set(false)
+    }
     // The fetcher can ignore abort. Boundaries wait only while this request is current.
     const invalidated = new Promise<void>(resolve => {
       releaseWait = resolve
     })
     const request: Promise<void> = Promise.resolve()
       .then(() => {
-        if (disposed || version !== currentVersion) {
+        if (!isCurrent()) {
           return undefined as unknown as TData
         }
         return controller ? fetcher(value, { signal: controller.signal }) : fetcher(value)
       })
       .then(
-        result => {
-          if (state.pending === trackedPending) {
-            releaseWait = undefined
-            state.pending = null
-          }
-          if (abortController === controller) {
-            abortController = undefined
-          }
-          if (disposed || version !== currentVersion) {
-            return
-          }
-          data.set(result)
-          loading.set(false)
-        },
-        reason => {
-          if (state.pending === trackedPending) {
-            releaseWait = undefined
-            state.pending = null
-          }
-          if (abortController === controller) {
-            abortController = undefined
-          }
-          if (disposed || version !== currentVersion) {
-            return
-          }
-          error.set(reason)
-          loading.set(false)
-        },
+        result => settle(() => data.set(result)),
+        reason => settle(() => error.set(reason)),
       )
     const trackedPending = Promise.race([request, invalidated])
     state.pending = trackedPending
 
+    loading.set(true)
+    if (!isCurrent()) return
+    error.set(undefined)
+
     forEachBoundary(state, boundary => {
-      boundary.register(trackedPending)
+      if (isCurrent()) boundary.register(trackedPending)
     })
   }
 
   load(currentSource)
 
   watchEffect(() => {
-    if (disposed) {
-      return
+    let nextSource = src.get()
+    // A synchronous abort or notification can change src while this effect is running.
+    while (!disposed && !Object.is(nextSource, currentSource)) {
+      currentSource = nextSource
+      untrack(() => load(nextSource))
+      nextSource = src.get()
     }
-    const nextSource = src.get()
-    if (Object.is(nextSource, currentSource)) {
-      return
-    }
-    currentSource = nextSource
-    load(nextSource)
   })
 
   return {
