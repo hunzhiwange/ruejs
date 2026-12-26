@@ -191,6 +191,32 @@ fn reference_value(expr: Expr) -> MemberExpr {
         prop: MemberProp::Ident(IdentName::new("value".into(), DUMMY_SP)),
     }
 }
+pub(crate) fn array_mutator_name(prop: &MemberProp) -> Option<&str> {
+    let name = match prop {
+        MemberProp::Ident(key) => key.sym.as_ref(),
+        MemberProp::Computed(key) => {
+            let Expr::Lit(Lit::Str(key)) = crate::utils::unwrap_expr(&key.expr) else {
+                return None;
+            };
+            key.value.as_str()?
+        }
+        _ => return None,
+    };
+    matches!(
+        name,
+        "push"
+            | "pop"
+            | "shift"
+            | "unshift"
+            | "splice"
+            | "sort"
+            | "reverse"
+            | "fill"
+            | "copyWithin"
+    )
+    .then_some(name)
+}
+
 pub(crate) fn lower_write(expr: &Expr, resolve: impl Fn(&str) -> Option<Ident>) -> Option<Expr> {
     match expr {
         Expr::Assign(assign) => {
@@ -217,26 +243,12 @@ pub(crate) fn lower_write(expr: &Expr, resolve: impl Fn(&str) -> Option<Ident>) 
         Expr::Call(call) => {
             let Callee::Expr(callee) = &call.callee else { return None };
             let Expr::Member(member) = callee.as_ref() else { return None };
-            let MemberProp::Ident(method) = &member.prop else { return None };
-            if !matches!(
-                method.sym.as_ref(),
-                "push"
-                    | "pop"
-                    | "shift"
-                    | "unshift"
-                    | "splice"
-                    | "sort"
-                    | "reverse"
-                    | "fill"
-                    | "copyWithin"
-            ) {
-                return None;
-            }
+            let method = array_mutator_name(&member.prop)?;
             let target = reference(&member.obj, &resolve)?;
             let mut call = call.clone();
             call.callee = Callee::Expr(Box::new(crate::emit::call_ident(
                 "_$compiledStateMutator",
-                vec![target, crate::emit::string_expr(method.sym.as_ref())],
+                vec![target, crate::emit::string_expr(method)],
             )));
             Some(Expr::Call(call))
         }

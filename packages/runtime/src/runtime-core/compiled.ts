@@ -301,8 +301,11 @@ export const _$compiledStateDelete = (reference: CompiledStateReference): boolea
 export const _$compiledStateMutator = (reference: CompiledStateReference, method: string) => {
   const target = reference.value
   const fn = target[method]
-  if (!Array.isArray(target) || fn !== (Array.prototype as any)[method])
-    throw new TypeError('array')
+  if (!Array.isArray(target) || fn !== (Array.prototype as any)[method]) {
+    // Like other ordinary methods, the body can read any state through this.
+    reference.state.trackPath([])
+    return (...args: any[]) => Reflect.apply(fn, target, args)
+  }
   return (...args: any[]) =>
     reference.state.mutateObservedPath(
       reference.path,

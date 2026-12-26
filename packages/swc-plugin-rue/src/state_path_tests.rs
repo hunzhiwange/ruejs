@@ -225,3 +225,22 @@ export function View() {
         "{output}"
     );
 }
+
+#[test]
+fn bracketed_and_custom_mutators_capture_the_method_before_arguments() {
+    let output = transform_module(
+        r#"
+import {useState} from '@rue-js/rue';
+export function View() {
+ const [state] = useState({items: ['A'], tool: {reverse(s){return s+'!'}}});
+ const change = () => {state.items['push'](next()); state.tool.reverse('yes')};
+ const local = (state) => state.items['push'](next());
+ return <p onClick={change}>{state.items.length}{local}</p>;
+}"#,
+    );
+    assert!(!output.contains("state-escape"), "{output}");
+    assert_eq!(output.matches("_$compiledStateMutator(").count(), 2, "{output}");
+    assert!(output.contains(r#""push")(next())"#), "{output}");
+    assert!(output.contains(r#""reverse")("#), "{output}");
+    assert!(output.contains("state.items["), "{output}");
+}

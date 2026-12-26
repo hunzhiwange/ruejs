@@ -2,7 +2,12 @@
 import { expect, it, vi } from 'vitest'
 import { ReactiveEffectRuntime } from '../src/runtime-core/reactive-kernel/effect'
 import { createSignal } from '../src/runtime-core/reactive-kernel/signal'
-import { setReactiveScheduling } from '../src/runtime-core/compiled'
+import {
+  _$compiledStateRoot,
+  _$compiledStateMember,
+  _$compiledStateMutator,
+  setReactiveScheduling,
+} from '../src/runtime-core/compiled'
 import { mountCompiledFixture } from './compiled-component-test-utils'
 
 it('follows shared objects from either path and rebinds after branch and root replacement', () => {
@@ -123,4 +128,69 @@ it('updates compiled DOM through an unobserved alias for assignment, deletion an
     app.dispose()
     setReactiveScheduling('frame')
   }
+})
+
+it('dispatches native push through an observed alias and respects array overrides', () => {
+  const runtime = new ReactiveEffectRuntime()
+  runtime.setScheduling('sync')
+  const rows = ['A']
+  const state = createSignal<unknown>(runtime, { rows, alias: rows })
+  const ref = _$compiledStateMember(_$compiledStateRoot(state))('rows')
+  const lengths: unknown[] = []
+  runtime.createEffect(() => {
+    lengths.push(state.getPath('alias.length'))
+  })
+  expect(_$compiledStateMutator(ref, 'push')('B')).toBe(2)
+  expect(lengths).toEqual([1, 2])
+  rows.push = function () {
+    expect(this).toBe(rows)
+    return 42
+  }
+  expect(_$compiledStateMutator(ref, 'push')('C')).toBe(42)
+  expect(lengths).toEqual([1, 2])
+  state.dispose()
+})
+
+it('tracks custom method reads and captures the getter and receiver before arguments', () => {
+  const runtime = new ReactiveEffectRuntime()
+  runtime.setScheduling('sync')
+  const calls: string[] = []
+  const tool = {
+    tag: 'ok',
+    push() {
+      return this.tag
+    },
+    get reverse() {
+      calls.push('getter')
+      return function (this: unknown, arg: string) {
+        expect(this).toBe(tool)
+        calls.push('call')
+        return arg + '!'
+      }
+    },
+  }
+  const state = createSignal<unknown>(runtime, { tool })
+  const ref = _$compiledStateMember(_$compiledStateRoot(state))('tool')
+  const seen: unknown[] = []
+  runtime.createEffect(() => {
+    seen.push(_$compiledStateMutator(ref, 'push')())
+  })
+  state.setPath('tool.tag', 'updated')
+  expect(seen).toEqual(['ok', 'updated'])
+  const argument = () => {
+    calls.push('argument')
+    Object.defineProperty(tool, 'reverse', { value: 0 })
+    return 'yes'
+  }
+  expect(_$compiledStateMutator(ref, 'reverse')(argument())).toBe('yes!')
+  expect(calls).toEqual(['getter', 'argument', 'call'])
+  const sideEffect = vi.fn()
+  expect(() => _$compiledStateMutator(ref, 'reverse')(sideEffect())).toThrow(TypeError)
+  expect(sideEffect).toHaveBeenCalledOnce()
+  const failure = new Error('push')
+  tool.push = () => {
+    throw failure
+  }
+  expect(() => _$compiledStateMutator(ref, 'push')()).toThrow(failure)
+  state.dispose()
 })

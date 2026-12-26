@@ -392,10 +392,11 @@ impl Visit for StateEscapes {
                 dangerous_object = matches!(member.obj.as_ref(), Expr::Ident(id)
                     if id.sym == "Reflect" || (id.sym == "Object" && !keys_read));
                 if self.tracked(&member.obj) {
-                    if matches!(member.prop, MemberProp::Computed(_)) {
+                    let mutator = crate::state_path::array_mutator_name(&member.prop).is_some();
+                    if !mutator && matches!(member.prop, MemberProp::Computed(_)) {
                         self.reject(call.span, "dynamic state method call");
-                    } else if matches!(&member.prop, MemberProp::Ident(method) if !matches!(method.sym.as_ref(),
-                        "push" | "pop" | "shift" | "unshift" | "splice" | "sort" | "reverse" | "fill" | "copyWithin" |
+                    } else if !mutator
+                        && matches!(&member.prop, MemberProp::Ident(method) if !matches!(method.sym.as_ref(),
                         "map" | "filter" | "slice" | "concat" | "join" | "includes" | "indexOf" | "lastIndexOf" |
                         "at" | "find" | "findIndex" | "some" | "every" | "reduce" | "reduceRight" | "forEach" |
                         "toString" | "toLocaleString" | "valueOf"))
