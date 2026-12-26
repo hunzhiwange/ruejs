@@ -641,12 +641,15 @@ export const createWebHashHistory = () => {
   let suppressedPopCount = 0
   // 注册 hashchange 事件监听（浏览器环境）
   const listeners = new Set<HistoryListener>()
+  let lastHref = loc()
   const notify = (source: NavigationLifecycleType, meta?: HistoryChangeMeta) => {
+    lastHref = loc()
     listeners.forEach(listener => listener(source, meta))
   }
   const onHashChange = () => {
     const nextPosition = readHistoryPosition(g?.history?.state)
     if (suppressedPopCount > 0) {
+      lastHref = loc()
       suppressedPopCount -= 1
       if (nextPosition !== undefined) {
         currentPosition = nextPosition
@@ -659,15 +662,22 @@ export const createWebHashHistory = () => {
     }
     notify('pop', delta !== undefined && delta !== 0 ? { delta } : undefined)
   }
+  // Traversing between equal hashes fires popstate without hashchange.
+  const onSameHashPop = () => {
+    const position = readHistoryPosition(g?.history?.state)
+    if (loc() === lastHref && position !== undefined && position !== currentPosition) onHashChange()
+  }
   let listeningToWindow = false
   const attachWindowListener = () => {
     if (!listeningToWindow && g && g.addEventListener) {
+      g.addEventListener('popstate', onSameHashPop)
       g.addEventListener('hashchange', onHashChange)
       listeningToWindow = true
     }
   }
   const detachWindowListener = () => {
     if (listeningToWindow && g && g.removeEventListener) {
+      g.removeEventListener('popstate', onSameHashPop)
       g.removeEventListener('hashchange', onHashChange)
       listeningToWindow = false
     }
@@ -1205,7 +1215,7 @@ export const createRouter = (options: RouterOptions): Router => {
   let navigationRequestId = 0
   let activeReadyPromise: Promise<void> | null = null
   let disposed = false
-  const scrollManager = createRouterScrollManager(options.scrollBehavior)
+  const scrollManager = createRouterScrollManager(initialRouteState.href, options.scrollBehavior)
   const runViewTransition = createRouterViewTransitionRunner(options.viewTransitions)
   let committedHistoryHref = initialRouteState.href
 
@@ -1459,6 +1469,8 @@ export const createRouter = (options: RouterOptions): Router => {
         return cancelNavigation(nextRoute, from, navigationType)
       }
       // 状态提交集中在这里，保证 currentPath/route 和 afterEach 的顺序稳定。
+      const savedPosition = scrollManager.commit()
+      const isCurrent = () => !disposed && route.get() === nextRoute
       batch(() => {
         committedHistoryHref = href
         currentPath.set(path)
@@ -1469,8 +1481,16 @@ export const createRouter = (options: RouterOptions): Router => {
       scheduleNavigationPageLoad(
         { to: nextRoute, from, type: navigationType },
         manageFocus,
-        () => !disposed && route.get() === nextRoute,
-        () => scrollManager.scroll({ to: nextRoute, from, type: navigationType, href }),
+        isCurrent,
+        () =>
+          scrollManager.scroll({
+            to: nextRoute,
+            from,
+            type: navigationType,
+            href,
+            savedPosition,
+            isCurrent,
+          }),
       )
       return undefined
     }
@@ -1501,9 +1521,12 @@ export const createRouter = (options: RouterOptions): Router => {
     commit?: () => Promise<NavigationFailure | undefined>,
   ) => {
     let result: Promise<NavigationFailure | undefined> | undefined
+    let settled = false
     const pending = {
       href,
       settle: () => {
+        settled = true
+        scrollManager.move(method, href)
         result = commit?.()
       },
     }
@@ -1513,14 +1536,15 @@ export const createRouter = (options: RouterOptions): Router => {
     } finally {
       if (pendingNavigation === pending) pendingNavigation = null
     }
-    return result ?? commit?.()
+    if (!settled) pending.settle()
+    return result
   }
 
   const rollbackHistory = (rollbackHref: string, requestId: number, delta?: number) => {
     if (
       isStaleNavigation(requestId) ||
       !rollbackHref ||
-      isSameRouteHref(getCurrentHistoryHref(), rollbackHref)
+      (scrollManager.isCommitted() && isSameRouteHref(getCurrentHistoryHref(), rollbackHref))
     ) {
       return
     }
@@ -1532,10 +1556,12 @@ export const createRouter = (options: RouterOptions): Router => {
       typeof options.history.go === 'function'
     ) {
       options.history.go(-delta, false)
+      scrollManager.rollback()
       return
     }
 
     writeHistory(rollbackHref, 'push')
+    scrollManager.commit()
   }
 
   const runNavigate = async (
@@ -1547,7 +1573,6 @@ export const createRouter = (options: RouterOptions): Router => {
     if (disposed) return createNavigationFailure(NavigationFailureType.cancelled, null, from)
     const requestId = ++navigationRequestId
     const manageFocus = shouldManageNavigationFocus()
-    scrollManager.save(committedHistoryHref)
     const target = resolveNavigation(rawPath, from, requestId, 0, to => {
       dispatchBeforeNavigation({ to, from, type: method })
     })
@@ -1666,7 +1691,9 @@ export const createRouter = (options: RouterOptions): Router => {
     }
 
     // 回到已提交的历史项时，先递增导航令牌取消尚未提交的挂起导航，再跳过重复提交。
-    if (isSameRouteHref(rawHref, committedHistoryHref)) {
+    const navigationType = source ?? 'pop'
+    scrollManager.move(navigationType, rawHref, meta?.delta)
+    if (scrollManager.isCommitted() && isSameRouteHref(rawHref, committedHistoryHref)) {
       navigationRequestId += 1
       return
     }
@@ -1674,10 +1701,8 @@ export const createRouter = (options: RouterOptions): Router => {
     const requestId = ++navigationRequestId
     const popTask = (async () => {
       const from = route.get()
-      const navigationType = source ?? 'pop'
-      const delta = meta?.delta
+      const delta = meta?.delta === undefined ? undefined : scrollManager.deltaFromCommit()
       const manageFocus = shouldManageNavigationFocus()
-      scrollManager.save(committedHistoryHref)
       let lifecycleTarget: Route = null
       try {
         const resolution = await resolveNavigation(rawLocation, from, requestId, 0, to => {

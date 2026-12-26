@@ -20,6 +20,8 @@ type ScrollNavigation = {
   from: Route
   type: NavigationLifecycleType
   href: string
+  savedPosition: RouterScrollPosition | null
+  isCurrent: () => boolean
 }
 
 const getWindowScrollPosition = (): RouterScrollPosition => ({
@@ -84,37 +86,73 @@ const applyScrollResult = (result: RouterScrollResult) => {
   window.scrollTo(options)
 }
 
-export const createRouterScrollManager = (scrollBehavior?: RouterScrollBehavior) => {
-  const savedPositions = new Map<string, RouterScrollPosition>()
+type ScrollEntry = {
+  href: string
+  position: number
+  scroll: RouterScrollPosition | null
+}
+
+export const createRouterScrollManager = (
+  initialHref: string,
+  scrollBehavior?: RouterScrollBehavior,
+) => {
+  let current: ScrollEntry = { href: initialHref, position: 0, scroll: null }
+  let committed = current
+  const entries = new Map([[0, current]])
+  let lastPosition = 0
 
   return {
-    save(href: string) {
-      if (typeof window !== 'undefined') {
-        savedPositions.set(href, getWindowScrollPosition())
+    // History can move again while guards for the previous entry are still pending.
+    move(type: NavigationLifecycleType, href: string, delta?: number) {
+      if (type === 'replace') {
+        current.href = href
+        return
       }
+      if (type === 'pop') {
+        const position = delta == null ? undefined : current.position + delta
+        // Custom histories may omit deltas. Reuse a known matching entry when possible.
+        const known =
+          position === undefined
+            ? current.href === href
+              ? current
+              : Array.from(entries.values()).find(entry => entry.href === href)
+            : entries.get(position)
+        if (known?.href === href) {
+          current = known
+          return
+        }
+        current = { href, position: position ?? lastPosition + 1, scroll: null }
+      } else {
+        if (current.position < lastPosition) {
+          for (const position of entries.keys()) {
+            if (position > current.position) entries.delete(position)
+          }
+          lastPosition = current.position
+        }
+        current = { href, position: current.position + 1, scroll: null }
+      }
+      entries.set(current.position, current)
+      lastPosition = Math.max(lastPosition, current.position)
+    },
+    isCommitted: () => current === committed,
+    deltaFromCommit: () => current.position - committed.position,
+    rollback() {
+      current = committed
+    },
+    commit() {
+      if (typeof window !== 'undefined' && committed !== current) {
+        committed.scroll = getWindowScrollPosition()
+      }
+      committed = current
+      return current.scroll
     },
     async scroll(navigation: ScrollNavigation) {
-      if (typeof window === 'undefined') {
-        return
-      }
-      const savedPosition =
-        navigation.type === 'pop' ? (savedPositions.get(navigation.href) ?? null) : null
-
-      if (scrollBehavior) {
-        applyScrollResult(await scrollBehavior(navigation.to, navigation.from, savedPosition))
-        return
-      }
-
-      if (savedPosition) {
-        applyScrollResult(savedPosition)
-        return
-      }
-      const hashTarget = findHashTarget(navigation.href)
-      if (hashTarget) {
-        applyScrollResult(hashTarget)
-        return
-      }
-      applyScrollResult({ left: 0, top: 0 })
+      if (typeof window === 'undefined') return
+      const savedPosition = navigation.type === 'pop' ? navigation.savedPosition : null
+      const result = scrollBehavior
+        ? await scrollBehavior(navigation.to, navigation.from, savedPosition)
+        : (savedPosition ?? findHashTarget(navigation.href) ?? { left: 0, top: 0 })
+      if (navigation.isCurrent()) applyScrollResult(result)
     },
   }
 }
