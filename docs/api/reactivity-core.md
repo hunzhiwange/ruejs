@@ -305,7 +305,8 @@ state.dispose()
   第一个参数是侦听器的**源**。源可以是以下之一：
   - 返回值的 getter 函数
   - ref
-  - Signal 句柄
+  - Signal 或 computed 句柄，以及只暴露无参 `get()` 的普通对象
+  - 包含响应式字段的普通记录
   - ...或上述内容的数组。
 
   第二个参数是源更改时调用的回调。回调接收三个参数：新值、旧值和用于注册副作用清理回调的函数。清理回调将在 effect 下次重新运行之前被调用，可用于清理失效的副作用，例如待处理的异步请求。回调也可以直接返回清理函数。
@@ -352,6 +353,15 @@ state.dispose()
   watch([fooRef, barRef], ([foo, bar], [prevFoo, prevBar]) => {
     /* ... */
   })
+  ```
+
+  普通记录同时包含无参 `get()` 和其他自有可枚举字段时，`watch` 默认深度侦听这些字段。传入 `deep: false` 可关闭遍历，传入数字可限制遍历层数。要侦听业务方法的返回值，可以显式传入函数。
+
+  ```js
+  const x = ref(0)
+  const record = { x, get: () => x.value * 2 }
+  watch(record, () => console.log(x.value)) // 跟踪字段 x
+  watch(() => record.get(), doubled => console.log(doubled)) // 跟踪方法返回值
   ```
 
   路径侦听可在 getter 中调用 `getPath`，也可直接使用 `watchPath(state, path, callback)`。替换根值后，侦听器会读取新根上的同一路径。调用返回句柄的 `dispose()` 可停止侦听。普通对象的属性赋值不会触发通知，`deep` 也不能恢复已删除的代理行为。需要旧值比较时优先侦听标量路径；需要独立的历史对象时显式复制。

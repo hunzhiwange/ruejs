@@ -130,6 +130,39 @@ describe('BUG-HK-11: public watch full source & options support', () => {
     ])
   })
 
+  it('tracks records with a get method alongside readable handles and Maps', () => {
+    setReactiveScheduling('sync')
+    const x = ref(0)
+    const y = ref(1)
+    const get = vi.fn(() => 'label')
+    const record = { x, get }
+    const readable = { get: () => y.value }
+    const map = new Map([['x', x]])
+    const direct = vi.fn()
+    const multi = vi.fn()
+    const shallow = vi.fn()
+    const boundary = vi.fn()
+    const handles = [
+      rueWatch(record, direct, { deep: true }),
+      rueWatch([record, readable, map] as const, multi),
+      rueWatch(record, shallow, { deep: false }),
+      rueWatch({ record }, boundary, { deep: 1 }),
+    ]
+    disposals.push(() => handles.forEach(handle => handle.dispose()))
+    x.value++
+    expect(direct).toHaveBeenCalledOnce()
+    expect(direct.mock.calls[0]![0]).toBe(record)
+    expect(direct.mock.calls[0]![1]).toEqual({ x: 0, get })
+    expect(multi).toHaveBeenCalledOnce()
+    expect(multi.mock.calls[0]![0]).toEqual([record, 1, map])
+    y.value++
+    expect(multi).toHaveBeenCalledTimes(2)
+    expect(multi.mock.calls[1]![0][1]).toBe(2)
+    expect(shallow).not.toHaveBeenCalled()
+    expect(boundary).not.toHaveBeenCalled()
+    expect(get).not.toHaveBeenCalled()
+  })
+
   it('watches multi-source arrays and delivers new/old value arrays cleanly', () => {
     setReactiveScheduling('sync')
 

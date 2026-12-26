@@ -476,11 +476,13 @@ const runCompactWatch = <T>(
   return handle
 }
 
-const isSignalLike = (value: unknown): value is { get(): unknown } => {
+const isSignalLike = (value: unknown, atDepthLimit = false): value is { get(): unknown } => {
   if (typeof value !== 'object' || value === null) return false
   if (value instanceof Map || value instanceof WeakMap) return false
   try {
-    const getter = Reflect.get(value, 'get')
+    if (!('get' in value)) return false
+    if (isPlainObject(value) && enumerableKeys(value).some(key => key !== 'get')) return false
+    const getter = atDepthLimit ? dataProperty(value, 'get') : Reflect.get(value, 'get')
     return typeof getter === 'function' && getter.length === 0
   } catch {
     return false
@@ -537,13 +539,7 @@ const cloneDeepAndTrack = <T>(root: T, limit: number, snapshots: WeakSet<object>
       if (wrappers?.has(value)) return finish(value)
       if (seen.has(value)) return finish(seen.get(value))
 
-      const get = depth <= 0 ? dataProperty(value, 'get') : undefined
-      const signal =
-        depth <= 0
-          ? typeof get === 'function' &&
-            get.length === 0 &&
-            !(value instanceof Map || value instanceof WeakMap)
-          : isSignalLike(value)
+      const signal = isSignalLike(value, depth <= 0)
       const refLike =
         !signal && (depth <= 0 ? dataProperty(value, '__rue_ref__') === true : isRef(value))
       if (signal || refLike) {
