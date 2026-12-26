@@ -47,9 +47,10 @@ const decodeOptionText = (html: string): string =>
     .replace(/&quot;/g, '"')
     .replace(/&gt;/g, '>')
     .replace(/&lt;/g, '<')
+    .replace(/&(?:nbsp|#0*160|#[xX]0*[aA]0);/g, '\u00a0')
     .replace(/&amp;/g, '&')
     .replace(/[\t\n\f\r ]+/g, ' ')
-    .trim()
+    .replace(/^ | $/g, '')
 
 export const _$writeIgnoreLifecycle = (..._args: unknown[]): void => {}
 const prefetches = new Map<CompiledOwner, Array<() => unknown>>()
@@ -87,7 +88,7 @@ export interface Writer {
   path?: string
   tag?: string
   svg?: boolean
-  selectValue?: unknown
+  select?: { value: unknown; multiple: boolean; matched: boolean }
   clientReference?: ClientReferenceWriter
 }
 export type ServerPlan = (writer: Writer) => void | Promise<void>
@@ -155,11 +156,13 @@ export const _$writeElement = async (
   }
   const raw = rawHTML(props)
   let bufferedOptionChildren: string[] | undefined
-  if (tag === 'option' && writer.selectValue !== undefined) {
+  const select = writer.select
+  if (tag === 'option' && select && select.value !== undefined) {
+    let optionValue: string
     if (props.value != null) {
-      props.selected = matchesSelectValue(writer.selectValue, String(props.value))
+      optionValue = String(props.value)
     } else if (raw != null) {
-      props.selected = matchesSelectValue(writer.selectValue, decodeOptionText(String(raw)))
+      optionValue = decodeOptionText(String(raw))
     } else {
       bufferedOptionChildren = []
       await children({
@@ -168,13 +171,13 @@ export const _$writeElement = async (
         stream: undefined,
         tag,
         svg: writer.svg,
-        selectValue: undefined,
+        select: undefined,
       })
-      props.selected = matchesSelectValue(
-        writer.selectValue,
-        decodeOptionText(bufferedOptionChildren.join('')),
-      )
+      optionValue = decodeOptionText(bufferedOptionChildren.join(''))
     }
+    props.selected =
+      (select.multiple || !select.matched) && matchesSelectValue(select.value, optionValue)
+    if (props.selected) select.matched = true
   }
   comment(writer, `e:${id}`)
   writer.chunks.push(`<${tag}`)
@@ -220,14 +223,6 @@ export const _$writeElement = async (
     }
   }
   const svg = tag === 'svg' ? true : tag === 'foreignObject' ? false : writer.svg
-  const selectValue =
-    tag === 'select'
-      ? 'value' in props
-        ? props.value
-        : 'defaultValue' in props
-          ? props.defaultValue
-          : undefined
-      : writer.selectValue
   if (bufferedOptionChildren !== undefined) {
     writer.chunks.push(...bufferedOptionChildren)
   } else if (raw != null) {
@@ -235,7 +230,17 @@ export const _$writeElement = async (
     writer.chunks.push(tag === 'textarea' || tag === 'pre' ? leadingNewline(html) : html)
   } else if (tag === 'textarea' && (props.value != null || props.defaultValue != null))
     writer.chunks.push(leadingNewline(escapeText(scalar(props.value ?? props.defaultValue))))
-  else await children({ ...writer, tag, svg, selectValue })
+  else {
+    const childSelect =
+      tag === 'select'
+        ? {
+            value: 'value' in props ? props.value : props.defaultValue,
+            multiple: Boolean(props.multiple),
+            matched: false,
+          }
+        : select
+    await children({ ...writer, tag, svg, select: childSelect })
+  }
   writer.chunks.push(`</${tag}>`)
 }
 export const _$writeText = async (writer: Writer, id: string, read: () => unknown) => {

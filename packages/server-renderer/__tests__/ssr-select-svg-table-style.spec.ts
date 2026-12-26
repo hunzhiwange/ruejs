@@ -115,6 +115,71 @@ describe('BUG-SSR-01: <select value> SSR 与水合选中同步', () => {
     singleHandle.unmount()
   })
 
+  it('preserves literal and encoded NBSP while collapsing surrounding HTML whitespace', async () => {
+    const server = compileNodePlan(
+      `
+      export const View = props => (
+        <select multiple value={[props.value]}>
+          <option>B C</option>
+          <option>{props.text()}</option>
+          <option dangerouslySetInnerHTML={{ __html: ' &nbsp;B   C&#160; ' }} />
+          <option value="other" dangerouslySetInnerHTML={{ __html: '&nbsp;B C&nbsp;' }} />
+        </select>
+      )
+    `,
+      'server',
+    )
+    const value = '\u00a0B C\u00a0'
+    let reads = 0
+    const html = await server.renderToString(server.View, {
+      props: {
+        value,
+        text: () => {
+          reads++
+          return ' \t\u00a0B\n\f C\u00a0\r '
+        },
+      },
+    })
+    expect(reads).toBe(1)
+    expect(html.match(/<option selected>/g)).toHaveLength(2)
+    const host = document.createElement('div')
+    host.innerHTML = html
+    const select = host.querySelector('select')!
+    expect(Array.from(select.selectedOptions, option => [option.index, option.value])).toEqual([
+      [1, value],
+      [2, value],
+    ])
+  })
+
+  it('selects the first single match and all multiple matches across groups per render', async () => {
+    const server = compileNodePlan(
+      `
+      const Options = () => <><option>other</option><optgroup><option value="x">first</option></optgroup><option>x</option></>
+      export const View = () => <div>
+        <select value="x"><Options /></select>
+        <select defaultValue="x"><Options /></select>
+        <select multiple defaultValue={['x']}><Options /></select>
+      </div>
+    `,
+      'server',
+    )
+    const renders = await Promise.all([
+      server.renderToString(server.View),
+      server.renderToString(server.View),
+    ])
+    for (const html of renders) {
+      expect(html.match(/<option value="x" selected>/g)).toHaveLength(3)
+      expect(html.match(/<option selected>/g)).toHaveLength(1)
+      const host = document.createElement('div')
+      host.innerHTML = html
+      expect(
+        Array.from(host.querySelectorAll('select'), select =>
+          Array.from(select.selectedOptions, option => option.index),
+        ),
+      ).toEqual([[1], [1], [1, 2]])
+    }
+  })
+
   it('applies controlled select value on mountClaimRoot without SSR markup', async () => {
     const source = `
       export const View = props => (
