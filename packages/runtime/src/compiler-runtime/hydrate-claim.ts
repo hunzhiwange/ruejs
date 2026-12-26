@@ -35,6 +35,9 @@ import {
   removeRange,
   own,
   mountContent,
+  disposeContent,
+  moveContent,
+  type OwnedRange,
 } from './hydrate-range'
 import { _$claimElement } from './hydrate-element'
 
@@ -102,6 +105,15 @@ export const _$claimRawText = (context: ClaimContext, id: string, read: () => un
 // An async component dispatches from its own owner before ready receives the rejection.
 type ClaimErrorState = RootState & { reported?: Set<unknown> }
 
+type SuspenseClaimContext = ClaimContext & {
+  trackSuspense?: (work: Promise<void>) => void
+}
+
+const trackClaimWork = (context: SuspenseClaimContext, work: Promise<void>) => {
+  if (context.trackSuspense) context.trackSuspense(work)
+  else context.root.track(work)
+}
+
 const trackClaimPlan = (
   context: ClaimContext,
   owner: CompiledOwner,
@@ -139,7 +151,7 @@ const trackClaimPlan = (
       ),
     error => runWithOwner(owner, () => handleError(error)),
   )
-  context.root.track(Promise.race([work, cancelled]))
+  trackClaimWork(context, Promise.race([work, cancelled]))
 }
 
 export const _$claimComponent = (
@@ -170,6 +182,8 @@ export const _$claimComponent = (
       runWithOwner(owner, () => {
         runOwnerLifecycle(owner, 'beforeMount')
         try {
+          // Suspense may have parked this range while setup was pending.
+          range.context.parent = range.start.parentNode!
           plan(range.context)
           finish(range.context)
         } catch (error) {
@@ -250,34 +264,121 @@ export const _$claimSuspense = (
 ) => {
   const outer = openRange(context, id)
   const props = read() ?? {}
-  const before = context.root.pending.length
   const fallbackBoundary = findStreamingSuspenseFallback(outer)
-  let claim = true
+  const claim = context.claim && fallbackBoundary === null
   if (fallbackBoundary !== null) {
     removeClientRenderTemplates(outer, fallbackBoundary)
     removeRange(outer, false)
-    claim = false
   }
-  const content = mountContent(outer, children, claim)
+
+  const owner = getCurrentOwner()!
+  let content: OwnedRange | undefined
+  let fallback: OwnedRange | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
+  let resolved = false
+  let cycle: { count: number; resolve(): void; reject(error: unknown): void } | undefined
+
+  const clearTimer = () => {
+    clearTimeout(timer)
+    timer = undefined
+  }
+  const rejectCycle = (error: unknown) => {
+    const active = cycle
+    if (!active) return
+    cycle = undefined
+    clearTimer()
+    try {
+      if (fallback) disposeContent(fallback)
+      fallback = undefined
+      props.onReject?.(error)
+    } catch (callbackError) {
+      active.reject(callbackError)
+      return
+    }
+    active.reject(error)
+  }
+  const showFallback = () => {
+    if (!content || disposed || !cycle || fallback) return
+    moveContent(content, outer.start.ownerDocument.createDocumentFragment(), null)
+    fallback = runWithOwner(owner, () => mountContent(outer, props.fallback ?? (() => {}), false))
+    props.onFallback?.()
+  }
+  const scheduleFallback = () => {
+    if (!resolved && claim) return
+    const timeout = resolved ? Number(props.timeout ?? 0) : 0
+    if (timeout > 0)
+      timer = setTimeout(() => {
+        try {
+          showFallback()
+        } catch (error) {
+          rejectCycle(error)
+        }
+      }, timeout)
+    else showFallback()
+  }
+  const trackSuspense = (work: Promise<void>) => {
+    const first = !cycle
+    if (!cycle) {
+      const settlement = new Promise<void>((resolve, reject) => {
+        cycle = { count: 0, resolve, reject }
+      })
+      if (props.suspensible) trackClaimWork(context, settlement)
+      else context.root.track(settlement)
+    }
+    const active = cycle!
+    active.count++
+    void work
+      .then(() => {
+        if (active !== cycle || --active.count) return
+        clearTimer()
+        if (fallback) {
+          disposeContent(fallback)
+          fallback = undefined
+          moveContent(content!, outer.end.parentNode!, outer.end)
+        }
+        resolved = true
+        cycle = undefined
+        props.onResolve?.()
+        active.resolve()
+      })
+      .catch(error => {
+        if (active === cycle) rejectCycle(error)
+        else active.reject(error)
+      })
+    if (first) {
+      props.onPending?.()
+      // Finish the current render before moving the range out of its parent.
+      if (content)
+        void Promise.resolve()
+          .then(() => {
+            if (active === cycle) scheduleFallback()
+          })
+          .catch(rejectCycle)
+    }
+  }
+
   onOwnerCleanup(() => {
     disposed = true
-    disposeOwner(content.owner)
+    clearTimer()
+    cycle?.resolve()
+    cycle = undefined
+    if (fallback) disposeOwner(fallback.owner)
+    if (content) disposeOwner(content.owner)
   })
-  const pending = context.root.pending.slice(before)
-  if (pending.length) {
-    props.onPending?.()
-    const settled = Promise.all(pending).then(
-      () => {
-        if (!disposed) props.onResolve?.()
-      },
-      error => {
-        if (!disposed) props.onReject?.(error)
-        throw error
-      },
-    )
-    context.root.track(settled)
-  } else props.onResolve?.()
+  content = mountContent(
+    outer,
+    child => {
+      children(Object.assign(child, { trackSuspense }))
+    },
+    claim,
+  )
+  if (disposed) return
+  if (cycle) scheduleFallback()
+  else {
+    resolved = true
+    props.onResolve?.()
+  }
 }
 export const _$claimTransitionGroup = (
   context: ClaimContext,
