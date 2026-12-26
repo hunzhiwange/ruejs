@@ -255,16 +255,17 @@ async function encodeValue(
   try {
     if (Array.isArray(resolved)) {
       return await Promise.all(
-        resolved.map(item =>
-          encodeValue(
+        Array.from({ length: resolved.length }, (_, index) => {
+          const item = resolved[index]
+          return encodeValue(
             item,
             resolved.length > 1 &&
               item !== null &&
               (typeof item === 'object' || typeof item === 'function')
               ? { ...options, seen: new Set(options.seen) }
               : options,
-          ),
-        ),
+          )
+        }),
       )
     }
 
@@ -272,7 +273,7 @@ async function encodeValue(
       throw new Error('[rue-rsc] Cannot encode non-plain objects in a payload')
     }
 
-    const record: EncodedRecord = {}
+    const record: EncodedRecord = Object.create(null)
     for (const [key, entryValue] of Object.entries(resolved)) {
       try {
         if (
@@ -426,13 +427,12 @@ async function decodeValue(
     }
   }
 
-  const record: Record<string, unknown> = {}
-  await Promise.all(
-    Object.entries(value).map(async ([key, entryValue]) => {
-      record[key] = await decodeValue(entryValue, options)
-    }),
+  const entries = await Promise.all(
+    Object.entries(value).map(
+      async ([key, entryValue]) => [key, await decodeValue(entryValue, options)] as const,
+    ),
   )
-  return record
+  return Object.fromEntries(entries)
 }
 
 async function decodeClientReference(

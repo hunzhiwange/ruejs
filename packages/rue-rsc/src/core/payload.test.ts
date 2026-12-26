@@ -185,6 +185,50 @@ describe('Rue RSC payload symbols', () => {
   })
 })
 
+describe('Rue RSC payload structure', () => {
+  test('keeps record keys in enumeration order while resolving client references in parallel', async () => {
+    const reference = (id: string) =>
+      Object.assign(vi.fn(), { $$typeof: RUE_CLIENT_REFERENCE_SYMBOL, $$id: id })
+    const payload = {
+      first: { nested: true },
+      slow: reference('slow#Card'),
+      value: 7,
+      fast: reference('fast#Card'),
+      ['__proto__']: 'own key',
+    }
+    const slow = Promise.withResolvers<{ Card: string }>()
+    const requireClient = vi.fn((id: string) => {
+      if (id === 'slow') return slow.promise
+      slow.resolve({ Card: 'slow export' })
+      return { Card: 'fast export' }
+    })
+    vi.stubGlobal('__rue_rsc_client_require__', requireClient)
+    try {
+      const decoded = await decodeRuePayloadReadableStream<Record<string, unknown>>(
+        renderRuePayloadToReadableStream(payload),
+      )
+      expect(Object.keys(decoded)).toEqual(Object.keys(payload))
+      expect(decoded).toEqual({ ...payload, slow: 'slow export', fast: 'fast export' })
+      expect(requireClient).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('reads array holes as undefined alongside explicit undefined and null', async () => {
+    const items: unknown[] = []
+    items.length = 5
+    items[1] = undefined
+    items[2] = null
+    items[3] = { nested: true }
+    const decoded = await decodeRuePayloadReadableStream<unknown[]>(
+      renderRuePayloadToReadableStream(items),
+    )
+    expect(decoded).toHaveLength(5)
+    expect([...decoded]).toEqual([undefined, undefined, null, { nested: true }, undefined])
+  })
+})
+
 describe('Rue RSC payload stream decoding', () => {
   async function splitPayload(text: string) {
     const bytes = new Uint8Array(
