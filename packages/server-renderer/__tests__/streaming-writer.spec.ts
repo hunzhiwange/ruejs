@@ -1,4 +1,9 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import {
+  renderToReadableStream,
+  renderToString,
+} from '../../runtime/src/compiler-runtime/ssr-writer'
+import { onOwnerCleanup } from '../../runtime/src/runtime-core/compiled'
 import { compileNodePlan } from '../../runtime/__tests__/node-plan-test-utils'
 
 it('streams compiled shell before an async child and keeps the string marker grammar', async () => {
@@ -145,4 +150,96 @@ it('streams a Suspense fallback while keeping the final hydration snapshot free 
   expect(html).not.toContain('loading child')
   expect(html).not.toContain('data-rue-resume')
   expect(html).not.toContain('<script')
+})
+
+const renderingKey = '__rue_is_server_rendering__'
+
+it('releases a string render when its root cleanup throws', async () => {
+  const failure = new Error('string cleanup')
+  try {
+    expect(Reflect.has(globalThis, renderingKey)).toBe(false)
+    await expect(
+      renderToString(() => {
+        onOwnerCleanup(() => {
+          throw failure
+        })
+        return () => {}
+      }),
+    ).rejects.toBe(failure)
+    expect(Reflect.has(globalThis, renderingKey)).toBe(false)
+  } finally {
+    Reflect.deleteProperty(globalThis, renderingKey)
+  }
+})
+
+it('reports stream cleanup failure to the reader and completion promises', async () => {
+  const failure = new Error('stream cleanup')
+  try {
+    const stream = await renderToReadableStream(() => {
+      onOwnerCleanup(() => {
+        throw failure
+      })
+      return () => {}
+    })
+    await stream.shellReady
+    await expect(stream.getReader().read()).rejects.toBe(failure)
+    await expect(stream.allReady).rejects.toBe(failure)
+    await expect(stream.html).rejects.toBe(failure)
+    expect(Reflect.has(globalThis, renderingKey)).toBe(false)
+  } finally {
+    Reflect.deleteProperty(globalThis, renderingKey)
+  }
+})
+
+it('cancels once and preserves the overlapping render count when pending work resumes', async () => {
+  let finishString!: () => void
+  const pendingString = new Promise<void>(resolve => {
+    finishString = resolve
+  })
+  let resumeStream!: () => void
+  const pendingStream = new Promise<void>(resolve => {
+    resumeStream = resolve
+  })
+  const failure = new Error('cancel cleanup')
+  const cleanup = vi.fn(() => {
+    throw failure
+  })
+  const string = renderToString(() => async () => {
+    await pendingString
+  })
+  try {
+    const renderFailure = new Error('string render')
+    await expect(
+      renderToString(() => {
+        onOwnerCleanup(() => {
+          throw failure
+        })
+        throw renderFailure
+      }),
+    ).rejects.toMatchObject({ errors: [renderFailure, failure] })
+    expect(Reflect.get(globalThis, renderingKey)).toBe(1)
+    const stream = await renderToReadableStream(async () => {
+      onOwnerCleanup(cleanup)
+      await pendingStream
+      return () => {}
+    })
+    expect(Reflect.get(globalThis, renderingKey)).toBe(2)
+    await expect(stream.getReader().cancel('gone')).rejects.toBe(failure)
+    await expect(stream.shellReady).rejects.toBe('gone')
+    await expect(stream.allReady).rejects.toBe('gone')
+    await expect(stream.html).rejects.toBe('gone')
+    expect(Reflect.get(globalThis, renderingKey)).toBe(1)
+    resumeStream()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(cleanup).toHaveBeenCalledTimes(1)
+    expect(Reflect.get(globalThis, renderingKey)).toBe(1)
+    finishString()
+    await string
+    expect(Reflect.has(globalThis, renderingKey)).toBe(false)
+  } finally {
+    resumeStream()
+    finishString()
+    await string
+    Reflect.deleteProperty(globalThis, renderingKey)
+  }
 })

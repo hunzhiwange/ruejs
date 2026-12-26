@@ -412,49 +412,7 @@ export const _$writeTransitionGroup = async (
   if (props.tag) await _$writeElement(writer, id, props.tag, () => ({}), children)
   else await range(writer, id, children)
 }
-export const renderToString = async (
-  component: ServerComponent,
-  options: RenderToStringOptions = {},
-): Promise<string> => {
-  const state = globalThis as Record<string, unknown>
-  const serverRenderKey = '__rue_is_server_rendering__'
-  const renderCount =
-    typeof state[serverRenderKey] === 'number' ? (state[serverRenderKey] as number) : 0
-  state[serverRenderKey] = renderCount + 1
-  const owner = createOwner()
-  const chunks: string[] = []
-  const writer: Writer = {
-    chunks,
-    owner,
-    clientReference: options.clientReference,
-    serverIsland: options.serverIsland,
-    actionState: options.actionState,
-  }
-  if (options.actionState) installActionStateEnvironment(owner, options.actionState)
-  try {
-    runWithOwner(owner, () => {
-      provideAppTarget(options.appTarget ?? {})
-      options.install?.()
-    })
-    const plan = await runWithOwner(owner, () => component(options.props ?? {}))!
-    await prefetch(owner)
-    await runWithOwner(owner, () => plan(writer))
-    return chunks.join('')
-  } finally {
-    disposeOwner(owner)
-    const current =
-      typeof state[serverRenderKey] === 'number' ? (state[serverRenderKey] as number) : 1
-    if (current <= 1) delete state[serverRenderKey]
-    else state[serverRenderKey] = current - 1
-  }
-}
-export interface ServerStream extends ReadableStream<Uint8Array> {
-  shellReady: Promise<void>
-  allReady: Promise<void>
-  html: Promise<string>
-}
-
-const enterServerRendering = (): (() => void) => {
+const enterServerRendering = (owner: CompiledOwner): (() => void) => {
   const state = globalThis as Record<string, unknown>
   const key = '__rue_is_server_rendering__'
   const count = typeof state[key] === 'number' ? (state[key] as number) : 0
@@ -463,20 +421,69 @@ const enterServerRendering = (): (() => void) => {
   return () => {
     if (!active) return
     active = false
-    const current = typeof state[key] === 'number' ? (state[key] as number) : 1
-    if (current <= 1) delete state[key]
-    else state[key] = current - 1
+    try {
+      disposeOwner(owner)
+    } finally {
+      const current = typeof state[key] === 'number' ? (state[key] as number) : 1
+      if (current <= 1) delete state[key]
+      else state[key] = current - 1
+    }
   }
+}
+
+const runAndRelease = async <T>(release: () => void, render: () => Promise<T>): Promise<T> => {
+  let result: T
+  try {
+    result = await render()
+  } catch (error) {
+    try {
+      release()
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], 'server render failed')
+    }
+    throw error
+  }
+  release()
+  return result
+}
+
+export const renderToString = async (
+  component: ServerComponent,
+  options: RenderToStringOptions = {},
+): Promise<string> => {
+  const owner = createOwner()
+  const release = enterServerRendering(owner)
+  return runAndRelease(release, async () => {
+    const chunks: string[] = []
+    const writer: Writer = {
+      chunks,
+      owner,
+      clientReference: options.clientReference,
+      serverIsland: options.serverIsland,
+      actionState: options.actionState,
+    }
+    if (options.actionState) installActionStateEnvironment(owner, options.actionState)
+    runWithOwner(owner, () => {
+      provideAppTarget(options.appTarget ?? {})
+      options.install?.()
+    })
+    const plan = await runWithOwner(owner, () => component(options.props ?? {}))!
+    await prefetch(owner)
+    await runWithOwner(owner, () => plan(writer))
+    return chunks.join('')
+  })
+}
+export interface ServerStream extends ReadableStream<Uint8Array> {
+  shellReady: Promise<void>
+  allReady: Promise<void>
+  html: Promise<string>
 }
 
 export const renderToReadableStream = async (
   component: ServerComponent,
   options: RenderToStringOptions = {},
 ): Promise<ServerStream> => {
-  const leaveServerRendering = enterServerRendering()
-  const owner = createOwner()
-  if (options.actionState) installActionStateEnvironment(owner, options.actionState)
-  const encoder = new TextEncoder()
+  let release!: () => void
   let cancelled = false
   const snapshot: string[] = []
   const pending: Promise<void>[] = []
@@ -497,85 +504,87 @@ export const renderToReadableStream = async (
   void allReady.catch(() => {})
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      let shellDone = false
-      const deferredResume: string[] = []
-      const output = (html: string) => {
-        if (cancelled) throw new Error('Rue server stream was cancelled')
-        controller.enqueue(encoder.encode(html))
-      }
-      const enqueueResume = (html: string) => {
-        if (cancelled) return
-        if (!shellDone) deferredResume.push(html)
-        else output(html)
-      }
-      const writer: Writer = {
-        owner,
-        retainOwners: true,
-        actionState: options.actionState,
-        stream: {
-          snapshot,
-          pending,
-          nextId: 0,
-          output,
-          enqueueResume,
-          nonce: options.nonce,
-          onError: options.onError,
-        },
-        clientReference: options.clientReference,
-        serverIsland: options.serverIsland,
-        chunks: {
-          push(...chunks) {
-            snapshot.push(...chunks)
-            output(chunks.join(''))
-            return chunks.length
+      const owner = createOwner()
+      release = enterServerRendering(owner)
+      void runAndRelease(release, async () => {
+        const encoder = new TextEncoder()
+        if (options.actionState) installActionStateEnvironment(owner, options.actionState)
+        let shellDone = false
+        const deferredResume: string[] = []
+        const output = (html: string) => {
+          if (cancelled) throw new Error('Rue server stream was cancelled')
+          controller.enqueue(encoder.encode(html))
+        }
+        const enqueueResume = (html: string) => {
+          if (cancelled) return
+          if (!shellDone) deferredResume.push(html)
+          else output(html)
+        }
+        const writer: Writer = {
+          owner,
+          retainOwners: true,
+          actionState: options.actionState,
+          stream: {
+            snapshot,
+            pending,
+            nextId: 0,
+            output,
+            enqueueResume,
+            nonce: options.nonce,
+            onError: options.onError,
           },
-        },
-      }
-      void (async () => {
-        try {
-          runWithOwner(owner, () => {
-            provideAppTarget(options.appTarget ?? {})
-            options.install?.()
-          })
-          const plan = await runWithOwner(owner, () => component(options.props ?? {}))!
-          if (cancelled) return
-          await prefetch(owner)
-          if (cancelled) return
-          await runWithOwner(owner, () => plan(writer))
-          if (cancelled) return
-          shellDone = true
-          if (deferredResume.length) {
-            for (const chunk of deferredResume.splice(0)) output(chunk)
-          }
-          resolveShell()
-          for (let offset = 0; offset < pending.length; ) {
-            const batch = pending.slice(offset)
-            offset = pending.length
-            await Promise.all(batch)
-          }
+          clientReference: options.clientReference,
+          serverIsland: options.serverIsland,
+          chunks: {
+            push(...chunks) {
+              snapshot.push(...chunks)
+              output(chunks.join(''))
+              return chunks.length
+            },
+          },
+        }
+        runWithOwner(owner, () => {
+          provideAppTarget(options.appTarget ?? {})
+          options.install?.()
+        })
+        const plan = await runWithOwner(owner, () => component(options.props ?? {}))!
+        if (cancelled) return
+        await prefetch(owner)
+        if (cancelled) return
+        await runWithOwner(owner, () => plan(writer))
+        if (cancelled) return
+        shellDone = true
+        if (deferredResume.length) {
+          for (const chunk of deferredResume.splice(0)) output(chunk)
+        }
+        resolveShell()
+        for (let offset = 0; offset < pending.length; ) {
+          const batch = pending.slice(offset)
+          offset = pending.length
+          await Promise.all(batch)
+        }
+      }).then(
+        () => {
           if (!cancelled) {
             controller.close()
             resolve()
           }
-        } catch (error) {
+        },
+        error => {
           if (!cancelled) {
             controller.error(error)
             rejectShell(error)
             reject(error)
           }
-        } finally {
-          disposeOwner(owner)
-          leaveServerRendering()
-        }
-      })()
+        },
+      )
     },
     cancel(reason) {
       cancelled = true
-      disposeOwner(owner)
-      leaveServerRendering()
       const error = reason ?? new Error('Rue server stream was cancelled')
       rejectShell(error)
       reject(error)
+      release()
     },
   }) as ServerStream
   const html = allReady.then(() => snapshot.join(''))
