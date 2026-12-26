@@ -440,16 +440,20 @@ const cloneValue = <T>(value: T, seen = new WeakMap<object, unknown>()): T => {
 
   if (Array.isArray(value)) {
     const next: unknown[] = []
+    next.length = value.length
     seen.set(value, next)
-    value.forEach(item => {
-      next.push(cloneValue(item, seen))
-    })
+    for (let index = 0; index < next.length; index++) {
+      if (Object.prototype.hasOwnProperty.call(value, index)) {
+        next[index] = cloneValue(value[index], seen)
+      }
+    }
     return next as T
   }
 
   if (value instanceof Date) {
-    // Date 是常见状态值，复制时间戳即可保留语义。
-    return new Date(value.getTime()) as T
+    const next = new Date(value.getTime())
+    seen.set(value, next)
+    return next as T
   }
 
   if (value instanceof RegExp) {
