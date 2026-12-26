@@ -369,3 +369,53 @@ fn reuses_only_isolated_simple_row_text() {
         assert!(out.contains("_$compiledCreateTextNode("), "{out}");
     }
 }
+
+#[test]
+fn direct_row_reads_text_getter_once_on_mount_and_patch() {
+    let out = compile_list("items.map(item => <li key={item.id}>{item.name}</li>)")
+        .expect("compiled list");
+    let (mount, patch) = out.split_once("_$rowPatchImpl=()=>").expect("direct row patch");
+    assert_eq!(mount.matches("_$rowItem1.name").count(), 1, "{mount}");
+    assert_eq!(patch.matches("_$rowItem1.name").count(), 1, "{patch}");
+    assert!(patch.contains(".textContent="), "{patch}");
+}
+
+#[test]
+fn conditional_text_reads_each_active_interpolation_once() {
+    let mut factory = parse_expr(
+        "() => { _$compiledText(left, () => active ? read(_$rowTextRaw1) : null); _$compiledText(right, () => active ? read(_$rowTextRaw1) : null); }",
+        false,
+    );
+    assert!(crate::element_list_patch::lower_simple_native_row_factory(
+        &mut factory,
+        ident("patch")
+    ));
+    let generated = emit_stmts(vec![const_decl(ident("mount"), factory)]);
+    let script = format!(
+        r#"
+        const assert = require('node:assert/strict');
+        const left = {{}}, right = {{}}, _$rowTextRaw1 = {{}};
+        let active = false, reads = 0, current, patch;
+        function read(token) {{
+            assert.equal(token, _$rowTextRaw1);
+            reads++;
+            return current;
+        }}
+        {generated}
+        mount();
+        assert.deepEqual([reads, left.textContent, right.textContent], [0, '', '']);
+        active = true;
+        for (const [value, expected] of [[null, ''], [false, ''], [true, ''], [0, '0'], ['text', 'text']]) {{
+            current = value;
+            const before = reads;
+            patch();
+            assert.deepEqual([reads - before, left.textContent, right.textContent], [2, expected, expected]);
+        }}
+        active = false;
+        patch();
+        assert.deepEqual([reads, left.textContent, right.textContent], [10, '', '']);
+    "#
+    );
+    let result = std::process::Command::new("node").arg("-e").arg(script).output().expect("node");
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+}

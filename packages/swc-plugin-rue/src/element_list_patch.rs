@@ -252,7 +252,8 @@ fn arrow_call_body(call: &CallExpr) -> Option<Vec<Stmt>> {
     })
 }
 
-fn text_value(value: Expr) -> Expr {
+fn text_value(raw: &Ident) -> Expr {
+    let value = Expr::Ident(raw.clone());
     let nullish = Expr::Bin(BinExpr {
         span: DUMMY_SP,
         op: BinaryOp::EqEq,
@@ -301,6 +302,9 @@ fn assignment(target: Expr, value: Expr) -> Stmt {
 fn guarded_text_binding(target: Expr, reader: Expr, index: usize) -> (Vec<Stmt>, Stmt) {
     let value = ident(&format!("_$rowTextValue{index}"));
     let next = ident(&format!("_$rowTextNext{index}"));
+    let raw = ident(&format!("_$rowTextRaw{index}"));
+    let init_raw = const_decl(raw.clone(), reader.clone());
+    let patch_raw = const_decl(raw.clone(), reader);
     let init = Stmt::Decl(Decl::Var(Box::new(VarDecl {
         span: DUMMY_SP,
         ctxt: SyntaxContext::empty(),
@@ -309,11 +313,11 @@ fn guarded_text_binding(target: Expr, reader: Expr, index: usize) -> (Vec<Stmt>,
         decls: vec![VarDeclarator {
             span: DUMMY_SP,
             name: Pat::Ident(BindingIdent { id: value.clone(), type_ann: None }),
-            init: Some(Box::new(text_value(reader.clone()))),
+            init: Some(Box::new(text_value(&raw))),
             definite: false,
         }],
     })));
-    let next_decl = const_decl(next.clone(), text_value(reader));
+    let next_decl = const_decl(next.clone(), text_value(&raw));
     let write = Stmt::If(IfStmt {
         span: DUMMY_SP,
         test: Box::new(Expr::Unary(UnaryExpr {
@@ -346,12 +350,26 @@ fn guarded_text_binding(target: Expr, reader: Expr, index: usize) -> (Vec<Stmt>,
     let block = Stmt::Block(BlockStmt {
         span: DUMMY_SP,
         ctxt: SyntaxContext::empty(),
-        stmts: vec![next_decl, write],
+        stmts: vec![patch_raw, next_decl, write],
     });
-    (vec![init, assignment(target, Expr::Ident(value))], block)
+    (vec![init_raw, init, assignment(target, Expr::Ident(value))], block)
+}
+
+#[derive(Default)]
+struct RowTextNames(std::collections::HashSet<usize>);
+
+impl swc_core::ecma::visit::Visit for RowTextNames {
+    fn visit_ident(&mut self, name: &Ident) {
+        for prefix in ["_$rowTextRaw", "_$rowTextValue", "_$rowTextNext"] {
+            if let Some(index) = name.sym.strip_prefix(prefix).and_then(|s| s.parse().ok()) {
+                self.0.insert(index);
+            }
+        }
+    }
 }
 
 struct DirectBindingCollector {
+    reserved_text_names: RowTextNames,
     patch_impl: Ident,
     next_text: usize,
     found: bool,
@@ -486,6 +504,9 @@ impl VisitMut for DirectBindingCollector {
                     && let Expr::Arrow(reader) = call.args[1].expr.as_ref()
                     && let BlockStmtOrExpr::Expr(value) = reader.body.as_ref()
                 {
+                    while self.reserved_text_names.0.contains(&self.next_text) {
+                        self.next_text += 1;
+                    }
                     let (decls, block) = guarded_text_binding(
                         call.args[0].expr.as_ref().clone(),
                         value.as_ref().clone(),
@@ -537,7 +558,10 @@ impl VisitMut for DirectBindingCollector {
 }
 
 pub(crate) fn lower_simple_native_row_factory(factory: &mut Expr, patch_impl: Ident) -> bool {
-    let mut collector = DirectBindingCollector { patch_impl, next_text: 1, found: false };
+    let mut reserved_text_names = RowTextNames::default();
+    factory.visit_with(&mut reserved_text_names);
+    let mut collector =
+        DirectBindingCollector { patch_impl, next_text: 1, found: false, reserved_text_names };
     factory.visit_mut_with(&mut collector);
     collector.found
 }
