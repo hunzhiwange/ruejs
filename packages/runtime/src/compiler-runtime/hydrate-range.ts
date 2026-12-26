@@ -281,16 +281,26 @@ export const _$claimList = <T>(
           disposeOwner(entry.owner)
           removeRange(entry.range)
         }
-      if (!initial)
-        for (const entry of next.values()) {
-          let node: Node | null = entry.range.start
-          while (node) {
-            const next: Node | null = node.nextSibling
-            range.end.parentNode!.insertBefore(node, range.end)
-            if (node === entry.range.end) break
-            node = next
+      if (!initial) {
+        const container = range.end.parentNode!
+        const active = range.end.ownerDocument.activeElement
+        let before = range.end
+        const ordered = Array.from(next.values())
+        for (let index = ordered.length - 1; index >= 0; index--) {
+          const entry = ordered[index]
+          const { start, end } = entry.range
+          if (end.nextSibling !== before) {
+            // Leave the focused row attached. Earlier rows will move before its start.
+            const containsFocus =
+              active &&
+              start.parentNode === container &&
+              start.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING &&
+              end.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_PRECEDING
+            if (!containsFocus) moveContent(entry, container, before)
           }
+          before = start
         }
+      }
       entries = next
       initial = false
     })
