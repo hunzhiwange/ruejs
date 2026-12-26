@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { signal, watchPath, type SignalHandle } from '@rue-js/rue'
+import { signal as rootSignal } from '../src/runtime-core/compiled'
 import * as runtime from '@rue-js/runtime'
 import * as reactive from '../src/compiler-runtime/entries/reactive'
 import { mountCompiledFixture } from './compiled-component-test-utils'
@@ -79,4 +80,73 @@ it('notifies once for each compiled member write', ({ onTestFinished }) => {
   app.exports.increment()
   app.exports.increment()
   expect(app.exports.seen).toEqual([2, 3])
+})
+
+it.for(['root', 'path', 'compiler slot'] as const)(
+  'isolates %s comparisons while tracking reads after the write',
+  (kind, { onTestFinished }) => {
+    const side = reactive.ref(0)
+    const options = {
+      equals(previous: { n: number }, next: { n: number }) {
+        void side.value
+        return previous.n % 2 === next.n % 2
+      },
+    }
+    const state = signal({ n: 0 }, options)
+    const slot = rootSignal({ n: 0 }, options)
+    onTestFinished(() => state.dispose())
+    onTestFinished(() => slot.dispose())
+    const seen: number[] = []
+    const reader = runtime.effect(() => {
+      seen.push(kind === 'compiler slot' ? slot.get().n : Number(state.getPath('n')))
+    })
+    onTestFinished(() => reader.dispose())
+    const tracked = reactive.ref(0)
+    let writes = 0
+    const writer = reactive.effect(() => {
+      writes++
+      const n = writes * 2 - 1
+      if (kind === 'path') state.setPath('n', n)
+      else if (kind === 'root') state.set({ n })
+      else slot.set({ n })
+      void tracked.value
+    })
+    onTestFinished(() => writer.dispose())
+    side.value++
+    expect(writes).toBe(1)
+    tracked.value++
+    expect(writes).toBe(2)
+    expect(seen).toEqual([0, 1])
+  },
+)
+
+it('restores tracking after nested and throwing comparisons', ({ onTestFinished }) => {
+  const side = signal(0)
+  const inner = rootSignal(0, {
+    equals: () => {
+      side.get()
+      throw new Error('comparison failed')
+    },
+  })
+  const outer = signal(0, {
+    equals: () => {
+      inner.set(1)
+      side.get()
+      return false
+    },
+  })
+  onTestFinished(() => side.dispose())
+  onTestFinished(() => inner.dispose())
+  onTestFinished(() => outer.dispose())
+  const read = vi.fn(() => inner.get())
+  const reader = runtime.effect(read)
+  onTestFinished(() => reader.dispose())
+  const writer = runtime.effect(() => {
+    outer.set(1)
+    side.get()
+  })
+  onTestFinished(() => writer.dispose())
+  expect(read).toHaveBeenCalledTimes(2)
+  side.set(1)
+  expect(read).toHaveBeenCalledTimes(3)
 })

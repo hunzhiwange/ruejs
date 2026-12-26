@@ -97,7 +97,10 @@ export class SignalBase<T> {
     this._value = next
     let equal = false
     try {
-      equal = this._equals(previous, next)
+      equal =
+        this._equals === Object.is
+          ? Object.is(previous, next)
+          : effects.effectUntrack(this.kernel, () => this._equals(previous, next))
     } catch {}
     if (!this.disposed && !equal) this.notify(previous, next)
   }
@@ -161,7 +164,10 @@ export const createRootSignal = <T>(
       value = next
       let equal = false
       try {
-        equal = equals(previous, next)
+        equal =
+          equals === Object.is
+            ? Object.is(previous, next)
+            : effects.effectUntrack(runtime, () => equals(previous, next))
       } catch {}
       if (!equal) notify(previous, next)
     },

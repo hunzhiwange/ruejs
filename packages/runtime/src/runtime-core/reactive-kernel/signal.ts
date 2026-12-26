@@ -369,7 +369,12 @@ export class SignalHandle<T> extends SignalBase<T> {
     if (equals || !isObjectLike(root)) {
       let equal = false
       try {
-        equal = equals?.(root, next as T) ?? false
+        if (equals) {
+          equal =
+            equals === Object.is
+              ? Object.is(root, next)
+              : this.runtime.untrack(() => equals(root, next as T))
+        }
       } catch {}
       if (this.#objects && copyPath) {
         this.#bind(token.parent!, container!)
