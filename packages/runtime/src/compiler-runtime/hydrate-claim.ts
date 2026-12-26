@@ -99,6 +99,49 @@ export const _$claimRawText = (context: ClaimContext, id: string, read: () => un
     if (context.parent.textContent !== text) context.parent.textContent = text
   })
 }
+// An async component dispatches from its own owner before ready receives the rejection.
+type ClaimErrorState = RootState & { reported?: Set<unknown> }
+
+const trackClaimPlan = (
+  context: ClaimContext,
+  owner: CompiledOwner,
+  plan: Promise<ClaimPlan>,
+  execute: (plan: ClaimPlan) => void,
+  capture?: (error: unknown) => void,
+) => {
+  const cancelled = new Promise<void>(resolve => {
+    const active = runWithOwner(owner, () => {
+      onOwnerCleanup(resolve)
+      return true
+    })
+    if (!active) resolve()
+  })
+  const handleError = (error: unknown) => {
+    if (!capture) throw error
+    try {
+      capture(error)
+    } catch (uncaught) {
+      const root: ClaimErrorState = context.root
+      ;(root.reported ??= new Set()).add(uncaught)
+      throw uncaught
+    }
+  }
+  const work = Promise.resolve(plan).then(
+    value =>
+      runWithOwner(owner, () =>
+        withComponentErrorScope(() => {
+          try {
+            execute(value)
+          } catch (error) {
+            handleError(error)
+          }
+        }),
+      ),
+    error => runWithOwner(owner, () => handleError(error)),
+  )
+  context.root.track(Promise.race([work, cancelled]))
+}
+
 export const _$claimComponent = (
   context: ClaimContext,
   id: string,
@@ -111,10 +154,6 @@ export const _$claimComponent = (
     const props = createCompiledProps({ ...untrack(read), ...(children ? { children } : {}) })
     onOwnerCleanup(props.dispose)
     const owner = getCurrentOwner()!
-    let disposed = false
-    onOwnerCleanup(() => {
-      disposed = true
-    })
     installClaimErrors(owner)
     const capture = (error: unknown) => {
       if (!withComponentErrorScope(() => captureClaimError(error, owner))) throw error
@@ -128,20 +167,19 @@ export const _$claimComponent = (
       return
     }
     const execute = (plan: ClaimPlan) => {
-      if (!disposed)
-        runWithOwner(owner, () => {
-          runOwnerLifecycle(owner, 'beforeMount')
-          try {
-            plan(range.context)
-            finish(range.context)
-          } catch (error) {
-            capture(error)
-          }
-          runOwnerLifecycle(owner, 'mounted')
-        })
+      runWithOwner(owner, () => {
+        runOwnerLifecycle(owner, 'beforeMount')
+        try {
+          plan(range.context)
+          finish(range.context)
+        } catch (error) {
+          capture(error)
+        }
+        runOwnerLifecycle(owner, 'mounted')
+      })
     }
     if (typeof plan === 'function') execute(plan)
-    else context.root.track(Promise.resolve(plan).then(execute).catch(capture))
+    else trackClaimPlan(range.context, owner, plan, execute, capture)
     effect(() => props.update({ ...read(), ...(children ? { children } : {}) }))
   })
 }
@@ -377,7 +415,7 @@ const startRoot = (
   installClaimErrors(owner)
   if (options.actionState) installActionStateEnvironment(owner, options.actionState)
   const props = createCompiledProps(options.props ?? {})
-  const root: RootState = {
+  const root: ClaimErrorState = {
     ready: Promise.resolve(),
     track: () => {},
     committed: false,
@@ -420,19 +458,24 @@ const startRoot = (
     })
   }
   const fail = (error: unknown): void => {
-    const captured = withComponentErrorScope(() => captureClaimError(error, owner))
+    if (disposed) return
+    const captured =
+      !root.reported?.has(error) && withComponentErrorScope(() => captureClaimError(error, owner))
+    root.reported?.clear()
     disposed = true
-    disposeOwner(owner)
-    if (captured) return
-    options.onMismatch?.(String(error), container)
-    throw error
+    try {
+      disposeOwner(owner)
+    } catch (cleanupError) {
+      if (captured) throw cleanupError
+    }
+    if (!captured) {
+      options.onMismatch?.(String(error), container)
+      throw error
+    }
   }
   root.track = promise => {
     if (!root.committed) root.pending.push(promise)
-    else
-      root.ready = Promise.all([root.ready, promise])
-        .then(() => undefined)
-        .catch(fail)
+    else root.ready = Promise.all([root.ready, promise.catch(fail)]).then(() => undefined)
     // Errors remain observable through ready/onMismatch even before a consumer awaits ready.
     void promise.catch(() => {})
     void root.ready.catch(() => {})
@@ -440,7 +483,7 @@ const startRoot = (
   try {
     const plan = runWithOwner(owner, () => component(props.props))!
     if (typeof plan === 'function') execute(plan)
-    else root.track(Promise.resolve(plan).then(execute))
+    else trackClaimPlan(context, owner, plan, execute)
     if (root.pending.length) {
       root.ready = (async () => {
         let offset = 0
@@ -474,16 +517,19 @@ const startRoot = (
     unmount(removeDOM = true) {
       if (disposed) return
       disposed = true
-      disposeOwner(owner)
-      if (removeDOM) {
-        if (bounds) {
-          let node = bounds.start.nextSibling
-          while (node && node !== bounds.end) {
-            const next = node.nextSibling
-            node.remove()
-            node = next
-          }
-        } else container.replaceChildren()
+      try {
+        disposeOwner(owner)
+      } finally {
+        if (removeDOM) {
+          if (bounds) {
+            let node = bounds.start.nextSibling
+            while (node && node !== bounds.end) {
+              const next = node.nextSibling
+              node.remove()
+              node = next
+            }
+          } else container.replaceChildren()
+        }
       }
     },
   }
