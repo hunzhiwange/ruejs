@@ -1,6 +1,6 @@
 import type { BlockFactory } from '@rue-js/rue/internal/block'
 import { _$compiledComponent } from '@rue-js/rue/internal/component'
-import { createContext, ref, useRef, useContext, type FC } from '@rue-js/rue'
+import { computed, createContext, ref, useRef, useContext, type FC } from '@rue-js/rue'
 import { useSetup } from '@rue-js/rue/internal/reactive'
 import { getCurrentAppTarget, provideContext } from '@rue-js/rue/internal/app'
 
@@ -65,10 +65,10 @@ export type NumberFormats = Record<Locale, NumberFormatSchema>
 /** 消息缺失时的回调；返回字符串会作为自定义兜底文案。 */
 export type MissingHandler = (locale: Locale, message: string) => string | void
 
-/** 懒加载消息结果，兼容直接返回字典或动态 import 的 default 导出形态。 */
+/** 懒加载消息结果，兼容直接返回字典或动态 import 的 default 导出 / ES 模块命名空间形态。 */
 export type LocaleMessageLoaderResult =
   | LocaleMessageDictionary
-  | { default: LocaleMessageDictionary }
+  | { default: LocaleMessageDictionary; [key: string]: unknown }
 
 /** 指定 locale 的消息懒加载函数。 */
 export type LocaleMessageLoader = (locale: Locale) => Awaitable<LocaleMessageLoaderResult>
@@ -233,11 +233,6 @@ const getLocaleCandidates = (locale: Locale): Locale[] => {
   return localeCandidates
 }
 
-const cloneMessageValue = (value: LocaleMessageValue): LocaleMessageValue => {
-  // 消息值只允许基础类型或函数，本身不需要深拷贝。
-  return value
-}
-
 const cloneLocaleMessage = (message?: LocaleMessageDictionary): LocaleMessageDictionary => {
   // 返回新对象，避免外部持有的消息字典被 composer 内部写入影响。
   return { ...message }
@@ -284,15 +279,11 @@ const mergeLocaleMessage = (
   patch: LocaleMessageDictionary,
 ): LocaleMessageDictionary => {
   // 消息合并采用浅合并：已有 key 保留，patch 中同名 key 覆盖 base。
-  // 不直接修改 base，是为了让 ref 收到新对象引用并触发依赖更新。
-  const merged = cloneLocaleMessage(base)
-
-  Object.keys(patch).forEach(key => {
-    // 单个消息值是基础类型或函数，只需按值/引用赋给新的字典。
-    merged[key] = cloneMessageValue(patch[key])
-  })
-
-  return merged
+  // 使用对象展开而非属性赋值，既保证返回新引用触发依赖更新，也避免 `__proto__` 等特殊键触发原型 setter。
+  return {
+    ...base,
+    ...patch,
+  }
 }
 
 const mergeFormatSchema = <T extends Record<string, unknown>>(base: T, patch: T): T => {
@@ -317,8 +308,13 @@ const resolveLocaleMessageLoader = (loaders: LocaleMessageLoaders | undefined, l
 
   // 先找完整 locale，再找基础 locale，允许少量复用区域语言包加载器。
   for (let index = 0; index < localeCandidates.length; index += 1) {
-    const loader = loaders[localeCandidates[index]]
-    if (loader) {
+    const candidate = localeCandidates[index]
+    if (!Object.hasOwn(loaders, candidate)) {
+      continue
+    }
+
+    const loader = loaders[candidate]
+    if (typeof loader === 'function') {
       return loader
     }
   }
@@ -327,18 +323,15 @@ const resolveLocaleMessageLoader = (loaders: LocaleMessageLoaders | undefined, l
 }
 
 const normalizeLocaleMessageLoaderResult = (result: LocaleMessageLoaderResult) => {
-  // 动态 import 常见返回 `{ default: messages }`，这里兼容该形态；
-  // 如果直接返回消息字典，也按同样逻辑克隆后使用。
-  if (
-    result &&
-    isDictionary((result as { default?: unknown }).default) &&
-    Object.keys(result as Record<string, unknown>).length === 1
-  ) {
-    return cloneLocaleMessage((result as { default: LocaleMessageDictionary }).default)
-  }
+  // 动态 import 常见返回 ES 模块命名空间（含具名导出）或 `{ default: messages }`；
+  // 只要对象自身包含对象型 `default` 导出，就优先解包默认消息字典，避免具名导出丢消息键；
+  // 普通消息字典中的字符串/函数型 `default` 键仍按消息字典保留。
+  if (isRecord(result)) {
+    if (Object.hasOwn(result, 'default') && isDictionary(result.default)) {
+      return cloneLocaleMessage(result.default)
+    }
 
-  if (isDictionary(result)) {
-    return cloneLocaleMessage(result)
+    return cloneLocaleMessage(result as LocaleMessageDictionary)
   }
 
   return {}
@@ -420,7 +413,7 @@ const interpolate = (template: string, values?: InterpolationValues): string => 
       return item === undefined ? token : stringifyInterpolationValue(item)
     }
 
-    if (isNamedInterpolation(values) && key in values) {
+    if (isNamedInterpolation(values) && Object.hasOwn(values, key)) {
       return stringifyInterpolationValue(values[key])
     }
 
@@ -481,11 +474,8 @@ const syncComposer = (composer: Composer, options: ComposerOptions) => {
   }
 
   if (options.messages !== undefined) {
-    // 替换整份 messages 后同步 availableLocales，保证公开列表和字典一致。
+    // availableLocales 由 messages 派生，替换整份 messages 后会自动同步。
     composer.messages.value = cloneLocaleMessages(options.messages)
-    ;(composer.availableLocales as WritableValueSignal<Locale[]>).value = Object.keys(
-      composer.messages.value,
-    ).sort()
   }
 
   if (options.datetimeFormats !== undefined) {
@@ -521,21 +511,26 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
   const messages = ref<LocaleMessages>(cloneLocaleMessages(options.messages))
   const datetimeFormats = ref<DateTimeFormats>(cloneDateTimeFormats(options.datetimeFormats))
   const numberFormats = ref<NumberFormats>(cloneNumberFormats(options.numberFormats))
-  const availableLocales = ref<Locale[]>(Object.keys(messages.value).sort())
+  const availableLocales = computed<Locale[]>(() =>
+    isRecord(messages.value) ? Object.keys(messages.value).sort() : [],
+  )
   const loadingLocales = ref<Locale[]>([])
   // pendingLocaleLoads 用来合并同一 locale 的并发加载请求；
-  // loadedLocaleLoads 用来跳过已完成的懒加载，除非调用方显式 force。
+  // loadedLocaleLoads 用来跳过已完成的懒加载，除非调用方显式 force；
+  // localeLoadVersions 为每个 locale 维护单调递增的请求版本号，防止旧请求覆盖新请求或提前清零 loading。
   const pendingLocaleLoads = new Map<Locale, Promise<LocaleMessageDictionary>>()
   const loadedLocaleLoads = new Set<Locale>()
-
-  const syncAvailableLocales = () => {
-    // availableLocales 是派生状态，每次替换或合并消息后都要重新计算。
-    availableLocales.value = Object.keys(messages.value).sort()
-  }
+  const localeLoadVersions = new Map<Locale, number>()
 
   const getLocaleMessageValue = (targetLocale: Locale) => {
     // 对外返回克隆结果，避免调用方直接修改 composer 内部 messages。
-    return cloneLocaleMessage(messages.value[normalizeLocale(targetLocale)])
+    const localeKey = normalizeLocale(targetLocale)
+    const currentMessages = messages.value
+    return cloneLocaleMessage(
+      isRecord(currentMessages) && Object.hasOwn(currentMessages, localeKey)
+        ? currentMessages[localeKey]
+        : undefined,
+    )
   }
 
   const setLocaleMessageValue = (targetLocale: Locale, message: LocaleMessageDictionary) => {
@@ -545,17 +540,20 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
       ...messages.value,
       [localeKey]: cloneLocaleMessage(message),
     })
-    syncAvailableLocales()
   }
 
   const mergeLocaleMessageValue = (targetLocale: Locale, message: LocaleMessageDictionary) => {
     const localeKey = normalizeLocale(targetLocale)
+    const currentMessages = messages.value
+    const existingMessage =
+      isRecord(currentMessages) && Object.hasOwn(currentMessages, localeKey)
+        ? currentMessages[localeKey]
+        : undefined
     // merge 会保留当前 locale 下已有 key，仅覆盖传入消息中出现的 key。
     messages.value = cloneLocaleMessages({
-      ...messages.value,
-      [localeKey]: mergeLocaleMessage(messages.value[localeKey] ?? {}, message),
+      ...currentMessages,
+      [localeKey]: mergeLocaleMessage(existingMessage ?? {}, message),
     })
-    syncAvailableLocales()
   }
 
   const updateLocaleLoading = (targetLocale: Locale, nextLoading: boolean) => {
@@ -604,12 +602,22 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
       }
     }
 
+    const requestVersion = (localeLoadVersions.get(localeKey) ?? 0) + 1
+    localeLoadVersions.set(localeKey, requestVersion)
+    const isLatestRequest = () => localeLoadVersions.get(localeKey) === requestVersion
+
     updateLocaleLoading(localeKey, true)
 
-    // 统一把同步/异步 loader 转成 Promise，并在加载完成后写回 messages。
-    const loadTask = Promise.resolve(loader(localeKey))
+    // 统一把同步/异步 loader 转成 Promise，并在加载完成后按请求版本号写回 messages。
+    const loadTask = new Promise<LocaleMessageLoaderResult>(resolve => {
+      resolve(loader(localeKey))
+    })
       .then(result => normalizeLocaleMessageLoaderResult(result))
       .then(message => {
+        if (!isLatestRequest()) {
+          return getLocaleMessageValue(localeKey)
+        }
+
         if (loadOptions.merge === false) {
           // merge 为 false 时表示整包替换该 locale 的消息。
           setLocaleMessageValue(localeKey, message)
@@ -622,12 +630,20 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
         return getLocaleMessageValue(localeKey)
       })
       .finally(() => {
-        // 无论成功或失败，都清理 pending/loading 状态，避免 loading 卡住。
-        pendingLocaleLoads.delete(localeKey)
+        // 仅最新代次请求结束时才清理 pending/loading 状态，避免旧请求误删新请求状态或提前清零 loading。
+        if (!isLatestRequest()) {
+          return
+        }
+
+        if (pendingLocaleLoads.get(localeKey) === loadTask) {
+          pendingLocaleLoads.delete(localeKey)
+        }
         updateLocaleLoading(localeKey, false)
       })
 
-    pendingLocaleLoads.set(localeKey, loadTask)
+    if (isLatestRequest()) {
+      pendingLocaleLoads.set(localeKey, loadTask)
+    }
     return loadTask
   }
 
@@ -635,10 +651,20 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
     // 先查请求语言，再按 fallbackLocale 生成的链路查找兜底消息。
     const requestLocale = normalizeLocale(targetLocale ?? locale.value)
     const chain = resolveLocaleChain(requestLocale, fallbackLocale.value)
+    const currentMessages = messages.value
 
     for (let index = 0; index < chain.length; index += 1) {
       const candidateLocale = chain[index]
-      const value = messages.value[candidateLocale]?.[key]
+      const dictionary =
+        isRecord(currentMessages) && Object.hasOwn(currentMessages, candidateLocale)
+          ? currentMessages[candidateLocale]
+          : undefined
+
+      if (!isDictionary(dictionary) || !Object.hasOwn(dictionary, key)) {
+        continue
+      }
+
+      const value = dictionary[key]
 
       if (value !== undefined) {
         if (candidateLocale !== requestLocale && options.fallbackWarn) {
@@ -676,7 +702,10 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
         locale: messageLocale,
         message,
         values: interpolation,
-        named: name => (isNamedInterpolation(interpolation) ? interpolation[name] : undefined),
+        named: name =>
+          isNamedInterpolation(interpolation) && Object.hasOwn(interpolation, name)
+            ? interpolation[name]
+            : undefined,
         list: index => (Array.isArray(interpolation) ? interpolation[index] : undefined),
       })
       return renderMessageValue(nextValue, messageLocale, message, interpolation)
@@ -725,10 +754,18 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
 
     // 命名日期格式沿用消息的 locale fallback 链。
     const chain = resolveLocaleChain(requestLocale, fallbackLocale.value)
+    const currentFormats = datetimeFormats.value
 
     for (let index = 0; index < chain.length; index += 1) {
       const candidateLocale = chain[index]
-      const optionsForLocale = datetimeFormats.value[candidateLocale]?.[format]
+      const localeFormats =
+        isRecord(currentFormats) && Object.hasOwn(currentFormats, candidateLocale)
+          ? currentFormats[candidateLocale]
+          : undefined
+      const optionsForLocale =
+        isRecord(localeFormats) && Object.hasOwn(localeFormats, format)
+          ? localeFormats[format]
+          : undefined
 
       if (optionsForLocale) {
         return optionsForLocale
@@ -749,10 +786,18 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
 
     // 命名数字格式沿用消息的 locale fallback 链。
     const chain = resolveLocaleChain(requestLocale, fallbackLocale.value)
+    const currentFormats = numberFormats.value
 
     for (let index = 0; index < chain.length; index += 1) {
       const candidateLocale = chain[index]
-      const optionsForLocale = numberFormats.value[candidateLocale]?.[format]
+      const localeFormats =
+        isRecord(currentFormats) && Object.hasOwn(currentFormats, candidateLocale)
+          ? currentFormats[candidateLocale]
+          : undefined
+      const optionsForLocale =
+        isRecord(localeFormats) && Object.hasOwn(localeFormats, format)
+          ? localeFormats[format]
+          : undefined
 
       if (optionsForLocale) {
         return optionsForLocale
@@ -848,7 +893,11 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
     },
     getDateTimeFormat(targetLocale) {
       // 读取指定 locale 的日期格式配置副本。
-      return { ...datetimeFormats.value[normalizeLocale(targetLocale)] }
+      const localeKey = normalizeLocale(targetLocale)
+      const currentFormats = datetimeFormats.value
+      return isRecord(currentFormats) && Object.hasOwn(currentFormats, localeKey)
+        ? { ...currentFormats[localeKey] }
+        : {}
     },
     setDateTimeFormat(targetLocale, format) {
       // 整包替换指定 locale 的日期格式配置。
@@ -861,14 +910,23 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
     mergeDateTimeFormat(targetLocale, format) {
       // 合并指定 locale 的日期格式配置。
       const localeKey = normalizeLocale(targetLocale)
+      const currentFormats = datetimeFormats.value
+      const existingFormat =
+        isRecord(currentFormats) && Object.hasOwn(currentFormats, localeKey)
+          ? currentFormats[localeKey]
+          : undefined
       datetimeFormats.value = {
-        ...datetimeFormats.value,
-        [localeKey]: mergeFormatSchema(datetimeFormats.value[localeKey] ?? {}, format ?? {}),
+        ...currentFormats,
+        [localeKey]: mergeFormatSchema(existingFormat ?? {}, format ?? {}),
       }
     },
     getNumberFormat(targetLocale) {
       // 读取指定 locale 的数字格式配置副本。
-      return { ...numberFormats.value[normalizeLocale(targetLocale)] }
+      const localeKey = normalizeLocale(targetLocale)
+      const currentFormats = numberFormats.value
+      return isRecord(currentFormats) && Object.hasOwn(currentFormats, localeKey)
+        ? { ...currentFormats[localeKey] }
+        : {}
     },
     setNumberFormat(targetLocale, format) {
       // 整包替换指定 locale 的数字格式配置。
@@ -881,9 +939,14 @@ export const createComposer = (options: ComposerOptions = {}): Composer => {
     mergeNumberFormat(targetLocale, format) {
       // 合并指定 locale 的数字格式配置。
       const localeKey = normalizeLocale(targetLocale)
+      const currentFormats = numberFormats.value
+      const existingFormat =
+        isRecord(currentFormats) && Object.hasOwn(currentFormats, localeKey)
+          ? currentFormats[localeKey]
+          : undefined
       numberFormats.value = {
-        ...numberFormats.value,
-        [localeKey]: mergeFormatSchema(numberFormats.value[localeKey] ?? {}, format ?? {}),
+        ...currentFormats,
+        [localeKey]: mergeFormatSchema(existingFormat ?? {}, format ?? {}),
       }
     },
   }
