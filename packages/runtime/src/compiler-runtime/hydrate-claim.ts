@@ -17,6 +17,11 @@ import {
   runOwnerLifecycleTree,
   type CompiledOwner,
 } from '../runtime-core/compiled'
+import {
+  setFormControlValue,
+  releaseClaimedControlValue,
+  syncFormControlForMutationParent,
+} from './form-controls'
 import { createCompiledProps } from './props'
 import {
   attributeName,
@@ -280,6 +285,7 @@ const bindProps = (
   node: Element,
   read: () => Props | null,
   onElement?: ClaimContext['onElement'],
+  selectReady?: () => boolean,
 ) => {
   let previous: Props = Object.fromEntries(
     Array.from(node.attributes, attribute => [attribute.name, attribute.value]),
@@ -390,10 +396,12 @@ const bindProps = (
       if (node.localName === 'select' && (key === 'value' || key === 'defaultValue')) {
         if (node.hasAttribute(key)) node.removeAttribute(key)
         const select = node as HTMLSelectElement
-        if (key === 'value') {
-          const preserveSelect = initial && matchesSerializedSelect(select, value)
-          if (!preserveSelect) applySelectValue(select, value)
-        } else if (initial && !('value' in props) && !matchesSerializedSelect(select, value)) {
+        if (
+          key === 'defaultValue' &&
+          initial &&
+          !('value' in props) &&
+          !matchesSerializedSelect(select, value)
+        ) {
           applySelectValue(select, value)
         }
         continue
@@ -419,12 +427,29 @@ const bindProps = (
         (booleanAttribute(name)
           ? node.hasAttribute(name) === !!value
           : node.getAttribute(name) === String(value ?? ''))
+      const optionValue = key === 'value' && node.localName === 'option'
+      const previousOptionValue = optionValue ? (node as HTMLOptionElement).value : undefined
       if (value == null || (booleanAttribute(name) && !value)) node.removeAttribute(name)
       else if (name.startsWith('xlink:'))
         node.setAttributeNS('http://www.w3.org/1999/xlink', name, String(value))
       else node.setAttribute(name, booleanAttribute(name) ? '' : String(value))
-      if (!preserveInput && (key === 'value' || key === 'checked' || key === 'selected')) {
+      if (optionValue) {
+        if ((node as HTMLOptionElement).value !== previousOptionValue)
+          syncFormControlForMutationParent(node)
+      } else if (key === 'value' && (node.localName === 'input' || node.localName === 'textarea')) {
+        setFormControlValue(node, value, { preserve: preserveInput })
+        if (!(key in props)) releaseClaimedControlValue(node)
+      } else if (!preserveInput && (key === 'value' || key === 'checked' || key === 'selected')) {
         ;(node as any)[key] = value ?? (key === 'value' ? '' : false)
+      }
+    }
+    if (node.localName === 'select' && (!selectReady || selectReady())) {
+      if ('value' in props) {
+        setFormControlValue(node, props.value, {
+          preserve: initial && matchesSerializedSelect(node as HTMLSelectElement, props.value),
+        })
+      } else if ('value' in previous) {
+        releaseClaimedControlValue(node)
       }
     }
     if (props.ref !== previousRef) {
@@ -438,6 +463,9 @@ const bindProps = (
     initial = false
   })
   onOwnerCleanup(() => {
+    if ('value' in previous && ['input', 'textarea', 'select'].includes(node.localName)) {
+      releaseClaimedControlValue(node)
+    }
     submitActions.delete(node)
     for (const { name, listener, capture } of events.values())
       node.removeEventListener(name, listener, capture)
@@ -491,8 +519,10 @@ export const _$claimElement = (
     children(child)
     finish(child)
   }
-  bindProps(node, read, current.onElement)
-  if (tag === 'select' && current.root.pending.length > pendingBefore && !current.root.committed) {
+  const pendingSelect =
+    tag === 'select' && current.root.pending.length > pendingBefore && !current.root.committed
+  bindProps(node, read, current.onElement, pendingSelect ? () => current.root.committed : undefined)
+  if (pendingSelect) {
     const owner = getCurrentOwner()!
     let disposed = false
     onOwnerCleanup(() => {
@@ -502,8 +532,10 @@ export const _$claimElement = (
       if (disposed) return
       const latest = runWithOwner(owner, () => untrack(read)) ?? {}
       const select = node as HTMLSelectElement
-      if ('value' in latest && !matchesSerializedSelect(select, latest.value)) {
-        applySelectValue(select, latest.value)
+      if ('value' in latest) {
+        setFormControlValue(select, latest.value, {
+          preserve: matchesSerializedSelect(select, latest.value),
+        })
       } else if (
         !('value' in latest) &&
         'defaultValue' in latest &&

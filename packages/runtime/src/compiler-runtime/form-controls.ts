@@ -181,11 +181,13 @@ const ensureTextControlTracking = (doc?: Document | null) => {
   }
 }
 
+const compositionEvents = ['compositionstart', 'compositionupdate', 'compositionend'] as const
+
 const ensureControlledTextControlListeners = (element: any) => {
   if (element[RUE_CONTROLLED_TEXT_LISTENERS] === true) return
   if (typeof element.addEventListener !== 'function') return
   element[RUE_CONTROLLED_TEXT_LISTENERS] = true
-  for (const type of ['compositionstart', 'compositionupdate', 'compositionend']) {
+  for (const type of compositionEvents) {
     element.addEventListener(type, trackFormControlEvent, true)
   }
 }
@@ -316,7 +318,7 @@ const clearSelectSelection = (select: any) => {
 
 const syncPendingSelectValue = (select: any) => {
   if (select?.tagName?.toUpperCase() !== 'SELECT') return
-  if (select[RUE_CONTROLLED_SELECT_VALUE] !== true) return
+  if (!select[RUE_CONTROLLED_SELECT_VALUE]) return
   const pendingValue = select[RUE_PENDING_SELECT_VALUE]
 
   if (select.multiple) {
@@ -325,7 +327,8 @@ const syncPendingSelectValue = (select: any) => {
         String,
       ),
     )
-    installControlledMultiSelectToggle(select)
+    if (select[RUE_CONTROLLED_SELECT_VALUE] === 'mounted')
+      installControlledMultiSelectToggle(select)
     for (const option of select.options as HTMLOptionsCollection) {
       option.selected = values.has(option.value)
     }
@@ -414,12 +417,33 @@ export const syncFormControlAfterMutation = (parent: any, child?: any) => {
   if (owner) syncPendingSelectValue(owner)
 }
 
-export const setFormControlValue = (element: any, value: unknown) => {
+export const releaseClaimedControlValue = (element: any) => {
+  if (element[RUE_CONTROLLED_TEXT_LISTENERS]) {
+    for (const type of compositionEvents)
+      element.removeEventListener(type, trackFormControlEvent, true)
+    delete element[RUE_CONTROLLED_TEXT_LISTENERS]
+    delete element[RUE_TEXT_CONTROL_COMPOSING_KEY]
+    delete element[RUE_CONTROLLED_TEXT_VALUE]
+    delete element[RUE_LAST_CONTROLLED_TEXT_VALUE]
+    if (trackedTextControl === element) {
+      trackedTextControl = null
+      trackedTextControlIdentity = null
+    }
+  }
+  delete element[RUE_CONTROLLED_SELECT_VALUE]
+  delete element[RUE_PENDING_SELECT_VALUE]
+}
+
+export const setFormControlValue = (
+  element: any,
+  value: unknown,
+  claim?: { preserve: boolean },
+) => {
   const tag = (element.tagName || '').toUpperCase()
   if (tag === 'SELECT') {
-    element[RUE_CONTROLLED_SELECT_VALUE] = true
+    element[RUE_CONTROLLED_SELECT_VALUE] = claim ? 'claimed' : 'mounted'
     element[RUE_PENDING_SELECT_VALUE] = value
-    syncPendingSelectValue(element)
+    if (!claim?.preserve) syncPendingSelectValue(element)
     return
   }
   if (tag === 'OPTION') {
@@ -439,7 +463,7 @@ export const setFormControlValue = (element: any, value: unknown) => {
       ensureControlledTextControlListeners(element)
       element[RUE_CONTROLLED_TEXT_VALUE] = true
       element[RUE_LAST_CONTROLLED_TEXT_VALUE] = String(nextValue)
-      if (element[RUE_TEXT_CONTROL_COMPOSING_KEY] === true) return
+      if (claim?.preserve || element[RUE_TEXT_CONTROL_COMPOSING_KEY] === true) return
     }
     if (String(element.value ?? '') !== String(nextValue)) element.value = nextValue
   } else {
