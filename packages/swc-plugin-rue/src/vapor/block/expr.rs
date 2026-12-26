@@ -439,18 +439,25 @@ pub(crate) fn build_slot_expr(this: &mut VaporTransform, inner: &Expr) -> Expr {
         Expr::Bin(BinExpr { op: BinaryOp::LogicalAnd, left, right, .. }) => {
             // 逻辑与：右侧为 JSX 则转换为可挂载槽值，否则保持右侧
             let right_inner = unwrap_expr(right.as_ref());
-            let new_cons: Expr =
+            let (new_cons, right_has_jsx): (Expr, bool) =
                 if let Some(slot_expr) = jsxish_to_slot_value_expr(this, right_inner) {
-                    slot_expr
+                    (slot_expr, true)
                 } else if expr_returns_jsx_renderable(right_inner) {
-                    build_slot_expr(this, right_inner)
+                    (build_slot_expr(this, right_inner), true)
                 } else {
-                    *right.clone()
+                    (*right.clone(), false)
                 };
+            if right_has_jsx {
+                return crate::element_expr::logical_and_slot_expr(
+                    left.as_ref(),
+                    new_cons,
+                    string_expr(""),
+                );
+            }
             // alt 分支：当 left 不为确定的数值/NaN，回退为空字符串，避免插入 undefined/null
             let left_inner = unwrap_expr(left.as_ref());
             let new_alt: Expr = match left_inner {
-                Expr::Lit(Lit::Num(_)) => *left.clone(),
+                Expr::Lit(Lit::Num(_) | Lit::BigInt(_)) => *left.clone(),
                 Expr::Ident(id) if id.sym.as_ref() == "NaN" => *left.clone(),
                 _ => string_expr(""),
             };

@@ -1657,57 +1657,6 @@ impl VisitMut for PropsSlotRewriter<'_> {
         prop.visit_mut_children_with(self);
     }
 
-    fn visit_mut_jsx_attr(&mut self, attr: &mut JSXAttr) {
-        let is_event = matches!(
-            &attr.name,
-            JSXAttrName::Ident(name)
-                if name.sym.as_ref().strip_prefix("on").is_some_and(|suffix| {
-                    suffix.chars().next().is_some_and(char::is_uppercase)
-                })
-        );
-        if is_event
-            && let Some(JSXAttrValue::JSXExprContainer(container)) = &mut attr.value
-            && let JSXExpr::Expr(expr) = &mut container.expr
-            && let Expr::Member(member) = crate::utils::unwrap_expr(expr.as_ref())
-            && let Expr::Ident(object) = crate::utils::unwrap_expr(member.obj.as_ref())
-            && object.sym.as_ref() == self.props_name
-            && !self.shadowed.contains(object.sym.as_ref())
-            && let MemberProp::Ident(prop) = &member.prop
-            && let Some(slot) = self.slots.get(prop.sym.as_ref())
-        {
-            // Component callbacks may carry multiple arguments (for example id and patch).
-            let event = crate::emit::ident("$args");
-            let handler = crate::emit::call_member(slot.clone(), "get", vec![]);
-            let invoke = Expr::Call(CallExpr {
-                span: DUMMY_SP,
-                callee: Callee::Expr(Box::new(handler)),
-                args: vec![ExprOrSpread {
-                    spread: Some(DUMMY_SP),
-                    expr: Box::new(Expr::Ident(event.clone())),
-                }],
-                type_args: None,
-                ctxt: SyntaxContext::empty(),
-            });
-            **expr = Expr::Arrow(ArrowExpr {
-                span: DUMMY_SP,
-                params: vec![Pat::Rest(RestPat {
-                    span: DUMMY_SP,
-                    dot3_token: DUMMY_SP,
-                    arg: Box::new(Pat::Ident(BindingIdent { id: event, type_ann: None })),
-                    type_ann: None,
-                })],
-                body: Box::new(BlockStmtOrExpr::Expr(Box::new(invoke))),
-                is_async: false,
-                is_generator: false,
-                type_params: None,
-                return_type: None,
-                ctxt: SyntaxContext::empty(),
-            });
-            return;
-        }
-        attr.visit_mut_children_with(self);
-    }
-
     fn visit_mut_expr(&mut self, expr: &mut Expr) {
         if let Expr::Ident(ident) = expr
             && !self.shadowed.contains(ident.sym.as_ref())

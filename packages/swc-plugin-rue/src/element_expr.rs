@@ -1365,33 +1365,37 @@ pub(crate) fn collect_renderable_local_alias_names<'a>(
 
 fn is_proven_plain_return_expr(expr: &Expr) -> bool {
     match crate::utils::unwrap_expr(expr) {
-        Expr::Lit(_) | Expr::Object(_) => true,
-        Expr::Member(_) => true,
-        Expr::Unary(unary) => {
-            !matches!(unary.op, UnaryOp::Delete) && is_proven_plain_return_expr(unary.arg.as_ref())
+        Expr::Lit(Lit::Str(_) | Lit::Bool(_) | Lit::Null(_) | Lit::Num(_) | Lit::BigInt(_)) => true,
+        Expr::Ident(ident) => ident.sym.as_ref() == "undefined",
+        Expr::Member(MemberExpr { prop: MemberProp::Ident(prop), .. })
+            if prop.sym.as_ref() == "length" =>
+        {
+            true
         }
+        Expr::Unary(unary) => !matches!(unary.op, UnaryOp::Delete),
         Expr::Bin(binary) => {
-            is_proven_plain_return_expr(binary.left.as_ref())
-                && is_proven_plain_return_expr(binary.right.as_ref())
+            !matches!(
+                binary.op,
+                BinaryOp::LogicalAnd | BinaryOp::LogicalOr | BinaryOp::NullishCoalescing
+            ) || (is_proven_plain_return_expr(binary.left.as_ref())
+                && is_proven_plain_return_expr(binary.right.as_ref()))
         }
         Expr::Cond(cond) => {
             is_proven_plain_return_expr(cond.cons.as_ref())
                 && is_proven_plain_return_expr(cond.alt.as_ref())
         }
-        Expr::Tpl(template) => {
-            template.exprs.iter().all(|expr| is_proven_plain_return_expr(expr.as_ref()))
-        }
+        Expr::Tpl(_) => true,
         Expr::Call(call) => {
             call_callee_ident_name(call).map(is_text_coercion_call_name).unwrap_or(false)
         }
         Expr::OptChain(chain) => match chain.base.as_ref() {
-            OptChainBase::Member(_) => true,
             OptChainBase::Call(call) => {
                 matches!(
                     crate::utils::unwrap_expr(call.callee.as_ref()),
                     Expr::Ident(name) if is_text_coercion_call_name(name.sym.as_ref())
                 )
             }
+            OptChainBase::Member(_) => false,
         },
         _ => false,
     }
@@ -1470,6 +1474,22 @@ pub(crate) fn collect_plain_local_function_names<'a>(
     names
 }
 
+fn is_opaque_member_expr(vt: &VaporTransform, member: &MemberExpr) -> bool {
+    if is_non_ref_member_expr(&Expr::Member(member.clone())) {
+        return true;
+    }
+    matches!(&member.prop, MemberProp::Ident(prop) if prop.sym.as_ref() == "value")
+        && matches!(
+            crate::utils::unwrap_expr(&member.obj),
+            Expr::Ident(ident)
+                if vt.reactive_kind(ident.sym.as_ref()).is_some()
+                    && !crate::reactive_provenance::is_proven_scalar_ref(
+                        &vt.plain_local_scopes,
+                        ident.sym.as_ref(),
+                    )
+        )
+}
+
 fn contains_nested_opaque_renderable_expr(vt: &VaporTransform, inner: &Expr) -> bool {
     let unwrapped = crate::utils::unwrap_expr(inner);
     if crate::utils::is_static_empty_like(unwrapped) {
@@ -1487,9 +1507,9 @@ fn contains_nested_opaque_renderable_expr(vt: &VaporTransform, inner: &Expr) -> 
         }
         // A property read from a plain local is not necessarily text. Component APIs
         // commonly carry JSX nodes in data records (for example `item.label`). Treat
-        // non-ref member reads as opaque renderables so the slot runtime can preserve
-        // nodes while still accepting scalar values.
-        Expr::Member(_) => is_non_ref_member_expr(unwrapped),
+        // non-ref member reads and unproven ref `.value` reads as opaque renderables
+        // so the slot runtime can preserve nodes while still accepting scalar values.
+        Expr::Member(member) => is_opaque_member_expr(vt, member),
         Expr::Call(call) => {
             is_opaque_renderable_call_expr(vt, call) || map_call_returns_known_renderable(vt, call)
         }
@@ -1528,7 +1548,7 @@ fn contains_opaque_renderable_expr(vt: &VaporTransform, inner: &Expr) -> bool {
                 !vt.current_plain_local_names().contains(name)
             }
         }
-        Expr::Member(_) => is_non_ref_member_expr(unwrapped),
+        Expr::Member(member) => is_opaque_member_expr(vt, member),
         Expr::Call(call) => {
             is_opaque_renderable_call_expr(vt, call) || map_call_returns_known_renderable(vt, call)
         }
@@ -1549,6 +1569,97 @@ fn contains_opaque_renderable_expr(vt: &VaporTransform, inner: &Expr) -> bool {
                 || contains_nested_opaque_renderable_expr(vt, right.as_ref())
         }
         _ => false,
+    }
+}
+
+pub(crate) fn logical_and_slot_expr(left: &Expr, cons: Expr, empty_fallback: Expr) -> Expr {
+    let left_inner = crate::utils::unwrap_expr(left);
+    match left_inner {
+        Expr::Lit(Lit::Num(_) | Lit::BigInt(_)) => Expr::Cond(CondExpr {
+            span: DUMMY_SP,
+            test: Box::new(left.clone()),
+            cons: Box::new(cons),
+            alt: Box::new(left.clone()),
+        }),
+        Expr::Ident(id) if id.sym.as_ref() == "NaN" => Expr::Cond(CondExpr {
+            span: DUMMY_SP,
+            test: Box::new(left.clone()),
+            cons: Box::new(cons),
+            alt: Box::new(left.clone()),
+        }),
+        Expr::Lit(Lit::Bool(_) | Lit::Null(_) | Lit::Str(_)) => Expr::Cond(CondExpr {
+            span: DUMMY_SP,
+            test: Box::new(left.clone()),
+            cons: Box::new(cons),
+            alt: Box::new(empty_fallback),
+        }),
+        Expr::Ident(id) if id.sym.as_ref() == "undefined" => Expr::Cond(CondExpr {
+            span: DUMMY_SP,
+            test: Box::new(left.clone()),
+            cons: Box::new(cons),
+            alt: Box::new(empty_fallback),
+        }),
+        Expr::Ident(_) => {
+            let is_numeric = Expr::Bin(BinExpr {
+                span: DUMMY_SP,
+                op: BinaryOp::LogicalOr,
+                left: Box::new(typeof_is(left.clone(), "number")),
+                right: Box::new(typeof_is(left.clone(), "bigint")),
+            });
+            let alt = Expr::Cond(CondExpr {
+                span: DUMMY_SP,
+                test: Box::new(is_numeric),
+                cons: Box::new(left.clone()),
+                alt: Box::new(empty_fallback),
+            });
+            Expr::Cond(CondExpr {
+                span: DUMMY_SP,
+                test: Box::new(left.clone()),
+                cons: Box::new(cons),
+                alt: Box::new(alt),
+            })
+        }
+        _ => {
+            let value = ident("__rue_branch_value");
+            let value_expr = Expr::Ident(value.clone());
+            let is_numeric = Expr::Bin(BinExpr {
+                span: DUMMY_SP,
+                op: BinaryOp::LogicalOr,
+                left: Box::new(typeof_is(value_expr.clone(), "number")),
+                right: Box::new(typeof_is(value_expr.clone(), "bigint")),
+            });
+            let alt = Expr::Cond(CondExpr {
+                span: DUMMY_SP,
+                test: Box::new(is_numeric),
+                cons: Box::new(value_expr.clone()),
+                alt: Box::new(empty_fallback),
+            });
+            let body = Expr::Cond(CondExpr {
+                span: DUMMY_SP,
+                test: Box::new(value_expr),
+                cons: Box::new(cons),
+                alt: Box::new(alt),
+            });
+            Expr::Call(CallExpr {
+                span: DUMMY_SP,
+                ctxt: SyntaxContext::empty(),
+                callee: Callee::Expr(Box::new(Expr::Paren(ParenExpr {
+                    span: DUMMY_SP,
+                    expr: Box::new(Expr::Arrow(ArrowExpr {
+                        span: DUMMY_SP,
+                        ctxt: SyntaxContext::empty(),
+                        params: vec![Pat::Ident(BindingIdent { id: value, type_ann: None })],
+                        body: Box::new(BlockStmtOrExpr::Expr(Box::new(body))),
+                        is_async: false,
+                        is_generator: false,
+                        type_params: None,
+                        return_type: None,
+                    })),
+                }))),
+                args: vec![ExprOrSpread { spread: None, expr: Box::new(left.clone()) }],
+                type_args: None,
+            })
+        }
     }
 }
 
@@ -1613,18 +1724,20 @@ pub fn make_expr_for_slot(vt: &mut VaporTransform, inner: &Expr) -> Expr {
             log::debug("element_expr: slot LogicalAnd");
             // 逻辑与：右侧为 JSX 则编译为 _$compiledRoot 片段；否则保持原表达式
             let right_inner = crate::utils::unwrap_expr(right.as_ref());
-            let new_cons: Expr = if let Some(slot_expr) = jsx_expr_to_slot_expr(vt, right_inner) {
-                slot_expr
-            } else if expr_returns_jsx_renderable(right_inner) {
-                make_expr_for_slot(vt, right_inner)
-            } else {
-                *right.clone()
-            };
+            let (new_cons, right_has_jsx): (Expr, bool) =
+                if let Some(slot_expr) = jsx_expr_to_slot_expr(vt, right_inner) {
+                    (slot_expr, true)
+                } else if expr_returns_jsx_renderable(right_inner) {
+                    (make_expr_for_slot(vt, right_inner), true)
+                } else {
+                    (*right.clone(), false)
+                };
+            if right_has_jsx {
+                return logical_and_slot_expr(left.as_ref(), new_cons, string_expr(""));
+            }
             let left_inner = crate::utils::unwrap_expr(left.as_ref());
-            // JS 的 `0 && <A/>` 会返回 0；React 类语义里 0 常需要显示。
-            // 因此数值/NaN 的 false 分支保留左值，其它 falsey 情况用空字符串。
             let new_alt: Expr = match left_inner {
-                Expr::Lit(Lit::Num(_)) => *left.clone(),
+                Expr::Lit(Lit::Num(_) | Lit::BigInt(_)) => *left.clone(),
                 Expr::Ident(id) if id.sym.as_ref() == "NaN" => *left.clone(),
                 _ => string_expr(""),
             };

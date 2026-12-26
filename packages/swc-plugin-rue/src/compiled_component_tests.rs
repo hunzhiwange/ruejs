@@ -1577,3 +1577,27 @@ fn prop_member_uses_computed_bracket_access_for_non_identifier_or_reserved_keys(
         );
     }
 }
+
+#[test]
+fn forwards_optional_event_props_without_fabricating_wrapper_functions() {
+    let output = transform_module(
+        r#"
+function Child(props) {
+  return <span>{typeof props.onTap}</span>;
+}
+export function View(props) {
+  return (
+    <div>
+      <button onMouseDown={props.onDown}>x</button>
+      <Child onTap={props.onTap} />
+    </div>
+  );
+}
+"#,
+    );
+    let compact: String = output.chars().filter(|ch| !ch.is_whitespace()).collect();
+
+    assert!(!compact.contains("(...$args)=>"), "{output}");
+    assert!(compact.contains("typeof") && compact.contains("===\"function\""), "{output}");
+    assert!(compact.contains("onTap:_$rueCompiledProp") && compact.contains(".get()"), "{output}");
+}

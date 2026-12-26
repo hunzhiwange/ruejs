@@ -1306,3 +1306,107 @@ export const View = () => <p>{message.value}:{count.get()}</p>;
     assert!(!output.contains("watchEffect"), "{output}");
     assert!(!output.contains("vapor("), "{output}");
 }
+
+#[test]
+fn mounts_ref_holding_jsx_through_value_slot_instead_of_text_binding() {
+    for source in [
+        r#"
+import { ref } from '@rue-js/rue';
+export function View() {
+  const content = ref(<span>hello</span>);
+  return <div>{content.value}</div>;
+}
+"#,
+        r#"
+import { ref } from '@rue-js/rue';
+export function View() {
+  const content = ref(null);
+  content.value = <span>hello</span>;
+  return <div>{content.value}</div>;
+}
+"#,
+        r#"
+import { ref } from '@rue-js/rue';
+export function View() {
+  const content = ref('init');
+  content.value = <span>hello</span>;
+  return <div>{content.value}</div>;
+}
+"#,
+    ] {
+        let output = compact(&transform_module(source));
+        assert!(output.contains("_$compiledValueFactory(content.value)"), "{output}");
+        assert!(!output.contains("_$compiledText("), "{output}");
+        assert!(!output.contains("_$compiledScalarText("), "{output}");
+    }
+}
+
+#[test]
+fn mounts_member_and_optchain_helper_returns_through_value_slot() {
+    assert!(!is_proven_plain_return_expr(&parse_expr("box.el", false)));
+    assert!(!is_proven_plain_return_expr(&parse_expr("box?.el", false)));
+    assert!(!is_proven_plain_return_expr(&parse_expr("({ el: 1 })", false)));
+
+    for source in [
+        r#"
+import { ref } from '@rue-js/rue';
+const getEl = (box) => box.el;
+export function View() {
+  const box = ref({ el: <b>bold</b> });
+  return <div>{getEl(box.value)}</div>;
+}
+"#,
+        r#"
+import { ref } from '@rue-js/rue';
+const getEl = (box) => box?.el;
+export function View() {
+  const box = ref({ el: <b>bold</b> });
+  return <div>{getEl(box.value)}</div>;
+}
+"#,
+    ] {
+        let output = compact(&transform_module(source));
+        assert!(output.contains("_$compiledValueFactory(getEl("), "{output}");
+        assert!(!output.contains("_$compiledText("), "{output}");
+        assert!(!output.contains("_$compiledScalarText("), "{output}");
+    }
+}
+
+#[test]
+fn preserves_dynamic_numeric_zero_in_logical_and_slot_and_component_children() {
+    let mut vt = new_vt();
+    let slot_expr = compact(&emit_expr(make_expr_for_slot(
+        &mut vt,
+        &parse_expr("count.value && <span>yes</span>", true),
+    )));
+    assert!(slot_expr.contains("typeof"), "{slot_expr}");
+    assert!(slot_expr.contains("===\"number\""), "{slot_expr}");
+    assert!(slot_expr.contains("===\"bigint\""), "{slot_expr}");
+
+    let async_output = compact(&transform_module(
+        r#"
+import { ref } from '@rue-js/rue';
+export const count = ref(0);
+export async function AsyncView() {
+  return <div>{count.value && <span>yes</span>}</div>;
+}
+"#,
+    ));
+    assert!(async_output.contains("===\"number\""), "{async_output}");
+    assert!(async_output.contains("===\"bigint\""), "{async_output}");
+
+    let output = compact(&transform_module(
+        r#"
+import { ref } from '@rue-js/rue';
+export const count = ref(0);
+function Box(props) {
+  return <div>{props.children}</div>;
+}
+export function View() {
+  return <Box>{count.value && <span>yes</span>}</Box>;
+}
+"#,
+    ));
+    assert!(output.contains("===\"number\""), "{output}");
+    assert!(output.contains("===\"bigint\""), "{output}");
+}

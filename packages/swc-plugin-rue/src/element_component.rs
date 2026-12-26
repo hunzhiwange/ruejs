@@ -979,22 +979,35 @@ fn optional_default_slot(vt: &mut VaporTransform, children: &[JSXElementChild]) 
     else {
         return None;
     };
-    optional_slot_factory(vt, expr)
+    optional_slot_factory(vt, expr, true)
 }
 
-fn optional_slot_factory(vt: &mut VaporTransform, expr: &Expr) -> Option<Expr> {
+fn optional_slot_factory(
+    vt: &mut VaporTransform,
+    expr: &Expr,
+    preserve_numeric_logical_and: bool,
+) -> Option<Expr> {
     let empty = |arm: &Expr| crate::utils::is_static_empty_like(crate::utils::unwrap_expr(arm));
-    let (test, content, reverse) = match crate::utils::unwrap_expr(expr) {
-        Expr::Cond(cond) if empty(&cond.alt) => (&cond.test, &cond.cons, false),
-        Expr::Cond(cond) if empty(&cond.cons) => (&cond.test, &cond.alt, true),
-        Expr::Bin(BinExpr { op: BinaryOp::LogicalAnd, left, right, .. }) => (left, right, false),
+    let (test, content, reverse, is_logical_and) = match crate::utils::unwrap_expr(expr) {
+        Expr::Cond(cond) if empty(&cond.alt) => (&cond.test, &cond.cons, false, false),
+        Expr::Cond(cond) if empty(&cond.cons) => (&cond.test, &cond.alt, true, false),
+        Expr::Bin(BinExpr { op: BinaryOp::LogicalAnd, left, right, .. }) => {
+            (left, right, false, true)
+        }
         _ => return None,
     };
     if !crate::compiled_component::contains_jsx(content) {
         return None;
     }
-    let factory = optional_slot_factory(vt, content)
+    let factory = optional_slot_factory(vt, content, preserve_numeric_logical_and)
         .or_else(|| crate::element_expr::compiled_slot_factory_expr(vt, content))?;
+    if is_logical_and && preserve_numeric_logical_and {
+        return Some(crate::element_expr::logical_and_slot_expr(
+            test.as_ref(),
+            factory,
+            undefined_expr(),
+        ));
+    }
     let (cons, alt) =
         if reverse { (undefined_expr(), factory) } else { (factory, undefined_expr()) };
     Some(Expr::Cond(CondExpr {
@@ -1053,7 +1066,7 @@ fn named_content(expr: &Expr) -> Option<(Expr, Expr)> {
 
 fn named_factory(vt: &mut VaporTransform, expr: &Expr) -> Option<(Expr, LoweredSlotValue)> {
     let (name, content) = named_content(expr)?;
-    let factory = optional_slot_factory(vt, &content)
+    let factory = optional_slot_factory(vt, &content, false)
         .or_else(|| crate::element_expr::compiled_slot_factory_expr(vt, &content))?;
     // Slot uses the factory identity as its branch key. Allocate the factory
     // once per parent mount, while keeping presence checks in readProps.

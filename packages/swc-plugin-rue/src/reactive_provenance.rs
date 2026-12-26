@@ -19,6 +19,7 @@ pub(crate) enum ReactiveKind {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FactoryKind {
+    Ref,
     RefLike,
     Computed,
     ToRefs,
@@ -33,9 +34,11 @@ enum Binding {
     Unknown,
     Factory(FactoryKind),
     Value(ReactiveKind),
+    ScalarValue(ReactiveKind),
     RefCollection,
     SignalTuple,
     StateTuple,
+    ScalarStateTuple,
     Composer,
     ScalarFunction,
 }
@@ -47,6 +50,7 @@ impl Binding {
             Self::Factory(FactoryKind::I18n) => "factory-i18n",
             Self::Composer => "composer",
             Self::ScalarFunction => "scalar-function",
+            Self::Factory(FactoryKind::Ref) => "factory-scalar-ref",
             Self::Factory(FactoryKind::RefLike) => "factory-ref",
             Self::Factory(FactoryKind::Computed) => "factory-computed",
             Self::Factory(FactoryKind::ToRefs) => "factory-to-refs",
@@ -54,16 +58,20 @@ impl Binding {
             Self::Factory(FactoryKind::ObjectValue) => "factory-object",
             Self::Factory(FactoryKind::UseState) => "factory-use-state",
             Self::Value(ReactiveKind::RefLike) => "value-ref",
+            Self::ScalarValue(ReactiveKind::RefLike) => "scalar-value-ref",
             Self::Value(ReactiveKind::ComputedValue) => "value-computed",
             Self::Value(ReactiveKind::RenderableRefLike) => "value-renderable-ref",
             Self::Value(ReactiveKind::Signal) => "value-signal",
             Self::Value(ReactiveKind::ObjectValue) => "value-object",
             Self::Value(ReactiveKind::StateValue) => "value-state",
+            Self::ScalarValue(ReactiveKind::StateValue) => "scalar-value-state",
             Self::Value(ReactiveKind::PropsValue) => "value-props",
             Self::Value(ReactiveKind::SlotsValue) => "value-slots",
+            Self::ScalarValue(_) => "unknown",
             Self::RefCollection => "ref-collection",
             Self::SignalTuple => "signal-tuple",
             Self::StateTuple => "state-tuple",
+            Self::ScalarStateTuple => "scalar-state-tuple",
         }
     }
 
@@ -73,6 +81,7 @@ impl Binding {
             "factory-i18n" => Self::Factory(FactoryKind::I18n),
             "composer" => Self::Composer,
             "scalar-function" => Self::ScalarFunction,
+            "factory-scalar-ref" => Self::Factory(FactoryKind::Ref),
             "factory-ref" => Self::Factory(FactoryKind::RefLike),
             "factory-computed" => Self::Factory(FactoryKind::Computed),
             "factory-to-refs" => Self::Factory(FactoryKind::ToRefs),
@@ -80,16 +89,19 @@ impl Binding {
             "factory-object" => Self::Factory(FactoryKind::ObjectValue),
             "factory-use-state" => Self::Factory(FactoryKind::UseState),
             "value-ref" => Self::Value(ReactiveKind::RefLike),
+            "scalar-value-ref" => Self::ScalarValue(ReactiveKind::RefLike),
             "value-computed" => Self::Value(ReactiveKind::ComputedValue),
             "value-renderable-ref" => Self::Value(ReactiveKind::RenderableRefLike),
             "value-signal" => Self::Value(ReactiveKind::Signal),
             "value-object" => Self::Value(ReactiveKind::ObjectValue),
             "value-state" => Self::Value(ReactiveKind::StateValue),
+            "scalar-value-state" => Self::ScalarValue(ReactiveKind::StateValue),
             "value-props" => Self::Value(ReactiveKind::PropsValue),
             "value-slots" => Self::Value(ReactiveKind::SlotsValue),
             "ref-collection" => Self::RefCollection,
             "signal-tuple" => Self::SignalTuple,
             "state-tuple" => Self::StateTuple,
+            "scalar-state-tuple" => Self::ScalarStateTuple,
             _ => return None,
         })
     }
@@ -125,9 +137,16 @@ pub(crate) fn has_binding(scopes: &[HashSet<String>], name: &str) -> bool {
 
 pub(crate) fn reactive_kind(scopes: &[HashSet<String>], name: &str) -> Option<ReactiveKind> {
     match resolve_binding(scopes, name) {
-        Some(Binding::Value(kind)) => Some(kind),
+        Some(Binding::Value(kind) | Binding::ScalarValue(kind)) => Some(kind),
         _ => None,
     }
+}
+
+pub(crate) fn is_proven_scalar_ref(scopes: &[HashSet<String>], name: &str) -> bool {
+    matches!(
+        resolve_binding(scopes, name),
+        Some(Binding::ScalarValue(ReactiveKind::RefLike | ReactiveKind::StateValue))
+    )
 }
 
 pub(crate) fn reactive_member_is_scalar(scopes: &[HashSet<String>], member: &MemberExpr) -> bool {
@@ -145,10 +164,7 @@ pub(crate) fn reactive_member_is_scalar(scopes: &[HashSet<String>], member: &Mem
     match crate::utils::unwrap_expr(&member.obj) {
         Expr::Ident(ident) => {
             matches!(&member.prop, MemberProp::Ident(property) if property.sym.as_ref() == "value")
-                && matches!(
-                    reactive_kind(scopes, ident.sym.as_ref()),
-                    Some(ReactiveKind::RefLike | ReactiveKind::StateValue)
-                )
+                && is_proven_scalar_ref(scopes, ident.sym.as_ref())
         }
         Expr::Call(call) => {
             let Callee::Expr(callee) = &call.callee else { return false };
@@ -190,7 +206,8 @@ pub(crate) fn scalar_call_result(scopes: &[HashSet<String>], call: &CallExpr) ->
 
 fn factory_kind(imported: &str) -> Option<FactoryKind> {
     Some(match imported {
-        "ref" | "shallowRef" | "customRef" | "toRef" => FactoryKind::RefLike,
+        "ref" | "shallowRef" => FactoryKind::Ref,
+        "customRef" | "toRef" => FactoryKind::RefLike,
         "computed" => FactoryKind::Computed,
         "toRefs" => FactoryKind::ToRefs,
         "signal" | "_$compiledSignal" => FactoryKind::Signal,
@@ -205,6 +222,7 @@ fn factory_kind(imported: &str) -> Option<FactoryKind> {
 fn factory_result(factory: FactoryKind) -> Binding {
     match factory {
         FactoryKind::I18n => Binding::Composer,
+        FactoryKind::Ref => Binding::Value(ReactiveKind::RenderableRefLike),
         FactoryKind::RefLike => Binding::Value(ReactiveKind::RefLike),
         FactoryKind::Computed => Binding::Value(ReactiveKind::RenderableRefLike),
         FactoryKind::ToRefs => Binding::RefCollection,
@@ -296,9 +314,48 @@ impl<'a> ScopeBuilder<'a> {
             Some(Binding::Factory(FactoryKind::UseState)) if use_state_signal_kind(call) => {
                 Binding::SignalTuple
             }
+            Some(Binding::Factory(FactoryKind::UseState)) => self.use_state_result(call),
+            Some(Binding::Factory(FactoryKind::Ref)) => self.ref_result(call),
+            Some(Binding::Factory(FactoryKind::Signal)) => self.signal_result(call),
             Some(Binding::Factory(FactoryKind::Computed)) => self.computed_result(call),
             Some(Binding::Factory(factory)) => factory_result(factory),
             _ => Binding::Unknown,
+        }
+    }
+
+    fn ref_result(&self, call: &CallExpr) -> Binding {
+        let Some(first) = call.args.first() else {
+            return Binding::Value(ReactiveKind::RenderableRefLike);
+        };
+        if first.spread.is_none() && self.expr_is_proven_non_nullish_scalar(first.expr.as_ref()) {
+            Binding::ScalarValue(ReactiveKind::RefLike)
+        } else {
+            Binding::Value(ReactiveKind::RenderableRefLike)
+        }
+    }
+
+    fn signal_result(&self, call: &CallExpr) -> Binding {
+        if let Some(first) = call.args.first()
+            && first.spread.is_none()
+            && (matches!(
+                crate::utils::unwrap_expr(first.expr.as_ref()),
+                Expr::JSXElement(_) | Expr::JSXFragment(_)
+            ) || self.expr_has_renderable_source(first.expr.as_ref()))
+        {
+            Binding::Value(ReactiveKind::RenderableRefLike)
+        } else {
+            Binding::Value(ReactiveKind::Signal)
+        }
+    }
+
+    fn use_state_result(&self, call: &CallExpr) -> Binding {
+        let Some(first) = call.args.first() else {
+            return Binding::StateTuple;
+        };
+        if first.spread.is_none() && self.expr_is_proven_non_nullish_scalar(first.expr.as_ref()) {
+            Binding::ScalarStateTuple
+        } else {
+            Binding::StateTuple
         }
     }
 
@@ -327,7 +384,7 @@ impl<'a> ScopeBuilder<'a> {
             _ => None,
         };
         if value.is_some_and(|value| self.expr_is_proven_scalar(value)) {
-            Binding::Value(ReactiveKind::RefLike)
+            Binding::ScalarValue(ReactiveKind::RefLike)
         } else if value.is_some_and(|value| self.expr_has_renderable_source(value)) {
             Binding::Value(ReactiveKind::RenderableRefLike)
         } else {
@@ -365,6 +422,14 @@ impl<'a> ScopeBuilder<'a> {
         source.found
     }
 
+    fn expr_is_proven_non_nullish_scalar(&self, expr: &Expr) -> bool {
+        match crate::utils::unwrap_expr(expr) {
+            Expr::Lit(Lit::Null(_)) => false,
+            Expr::Ident(ident) if ident.sym.as_ref() == "undefined" => false,
+            _ => self.expr_is_proven_scalar(expr),
+        }
+    }
+
     fn expr_is_proven_scalar(&self, expr: &Expr) -> bool {
         match crate::utils::unwrap_expr(expr) {
             Expr::Lit(Lit::Str(_) | Lit::Bool(_) | Lit::Null(_) | Lit::Num(_) | Lit::BigInt(_)) => {
@@ -374,7 +439,10 @@ impl<'a> ScopeBuilder<'a> {
                 ident.sym.as_ref() == "undefined"
                     || matches!(
                         self.resolve(ident.sym.as_ref()),
-                        Some(Binding::Value(ReactiveKind::RefLike | ReactiveKind::Signal))
+                        Some(
+                            Binding::ScalarValue(ReactiveKind::RefLike)
+                                | Binding::Value(ReactiveKind::Signal)
+                        )
                     )
             }
             Expr::Member(member) => {
@@ -387,7 +455,7 @@ impl<'a> ScopeBuilder<'a> {
                         if property.sym.as_ref() == "value"
                             && matches!(
                                 self.resolve(ident.sym.as_ref()),
-                                Some(Binding::Value(
+                                Some(Binding::ScalarValue(
                                     ReactiveKind::RefLike | ReactiveKind::StateValue
                                 ))
                             )
@@ -428,9 +496,10 @@ impl<'a> ScopeBuilder<'a> {
                         Expr::Ident(ident)
                             if matches!(
                                 self.resolve(ident.sym.as_ref()),
-                                Some(Binding::Value(
-                                    ReactiveKind::Signal | ReactiveKind::RefLike
-                                ))
+                                Some(
+                                    Binding::Value(ReactiveKind::Signal)
+                                        | Binding::ScalarValue(ReactiveKind::RefLike)
+                                )
                             )
                     )
             }
@@ -446,6 +515,8 @@ impl<'a> ScopeBuilder<'a> {
                     let Some(element) = element else { continue };
                     let element_value = if index == 0 && value == Binding::SignalTuple {
                         Binding::Value(ReactiveKind::Signal)
+                    } else if index == 0 && value == Binding::ScalarStateTuple {
+                        Binding::ScalarValue(ReactiveKind::StateValue)
                     } else if index == 0 && value == Binding::StateTuple {
                         Binding::Value(ReactiveKind::StateValue)
                     } else {
@@ -563,6 +634,7 @@ impl<'a> ScopeBuilder<'a> {
                 nested.bindings.insert(name, Binding::Unknown);
             }
         }
+        nested.downgrade_non_scalar_value_writes(&block.stmts);
         let returned = block.stmts.iter().rev().find_map(|stmt| match stmt {
             Stmt::Return(ReturnStmt { arg: Some(expr), .. }) => {
                 match crate::utils::unwrap_expr(expr.as_ref()) {
@@ -613,6 +685,25 @@ impl<'a> ScopeBuilder<'a> {
                 ObjectPatProp::Rest(property) => {
                     self.bind_pat(property.arg.as_ref(), Binding::Unknown)
                 }
+            }
+        }
+    }
+
+    fn downgrade_non_scalar_value_writes<T>(&mut self, nodes: &T)
+    where
+        T: VisitWith<ValueWriteCollector>,
+    {
+        let mut collector = ValueWriteCollector::default();
+        nodes.visit_with(&mut collector);
+        for (name, rhs) in collector.writes {
+            if self.expr_is_proven_scalar(&rhs) {
+                continue;
+            }
+            if matches!(
+                self.resolve(&name),
+                Some(Binding::ScalarValue(ReactiveKind::RefLike | ReactiveKind::StateValue))
+            ) {
+                self.bindings.insert(name, Binding::Value(ReactiveKind::RenderableRefLike));
             }
         }
     }
@@ -720,6 +811,7 @@ pub(crate) fn collect_module_scope(module: &Module, outer: &[HashSet<String>]) -
             _ => {}
         }
     }
+    builder.downgrade_non_scalar_value_writes(&module.body);
     builder.finish(collect_assigned_names(&module.body))
 }
 
@@ -759,8 +851,21 @@ pub(crate) fn collect_stmt_scope<'a>(
         }
     }
     let mut assigned = AssignedIdentCollector::default();
+    let mut writes = ValueWriteCollector::default();
     for stmt in stmts {
         stmt.visit_with(&mut assigned);
+        stmt.visit_with(&mut writes);
+    }
+    for (name, rhs) in writes.writes {
+        if builder.expr_is_proven_scalar(&rhs) {
+            continue;
+        }
+        if matches!(
+            builder.resolve(&name),
+            Some(Binding::ScalarValue(ReactiveKind::RefLike | ReactiveKind::StateValue))
+        ) {
+            builder.bindings.insert(name, Binding::Value(ReactiveKind::RenderableRefLike));
+        }
     }
     builder.finish(assigned.names)
 }
@@ -823,4 +928,23 @@ where
     let mut collector = AssignedIdentCollector::default();
     nodes.visit_with(&mut collector);
     collector.names
+}
+
+#[derive(Default)]
+struct ValueWriteCollector {
+    writes: Vec<(String, Expr)>,
+}
+
+impl Visit for ValueWriteCollector {
+    fn visit_assign_expr(&mut self, assign: &AssignExpr) {
+        if assign.op == AssignOp::Assign
+            && let AssignTarget::Simple(SimpleAssignTarget::Member(member)) = &assign.left
+            && let MemberProp::Ident(prop) = &member.prop
+            && prop.sym.as_ref() == "value"
+            && let Expr::Ident(ident) = crate::utils::unwrap_expr(&member.obj)
+        {
+            self.writes.push((ident.sym.to_string(), (*assign.right).clone()));
+        }
+        assign.visit_children_with(self);
+    }
 }

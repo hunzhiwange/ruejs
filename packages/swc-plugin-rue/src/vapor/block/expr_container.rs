@@ -65,10 +65,11 @@ fn reactive_signal_get_is_scalar(vt: &VaporTransform, call: &CallExpr) -> bool {
     let Expr::Ident(signal) = unwrap_expr(member.obj.as_ref()) else {
         return false;
     };
-    matches!(
-        vt.reactive_kind(signal.sym.as_ref()),
-        Some(ReactiveKind::Signal | ReactiveKind::RefLike)
-    )
+    vt.reactive_kind(signal.sym.as_ref()) == Some(ReactiveKind::Signal)
+        || crate::reactive_provenance::is_proven_scalar_ref(
+            &vt.plain_local_scopes,
+            signal.sym.as_ref(),
+        )
 }
 
 fn is_reactive_scalar_accessor_call(
@@ -103,8 +104,10 @@ pub(crate) fn is_compiled_reactive_scalar_expr(
         Expr::Lit(Lit::Str(_) | Lit::Bool(_) | Lit::Null(_) | Lit::Num(_) | Lit::BigInt(_)) => true,
         Expr::Ident(ident) => {
             ident.sym.as_ref() == "undefined"
-                || vt.reactive_kind(ident.sym.as_ref())
-                    == Some(crate::reactive_provenance::ReactiveKind::RefLike)
+                || crate::reactive_provenance::is_proven_scalar_ref(
+                    &vt.plain_local_scopes,
+                    ident.sym.as_ref(),
+                )
         }
         Expr::Member(member) => {
             let renderable_names = vt.current_renderable_local_names();
@@ -286,7 +289,10 @@ pub(crate) fn is_compiled_text_value(vt: &VaporTransform, expr: &Expr) -> bool {
         fn visit_ident(&mut self, ident: &Ident) {
             self.found |= ident.sym.starts_with("_$rueCompiledProp")
                 || ident.sym.starts_with("_$rueCompiledSlot")
-                || self.vt.reactive_kind(ident.sym.as_ref()) == Some(ReactiveKind::PropsValue);
+                || matches!(
+                    self.vt.reactive_kind(ident.sym.as_ref()),
+                    Some(ReactiveKind::PropsValue | ReactiveKind::RenderableRefLike)
+                );
         }
         fn visit_call_expr(&mut self, call: &CallExpr) {
             self.found |= crate::compiled_component::is_static_prop_get_call(call)
