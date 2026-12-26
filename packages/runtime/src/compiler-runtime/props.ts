@@ -55,16 +55,77 @@ const sameKeys = (
 ): boolean =>
   previous.length === next.length && previous.every((key, index) => Object.is(key, next[index]))
 
+const COMPILED_SLOT_BLOCK_HEADER_RE =
+  /^(?:\(\s*([$\w]+)\s*,\s*[$\w]+\s*,\s*([$\w]+)\s*\)\s*=>\s*\{|function\s*\(\s*([$\w]+)\s*,\s*[$\w]+\s*,\s*([$\w]+)\s*\)\s*\{)/
+const COMPILED_SLOT_RETURN_RE =
+  /^return\s+(?:([$\w]+)\s*==\s*null|null\s*==\s*([$\w]+))\s*\?\s*([$\w]+)\(\s*\)\s*:\s*[^;{}]+\(\s*([$\w]+)\s*,\s*([$\w]+)\s*,\s*([$\w]+)\s*\)\s*;?\s*\}$/
+const COMPILED_SLOT_DIRECT_ARROW_RE =
+  /^\(\s*([$\w]+)\s*,\s*[$\w]+\s*,\s*([$\w]+)\s*\)\s*=>\s*(?:_\$mountCompiledSlotFactory|\(\s*0\s*,\s*[$\w]+\._\$mountCompiledSlotFactory\s*\))\s*\(\s*([$\w]+)\s*,\s*([$\w]+)\s*,/
+
+const compiledSlotSourceCache = new WeakMap<Function, string | null>()
+
+const isCompiledSlotFactorySource = (source: string): boolean => {
+  const directMatch = COMPILED_SLOT_DIRECT_ARROW_RE.exec(source)
+  if (directMatch) {
+    return directMatch[3] === directMatch[1] && directMatch[4] === directMatch[2]
+  }
+  const headerMatch = COMPILED_SLOT_BLOCK_HEADER_RE.exec(source)
+  if (!headerMatch) return false
+  const lastReturn = source.lastIndexOf('return')
+  if (lastReturn === -1 || (lastReturn > 0 && /[$\w]/.test(source[lastReturn - 1]!))) {
+    return false
+  }
+  const returnMatch = COMPILED_SLOT_RETURN_RE.exec(source.slice(lastReturn))
+  if (!returnMatch) return false
+  const target = headerMatch[1] ?? headerMatch[3]
+  const owner = headerMatch[2] ?? headerMatch[4]
+  const tested = returnMatch[1] ?? returnMatch[2]
+  const create = returnMatch[3]
+  return (
+    tested === target &&
+    returnMatch[4] === target &&
+    returnMatch[5] === owner &&
+    returnMatch[6] === create
+  )
+}
+
+const getCompiledSlotFactorySource = (fn: Function): string | null => {
+  if (compiledSlotSourceCache.has(fn)) return compiledSlotSourceCache.get(fn) ?? null
+  let source: string | null = null
+  try {
+    const raw = Function.prototype.toString.call(fn)
+    if (isCompiledSlotFactorySource(raw)) source = raw
+  } catch {
+    source = null
+  }
+  compiledSlotSourceCache.set(fn, source)
+  return source
+}
+
+const sameCompiledChildrenFactory = (previous: unknown, next: unknown): boolean => {
+  if (
+    typeof previous !== 'function' ||
+    typeof next !== 'function' ||
+    previous.length !== 3 ||
+    next.length !== 3
+  ) {
+    return false
+  }
+  const previousSource = getCompiledSlotFactorySource(previous)
+  if (previousSource === null) return false
+  try {
+    return previousSource === Function.prototype.toString.call(next)
+  } catch {
+    return false
+  }
+}
+
 const samePropValue = (key: CompiledPropKey, previous: unknown, next: unknown): boolean =>
   sameCompiledValue(previous, next) ||
   // Compiled default slots close over their reactive reads. Re-evaluating a component's props
-  // creates a fresh wrapper function, but replacing the mounted slot would throw away keyed
-  // children, focus, and local state even though the slot's reactive shape has not changed.
-  (key === 'children' &&
-    typeof previous === 'function' &&
-    typeof next === 'function' &&
-    previous.length === 3 &&
-    next.length === 3) ||
+  // creates a fresh wrapper function, so skip updates only when both values are verified
+  // equivalent compiler-generated slot wrappers rather than arbitrary 3-arg functions.
+  (key === 'children' && sameCompiledChildrenFactory(previous, next)) ||
   (key === 'children' &&
     Array.isArray(previous) &&
     Array.isArray(next) &&

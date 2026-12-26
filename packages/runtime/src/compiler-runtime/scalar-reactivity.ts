@@ -1,5 +1,8 @@
 import { place } from './block-position'
-type Subscription = (() => void) & { dependencies: Set<Set<Subscription>> }
+type Subscription = (() => void) & {
+  dependencies: Set<Set<Subscription>>
+  disposed: boolean
+}
 type Subscriber = Subscription
 import { signal as kernelSignal, type SignalOptions } from '../runtime-core/compiled'
 let activeSubscriber: Subscription | undefined
@@ -9,12 +12,18 @@ const bridge = globalThis as typeof globalThis & {
   __rue_s_has__?: (source: object) => boolean
   __rue_su__?: <T>(callback: () => T) => T
 }
+const clearSubscriberDependencies = (subscriber: Subscription): void => {
+  for (const dependency of subscriber.dependencies) dependency.delete(subscriber)
+  subscriber.dependencies.clear()
+}
 const notify = (subscribers?: Set<Subscription>) => {
   if (!subscribers) return
-  for (const subscriber of Array.from(subscribers)) subscriber()
+  for (const subscriber of Array.from(subscribers)) {
+    if (!subscriber.disposed && subscribers.has(subscriber)) subscriber()
+  }
 }
 const track = (subscribers: Set<Subscription>) => {
-  if (!activeSubscriber) return false
+  if (!activeSubscriber || activeSubscriber.disposed) return false
   subscribers.add(activeSubscriber)
   activeSubscriber.dependencies.add(subscribers)
   return true
@@ -24,7 +33,7 @@ bridge.__rue_s__ = (source, trigger) => {
     notify(bridged.get(source))
     return false
   }
-  if (!activeSubscriber) return false
+  if (!activeSubscriber || activeSubscriber.disposed) return false
   let subscribers = bridged.get(source)
   if (!subscribers) bridged.set(source, (subscribers = new Set()))
   return track(subscribers)
@@ -40,14 +49,15 @@ bridge.__rue_su__ = <T>(callback: () => T): T => {
   }
 }
 const runScalarSubscriber = (subscriber: Subscription, callback: () => void): void => {
-  for (const dependency of subscriber.dependencies) dependency.delete(subscriber)
-  subscriber.dependencies.clear()
+  if (subscriber.disposed) return
+  clearSubscriberDependencies(subscriber)
   const saved = activeSubscriber
   activeSubscriber = subscriber
   try {
     callback()
   } finally {
     activeSubscriber = saved
+    if (subscriber.disposed) clearSubscriberDependencies(subscriber)
   }
 }
 let activeCleanups: Array<() => void> | undefined
@@ -92,18 +102,20 @@ export const _$compiledBridgeSignal = <T>(initial: T, options?: SignalOptions<T>
 export const _$compiledScalarText = (node: { textContent: string | null }, read: () => unknown) => {
   let previous: string | undefined
   const update = (() => {
-    for (const dependency of update.dependencies) dependency.delete(update)
-    update.dependencies.clear()
+    if (update.disposed) return
     runScalarSubscriber(update, () => {
       const raw = read()
+      if (update.disposed) return
       const next = raw == null || typeof raw === 'boolean' ? '' : String(raw)
       if (!Object.is(previous, next)) node.textContent = previous = next
     })
   }) as Subscription
   update.dependencies = new Set()
+  update.disposed = false
   const dispose = () => {
-    for (const dependency of update.dependencies) dependency.delete(update)
-    update.dependencies.clear()
+    if (update.disposed) return
+    update.disposed = true
+    clearSubscriberDependencies(update)
   }
   activeCleanups?.push(dispose)
   try {
@@ -116,16 +128,17 @@ export const _$compiledScalarText = (node: { textContent: string | null }, read:
 
 export const _$compiledScalarEffect = (callback: () => unknown) => {
   const run = (() => {
-    for (const dependency of run.dependencies) dependency.delete(run)
-    run.dependencies.clear()
+    if (run.disposed) return
     runScalarSubscriber(run, () => {
       callback()
     })
   }) as Subscription
   run.dependencies = new Set()
+  run.disposed = false
   const dispose = () => {
-    for (const dependency of run.dependencies) dependency.delete(run)
-    run.dependencies.clear()
+    if (run.disposed) return
+    run.disposed = true
+    clearSubscriberDependencies(run)
   }
   activeCleanups?.push(dispose)
   try {
