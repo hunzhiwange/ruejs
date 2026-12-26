@@ -1,5 +1,5 @@
-import { effect, onOwnerCleanup } from './runtime-core/compiled'
-import { cleanupDOMPropLifecycle, patchDOMProps } from './dom/props'
+import { effect, onOwnerCleanup, untrack } from './runtime-core/compiled'
+import { applyDOMRef, cleanupDOMPropLifecycle, patchDOMProps } from './dom/props'
 
 type SpreadValue = Record<string, unknown> | null | undefined
 
@@ -99,8 +99,31 @@ type CompiledSpreadEntry = {
 }
 
 type CompiledSpreadState = {
+  binding?: { target: unknown; release?: () => void }
   entries: CompiledSpreadEntry[]
   merged: Record<string, unknown>
+}
+
+const updateSpreadRef = (element: Element, state: CompiledSpreadState, target: unknown) => {
+  const previous = state.binding
+  if (Object.is(previous?.target, target)) return
+  const binding: CompiledSpreadState['binding'] = target == null ? undefined : { target }
+  state.binding = binding
+  untrack(() => {
+    try {
+      previous?.release?.()
+      if (!binding || state.binding !== binding) return
+      const cleanup = applyDOMRef(target, element)
+      const release =
+        typeof cleanup === 'function' ? () => cleanup() : () => applyDOMRef(target, null)
+      // A user callback can synchronously dispose or replace its own binding.
+      if (state.binding === binding) binding.release = release
+      else release()
+    } catch (error) {
+      if (state.binding === binding) state.binding = undefined
+      throw error
+    }
+  })
 }
 
 const compiledSpreadStates = new WeakMap<Element, CompiledSpreadState>()
@@ -182,8 +205,11 @@ export const _$compiledSpreadAttributes = (
 
   const sync = () => {
     const merged = mergeCompiledSpreadEntries(state!.entries)
+    const ref = merged.ref
+    if ('ref' in merged) delete merged.ref
     patchDOMProps(element, merged, state!.merged)
     state!.merged = merged
+    updateSpreadRef(element, state!, ref)
   }
 
   const apply = () => {
@@ -191,10 +217,12 @@ export const _$compiledSpreadAttributes = (
     entry.values = collectNormalizedSpread(source, excludedKeys, base)
     sync()
   }
-  const stop = effect(apply)
+  let stop: ReturnType<typeof effect> | undefined
+  let disposed = false
 
   onOwnerCleanup(() => {
-    stop.dispose()
+    disposed = true
+    stop?.dispose()
     const index = state!.entries.indexOf(entry)
     if (index !== -1) state!.entries.splice(index, 1)
     if (state!.entries.length === 0) {
@@ -202,9 +230,12 @@ export const _$compiledSpreadAttributes = (
         cleanupDOMPropLifecycle(element, key, value)
       }
       compiledSpreadStates.delete(element)
+      updateSpreadRef(element, state!, undefined)
       return
     }
     sync()
   })
+  stop = effect(apply)
+  if (disposed) stop.dispose()
   return apply
 }

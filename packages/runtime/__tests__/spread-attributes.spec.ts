@@ -10,6 +10,9 @@ import {
   setDOMInnerHTML,
   setDOMStyle,
 } from '../src/dom/props'
+import { shallowRef } from '../src/compiler-runtime/hooks'
+import { createOwner, disposeOwner, runWithOwner } from '../src/runtime-core/compiled'
+import { nextTick } from '../src/runtime-core/reactive.browser'
 import { flush } from './page-test-utils'
 
 const clientProps = createDOMPropsCore({
@@ -279,6 +282,95 @@ describe('spreadAttributes', () => {
 
     expect(el.getAttribute('title')).toBe('explicit')
     expect(el.getAttribute('data-phase')).toBe('two')
+  })
+
+  it('tracks spread attributes independently of ref callbacks and their cleanups', async () => {
+    const el = document.createElement('input')
+    const owner = createOwner()
+    const noise = shallowRef(0)
+    const phase = shallowRef(0)
+    const calls: unknown[] = []
+    const first = (node: Element | null) => {
+      calls.push(node)
+      void noise.value
+      return () => {
+        calls.push('cleanup')
+        void noise.value
+      }
+    }
+    const second = (node: Element | null) => calls.push(node)
+    const read = vi.fn(() => ({
+      ref: phase.value < 2 ? first : second,
+      class: String(phase.value),
+      ...(phase.value === 0 ? { name: 'user' } : {}),
+    }))
+    runWithOwner(owner, () => _$compiledSpreadAttributes(el, read))
+    noise.value++
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(1)
+    phase.value++
+    await nextTick()
+    expect(el.className).toBe('1')
+    expect(el.hasAttribute('name')).toBe(false)
+    expect(calls).toEqual([el])
+    phase.value++
+    await nextTick()
+    expect(calls).toEqual([el, 'cleanup', el])
+    noise.value++
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(3)
+    disposeOwner(owner)
+    disposeOwner(owner)
+    expect(calls).toEqual([el, 'cleanup', el, null])
+  })
+
+  it('restores the earlier object ref when an overriding spread is disposed', () => {
+    const el = document.createElement('div')
+    const base = createOwner()
+    const overlay = createOwner()
+    const ref = { current: null as Element | null }
+    const cleanup = vi.fn(() => expect(ref.current).toBeNull())
+    runWithOwner(base, () => _$compiledSpreadAttributes(el, { ref }))
+    expect(ref.current).toBe(el)
+    runWithOwner(overlay, () => _$compiledSpreadAttributes(el, { ref: () => cleanup }))
+    expect(ref.current).toBeNull()
+    disposeOwner(overlay)
+    expect(cleanup).toHaveBeenCalledOnce()
+    expect(ref.current).toBe(el)
+    disposeOwner(base)
+    expect(ref.current).toBeNull()
+  })
+
+  it('releases a ref when the initial callback disposes its owner', () => {
+    const owner = createOwner()
+    const cleanup = vi.fn()
+    runWithOwner(owner, () =>
+      _$compiledSpreadAttributes(document.createElement('div'), {
+        ref: () => {
+          disposeOwner(owner)
+          return cleanup
+        },
+      }),
+    )
+    expect(cleanup).toHaveBeenCalledOnce()
+  })
+
+  it('propagates a throwing cleanup without repeating it on retry or disposal', () => {
+    const el = document.createElement('div')
+    const owner = createOwner()
+    const cleanup = vi.fn(() => {
+      throw new Error('release')
+    })
+    let ref: (node: Element | null) => unknown = () => cleanup
+    const apply = runWithOwner(owner, () => _$compiledSpreadAttributes(el, () => ({ ref })))!
+    const next = vi.fn()
+    ref = next
+    expect(apply).toThrow('release')
+    expect(next).not.toHaveBeenCalled()
+    apply()
+    disposeOwner(owner)
+    expect(next.mock.calls).toEqual([[el], [null]])
+    expect(cleanup).toHaveBeenCalledOnce()
   })
 
   it('preserves later compiled spread precedence across reactive updates', () => {

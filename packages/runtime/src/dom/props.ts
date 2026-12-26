@@ -126,12 +126,13 @@ const notifyCustomElementPropertyChanged = (element: Element) => {
   if (typeof sync === 'function') sync.call(element)
 }
 
-export const applyDOMRef = (ref: unknown, value: Element | null): void => {
-  if (typeof ref === 'function') ref(value)
-  else if (ref && typeof ref === 'object') {
+export const applyDOMRef = (ref: unknown, value: Element | null): unknown => {
+  if (typeof ref === 'function') return ref(value)
+  if (ref && typeof ref === 'object') {
     if ('current' in ref) (ref as { current: unknown }).current = value
     else if ('value' in ref) (ref as { value: unknown }).value = value
   }
+  return undefined
 }
 
 // HTML pattern values are compiled with the `v` flag by modern browsers. Under

@@ -187,7 +187,7 @@ const ListWithRefs: FC = () => {
 
 ## 函数式引用 {#function-refs}
 
-除了把 `ref` 绑定到 `useRef()` 返回的对象，`ref` 属性也可以直接绑定到一个函数。该函数会在挂载和更新时收到元素引用，在卸载时再次以 `null` 调用：
+除了把 `ref` 绑定到 `useRef()` 返回的对象，`ref` 属性也可以直接绑定到一个函数。直接绑定、通过属性展开传入以及水合时，函数 ref 都会在绑定时收到 DOM 元素。更新其他属性时，同一个 ref 会继续持有该元素。
 
 ```tsx
 const elementRef = useRef<HTMLInputElement>()
@@ -205,7 +205,20 @@ return (
 
 ### 清理函数 {#cleanup-function}
 
-函数 ref 的返回值不会被运行时使用。若要在元素卸载时清理，请在回调收到 `null` 时处理：
+元素卸载、移除 ref 或换用另一个 ref 时，Rue 会先释放旧绑定。如果绑定时返回了清理函数，Rue 会调用它一次；否则，原回调会收到 `null`。例如，下面的清理函数会停止观察该元素：
+
+```tsx
+const observe = (el: Element | null) => {
+  if (!el) return
+  const observer = new ResizeObserver(entries => console.log(entries[0].contentRect))
+  observer.observe(el)
+  return () => observer.disconnect()
+}
+
+return <section {...{ ref: observe }} />
+```
+
+列表中的每一项也可以用接收 `null` 的回调维护自己的记录：
 
 ```tsx
 const ItemList: FC = () => {
