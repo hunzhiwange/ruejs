@@ -9,6 +9,8 @@ import {
   renderEffect as effect,
   getCurrentOwner,
   onOwnerCleanup,
+  isOwnerDeactivated,
+  registerOwnerLifecycle,
   runWithOwner,
   untrack,
   runOwnerLifecycle,
@@ -147,7 +149,7 @@ const trackClaimWork = (context: SuspenseClaimContext, work: Promise<void>) => {
 }
 
 const trackClaimPlan = (
-  context: ClaimContext,
+  context: SuspenseClaimContext,
   owner: CompiledOwner,
   plan: Promise<ClaimPlan>,
   execute: (plan: ClaimPlan) => void,
@@ -166,7 +168,9 @@ const trackClaimPlan = (
       capture(error)
     } catch (uncaught) {
       const root: ClaimErrorState = context.root
-      ;(root.reported ??= new Set()).add(uncaught)
+      if (!context.trackSuspense || !isOwnerDeactivated(owner)) {
+        ;(root.reported ??= new Set()).add(uncaught)
+      }
       throw uncaught
     }
   }
@@ -315,15 +319,37 @@ export const _$claimSuspense = (
   let timer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
   let resolved = false
-  let cycle: { count: number; resolve(): void; reject(error: unknown): void } | undefined
+  let cycle: { count: number } | undefined
+  let waiter: { resolve(): void; reject(error: unknown): void } | undefined
+  let deactivated = isOwnerDeactivated(owner)
+  // The cached boundary still owns its dependencies. Only its visible cycle
+  // participates in the parent boundary or root's readiness.
+  const trackVisibleCycle = () => {
+    if (!cycle || waiter || deactivated) return
+    const settlement = new Promise<void>((resolve, reject) => {
+      waiter = { resolve, reject }
+    })
+    if (props.suspensible) trackClaimWork(context, settlement)
+    else context.root.track(settlement)
+  }
+  registerOwnerLifecycle('deactivated', () => {
+    deactivated = true
+    waiter?.resolve()
+    waiter = undefined
+  })
+  registerOwnerLifecycle('activated', () => {
+    deactivated = false
+    trackVisibleCycle()
+  })
 
   const clearTimer = () => {
     clearTimeout(timer)
     timer = undefined
   }
   const rejectCycle = (error: unknown) => {
-    const active = cycle
-    if (!active) return
+    if (!cycle) return
+    const visible = waiter
+    waiter = undefined
     cycle = undefined
     clearTimer()
     try {
@@ -331,10 +357,11 @@ export const _$claimSuspense = (
       fallback = undefined
       props.onReject?.(error)
     } catch (callbackError) {
-      active.reject(callbackError)
+      if (visible) visible.reject(callbackError)
+      else captureClaimError(callbackError, owner)
       return
     }
-    active.reject(error)
+    visible?.reject(error)
   }
   const showFallback = () => {
     if (!content || disposed || !cycle || fallback) return
@@ -358,11 +385,8 @@ export const _$claimSuspense = (
   const trackSuspense = (work: Promise<void>) => {
     const first = !cycle
     if (!cycle) {
-      const settlement = new Promise<void>((resolve, reject) => {
-        cycle = { count: 0, resolve, reject }
-      })
-      if (props.suspensible) trackClaimWork(context, settlement)
-      else context.root.track(settlement)
+      cycle = { count: 0 }
+      trackVisibleCycle()
     }
     const active = cycle!
     active.count++
@@ -376,13 +400,19 @@ export const _$claimSuspense = (
           moveContent(content!, outer.end.parentNode!, outer.end)
         }
         resolved = true
+        const visible = waiter
+        waiter = undefined
         cycle = undefined
-        props.onResolve?.()
-        active.resolve()
+        try {
+          props.onResolve?.()
+          visible?.resolve()
+        } catch (error) {
+          if (visible) visible.reject(error)
+          else captureClaimError(error, owner)
+        }
       })
       .catch(error => {
         if (active === cycle) rejectCycle(error)
-        else active.reject(error)
       })
     if (first) {
       props.onPending?.()
@@ -399,7 +429,8 @@ export const _$claimSuspense = (
   onOwnerCleanup(() => {
     disposed = true
     clearTimer()
-    cycle?.resolve()
+    waiter?.resolve()
+    waiter = undefined
     cycle = undefined
     if (fallback) disposeOwner(fallback.owner)
     if (content) disposeOwner(content.owner)
