@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { compileNodePlan } from '../../runtime/__tests__/node-plan-test-utils'
 import {
   decodeRuePayloadReadableStream,
@@ -257,3 +257,108 @@ it('drains frame-scheduled nested slot updates before committing preserved clien
     if (storage) storage.state.schedulingMode = priorMode
   }
 })
+
+it.each(['retry', 'unmount'])(
+  'keeps the live frame interactive during preparation and handles %s',
+  async action => {
+    const components = `export const Item = props => <button onClick={event => event.currentTarget.dataset.clicked = props.label}>{props.label}</button>
+    export const Extra = () => <b>extra</b>`
+    const server = compileNodePlan(
+      `import {createCompiledClientReference} from '@rue-js/runtime/server'
+    const Item = createCompiledClientReference('item', 'Item'), Extra = createCompiledClientReference('extra', 'Extra')
+    export {Item, Extra} from './components.js'
+    export {renderServerFrame} from '@rue-js/runtime/internal/ssr'
+    export const View = props => <main><h2>{props.label}</h2><Item label={props.label}/>{props.show ? <Extra/> : null}</main>`,
+      'server',
+      false,
+      { './components.js': components },
+    )
+    const browser = compileNodePlan(
+      components +
+        `
+    export {hydrateServerFrame} from '@rue-js/runtime/internal/hydrate'
+    export {getCurrentOwner, getOwnerParent} from '@rue-js/runtime/internal/reactive'`,
+      'hydrate',
+    )
+    const frame = (label: string, show: boolean) =>
+      server.renderServerFrame(server.View, {
+        props: { label, show },
+        resolve: (_key: string, name: string) => server[name],
+      })
+    const first = await frame('original', false)
+    const next = await frame('updated', true)
+    const host = document.createElement('div')
+    host.innerHTML = first.html
+    const heading = host.querySelector('h2')!
+    const button = host.querySelector('button')!
+    let owner: number
+    const item = (props: unknown) => {
+      owner = browser.getCurrentOwner()
+      return browser.Item(props)
+    }
+    let start!: () => void, release!: () => void, reject!: (error: Error) => void
+    const started = new Promise<void>(resolve => {
+      start = resolve
+    })
+    const gate = new Promise<void>((resolve, fail) => {
+      release = resolve
+      reject = fail
+    })
+    let extra: unknown = async (props: unknown) => {
+      const plan = browser.Extra(props)
+      start()
+      await gate
+      return plan
+    }
+    const root = await browser.hydrateServerFrame(host, first, (key: string) =>
+      key === 'item' ? item : extra,
+    )
+    const parentOwner = browser.getOwnerParent(owner!)
+    const assertOriginal = () => {
+      expect(host.querySelector('h2')).toBe(heading)
+      expect(host.querySelector('button')).toBe(button)
+      expect(host.textContent).toBe('originaloriginal')
+      expect(browser.getOwnerParent(owner!)).toBe(parentOwner)
+      delete button.dataset.clicked
+      button.click()
+      expect(button.dataset.clicked).toBe('original')
+    }
+    try {
+      const update = root.update(next)
+      await started
+      assertOriginal()
+      if (action === 'unmount') {
+        root.unmount()
+        host.textContent = 'new page'
+        release()
+        await update.catch(() => {})
+        expect(host.textContent).toBe('new page')
+        return
+      }
+      reject(new Error('deferred claim failed'))
+      await expect(update).rejects.toThrow('deferred claim failed')
+      assertOriginal()
+      extra = null
+      await expect(root.update(next)).rejects.toThrow('missing compiled client export')
+      assertOriginal()
+      extra = browser.Extra
+      const swap = vi.spyOn(host, 'replaceChildren').mockImplementationOnce(() => {
+        throw new Error('commit failed')
+      })
+      try {
+        await expect(root.update(next)).rejects.toThrow('commit failed')
+        assertOriginal()
+      } finally {
+        swap.mockRestore()
+      }
+      await root.update(next)
+      expect(host.textContent).toBe('updatedupdatedextra')
+      expect(host.querySelector('button')).toBe(button)
+      button.click()
+      expect(button.dataset.clicked).toBe('updated')
+    } finally {
+      release()
+      root.unmount()
+    }
+  },
+)

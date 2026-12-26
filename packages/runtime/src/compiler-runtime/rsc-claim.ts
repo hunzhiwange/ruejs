@@ -1,4 +1,5 @@
-import { getSharedReactiveRuntime } from '../runtime-core/reactive-kernel/shared-runtime'
+import { schedulerDrain } from '../runtime-core/reactive-kernel/scheduler-core'
+import { getSharedReactiveStorage } from '../runtime-core/reactive-kernel/shared-runtime'
 import {
   createOwner,
   runWithOwner,
@@ -86,13 +87,14 @@ export async function hydrateServerFrame(
   type Entry = { boundary: ClientBoundary; handle: ClaimRootHandle; start: Comment; end: Comment }
   let current: Entry[] = []
   let preserving = false
-  const slotOwners = new Map<string, CompiledOwner>()
+  let disposed = false
+  let slotOwners = new Map<string, CompiledOwner>()
   const slot =
-    (slotFrame: ServerFrame, boundaryId: string): ClaimPlan =>
+    (slotFrame: ServerFrame, boundaryId: string, owners = slotOwners): ClaimPlan =>
     context => {
       claimServerHTML(slotFrame.html)(context)
       const slotOwner = getCurrentOwner()
-      if (slotOwner !== undefined) slotOwners.set(boundaryId, slotOwner)
+      if (slotOwner !== undefined) owners.set(boundaryId, slotOwner)
       const children: Array<{ boundary: ClientBoundary; parent?: string }> = []
       const visit = (value: ServerFrame, parent?: string) => {
         for (const boundary of value.references) {
@@ -103,18 +105,19 @@ export async function hydrateServerFrame(
       visit(slotFrame)
       const childIds = new Set(children.map(({ boundary }) => boundary.id))
       onOwnerCleanup(() => {
-        if (slotOwners.get(boundaryId) === slotOwner) slotOwners.delete(boundaryId)
-        if (!preserving)
+        if (owners.get(boundaryId) === slotOwner) owners.delete(boundaryId)
+        if (!preserving && owners === slotOwners)
           for (const entry of [...current].reverse())
             if (childIds.has(entry.boundary.id)) entry.handle.unmount(false)
       })
-      if (context.claim || preserving || !children.length) return
+      if (context.claim || preserving || owners !== slotOwners || !children.length) return
       const parent = context.parent
       context.root.track(
         (async () => {
           const mounted = new Map<string, ClaimRootHandle>()
           for (const { boundary, parent: parentId } of children) {
             const component = await resolve(boundary.referenceKey, boundary.exportName)
+            if (disposed || owners !== slotOwners || owners.get(boundaryId) !== slotOwner) return
             if (typeof component !== 'function')
               throw new Error(
                 `Rue missing compiled client export ${boundary.referenceKey}#${boundary.exportName}`,
@@ -186,14 +189,13 @@ export async function hydrateServerFrame(
     disposeOwner(owner)
     throw error
   }
-  let disposed = false
   current = boundaries.map((boundary, index) => ({
     boundary,
     handle: handles[index]!,
     start: starts.get(boundary.id)!,
     end: ends.get(boundary.id)!,
   }))
-  const update = async (nextFrame: ServerFrame) => {
+  const update = async (nextFrame: ServerFrame): Promise<void> => {
     if (disposed) throw new Error('Rue cannot update an unmounted server frame')
     const nextBoundaries: ClientBoundary[] = []
     const nextParents = new Map<string, string>()
@@ -225,8 +227,8 @@ export async function hydrateServerFrame(
         ? new DOMParser().parseFromString(nextFrame.html, 'text/html').documentElement
         : document.createElement('div')
     if (container.tagName !== 'HTML') stage.innerHTML = nextFrame.html
-    const findBoundary = (id: string) => {
-      const scan = document.createTreeWalker(stage, 128)
+    const findBoundary = (id: string, scope: Element = stage) => {
+      const scan = document.createTreeWalker(scope, 128)
       let start: Comment | undefined, end: Comment | undefined
       while (scan.nextNode()) {
         const node = scan.currentNode as Comment
@@ -234,7 +236,12 @@ export async function hydrateServerFrame(
         if (node.data === `/r:b:rsc:${id}`) end = node
       }
       if (!start && !end) return null
-      if (!start || !end || start.parentNode !== end.parentNode)
+      if (
+        !start ||
+        !end ||
+        start.parentNode !== end.parentNode ||
+        !(start.compareDocumentPosition(end) & 4)
+      )
         throw new Error(`Rue missing server frame boundary ${id}`)
       return { start, end }
     }
@@ -244,123 +251,174 @@ export async function hydrateServerFrame(
       return range
     }
     for (const boundary of nextBoundaries) locate(boundary.id)
-    const candidates = current.map(entry => {
-      const nodes: Node[] = []
-      for (let node: Node | null = entry.start; node; node = node.nextSibling) {
-        nodes.push(node)
-        if (node === entry.end) break
-      }
-      return {
-        ...entry,
-        nodes,
-        originParent: entry.start.parentNode,
-        originNext: entry.end.nextSibling,
-        originStartData: entry.start.data,
-        originEndData: entry.end.data,
-        originOwner: getOwnerParent(entry.handle.owner),
-        used: false,
-      }
-    })
-    preserving = true
-    for (const entry of current) adoptOwner(entry.handle.owner, owner)
-    const moved: typeof candidates = []
-    const created: ClaimRootHandle[] = []
-    const reused = new Set<string>()
-    const skipped = new Set<string>()
-    const hasInactiveAncestor = (id: string): boolean => {
-      let parentId = nextParents.get(id)
-      while (parentId !== undefined) {
-        if (reused.has(parentId) || skipped.has(parentId)) return true
-        parentId = nextParents.get(parentId)
-      }
-      return false
+    const assertMounted = () => {
+      if (disposed) throw new Error('Rue cannot update an unmounted server frame')
     }
+    const nodesOf = (range: Pick<Entry, 'start' | 'end'>) => {
+      const nodes: Node[] = []
+      for (let node: Node | null = range.start; node; node = node.nextSibling) {
+        nodes.push(node)
+        if (node === range.end) break
+      }
+      return nodes
+    }
+    const transplant = (entry: Entry, range: Pick<Entry, 'start' | 'end'>, nodes: Node[]) => {
+      if (range.start === entry.start) return
+      const parent = range.start.parentNode!
+      for (const node of nodes) parent.insertBefore(node, range.start)
+      for (const node of nodesOf(range)) parent.removeChild(node)
+    }
+    const oldOwners = slotOwners
+    const nextOwners = new Map<string, CompiledOwner>()
+    const propsFor = (boundary: ClientBoundary, owners: typeof slotOwners) => ({
+      ...boundary.props,
+      ...(boundary.children ? { children: slot(boundary.children, boundary.id, owners) } : {}),
+    })
+    const candidates = current.filter(entry => !entry.handle.disposed)
+    const used = new Set<Entry>()
+    const planned = new Map<string, Entry>()
+    const created: ClaimRootHandle[] = []
+    const undo: Array<() => void> = []
+    const flush = () => schedulerDrain(getSharedReactiveStorage().scheduler)
     try {
-      const next: typeof current = []
-      for (let i = 0; i < nextBoundaries.length; i++) {
-        const boundary = nextBoundaries[i]!
-        let range = findBoundary(boundary.id)
-        if (!range) {
-          if (hasInactiveAncestor(boundary.id)) {
-            skipped.add(boundary.id)
-            continue
-          }
-          throw new Error(`Rue missing server frame boundary ${boundary.id}`)
-        }
+      for (const [i, boundary] of nextBoundaries.entries()) {
         const previous = candidates.find(
           entry =>
-            !entry.used &&
+            !used.has(entry) &&
             !entry.handle.disposed &&
             (entry.boundary.identity ?? entry.boundary.id) === (boundary.identity ?? boundary.id) &&
             entry.boundary.referenceKey === boundary.referenceKey &&
             entry.boundary.exportName === boundary.exportName,
         )
-        const props = {
-          ...boundary.props,
-          ...(boundary.children ? { children: slot(boundary.children, boundary.id) } : {}),
-        }
-        let handle: ClaimRootHandle
         if (previous) {
-          previous.used = true
-          reused.add(boundary.id)
-          moved.push(previous)
-          const parent = range.start.parentNode!
-          const after = range.end.nextSibling
-          for (let node: Node | null = range.start; node && node !== after; ) {
-            const following: Node | null = node.nextSibling
-            parent.removeChild(node)
-            node = following
+          used.add(previous)
+          planned.set(boundary.id, previous)
+          continue
+        }
+        const range = locate(boundary.id)
+        const parentId = nextParents.get(boundary.id) ?? ''
+        const handle = hydrateRange(range.start, range.end, nextComponents[i]!, {
+          props: propsFor(boundary, nextOwners),
+          actionState: {
+            scope: boundary.identity ?? boundary.id,
+            next: 0,
+            initial: boundary.actionStates,
+            states: [],
+          },
+          parentOwner: nextOwners.get(parentId) ?? planned.get(parentId)?.handle.owner ?? owner,
+        })
+        created.push(handle)
+        await handle.ready
+        assertMounted()
+        planned.set(boundary.id, { boundary, handle, ...range })
+      }
+
+      // Capture live positions after preparation: the visible page was still interactive.
+      assertMounted()
+      // A slot may have closed or reopened while an offline claim was pending.
+      const live = current.filter(entry => !entry.handle.disposed)
+      if (live.length !== candidates.length || live.some((entry, i) => entry !== candidates[i])) {
+        for (const handle of created.reverse()) handle.unmount(false)
+        return update(nextFrame)
+      }
+      preserving = true
+      const oldChildren = Array.from(container.childNodes)
+      const siblings = new Map<Node, ChildNode[]>()
+      for (const entry of live) {
+        const parent = entry.start.parentNode
+        if (parent && !siblings.has(parent)) siblings.set(parent, Array.from(parent.childNodes))
+      }
+      const origins = live.map(entry => ({
+        entry,
+        nodes: nodesOf(entry),
+        parent: entry.start.parentNode,
+        owner: getOwnerParent(entry.handle.owner),
+        start: entry.start.data,
+        end: entry.end.data,
+      }))
+      for (const origin of origins) {
+        adoptOwner(origin.entry.handle.owner, owner)
+      }
+      undo.push(() => {
+        for (const origin of origins) {
+          const { entry } = origin
+          entry.start.data = origin.start
+          entry.end.data = origin.end
+          // Restoring a parent's slot props may have rebuilt its child markers.
+          const range = findBoundary(entry.boundary.id, container)
+          if (range) transplant(entry, range, origin.nodes)
+          else if (origin.parent) {
+            const children = siblings.get(origin.parent)!
+            const before =
+              children
+                .slice(children.indexOf(entry.end) + 1)
+                .find(node => node.parentNode === origin.parent) ?? null
+            for (const node of origin.nodes) origin.parent.insertBefore(node, before)
           }
-          for (const node of previous.nodes) parent.insertBefore(node, after)
-          previous.start.data = `r:b:rsc:${boundary.id}`
-          previous.end.data = `/r:b:rsc:${boundary.id}`
-          range = { start: previous.start, end: previous.end }
-          handle = previous.handle
-          adoptOwner(handle.owner, slotOwners.get(nextParents.get(boundary.id) ?? '') ?? owner)
-          handle.updateProps(props)
-          await getSharedReactiveRuntime().nextTick()
-          await handle.ready
-        } else {
-          handle = hydrateRange(range.start, range.end, nextComponents[i]!, {
-            props,
-            actionState: {
-              scope: boundary.identity ?? boundary.id,
-              next: 0,
-              initial: boundary.actionStates,
-              states: [],
-            },
-            parentOwner:
-              slotOwners.get(nextParents.get(boundary.id) ?? '') ??
-              next.find(entry => entry.boundary.id === nextParents.get(boundary.id))?.handle
-                .owner ??
-              owner,
+          adoptOwner(
+            entry.handle.owner,
+            oldOwners.get(parents.get(entry.boundary.id) ?? '') ?? origin.owner,
+          )
+        }
+      })
+      const ranges = new Map(Array.from(planned.values(), entry => [entry, nodesOf(entry)]))
+      const next: Entry[] = []
+      const retained = new Set<ClaimRootHandle>()
+      const mayHideChildren = new Set<string>()
+      for (const boundary of nextBoundaries) {
+        const entry = planned.get(boundary.id)!
+        const range = findBoundary(boundary.id)
+        // A preserved client parent can have collapsed its server slot.
+        const parentId = nextParents.get(boundary.id) ?? ''
+        if (used.has(entry) || mayHideChildren.has(parentId)) mayHideChildren.add(boundary.id)
+        if (!range && mayHideChildren.has(parentId)) continue
+        if (!range) throw new Error(`Rue missing server frame boundary ${boundary.id}`)
+        transplant(entry, range, ranges.get(entry)!)
+        entry.start.data = `r:b:rsc:${boundary.id}`
+        entry.end.data = `/r:b:rsc:${boundary.id}`
+        adoptOwner(
+          entry.handle.owner,
+          nextOwners.get(parentId) ?? planned.get(parentId)?.handle.owner ?? owner,
+        )
+        if (used.has(entry)) {
+          undo.push(() => {
+            entry.handle.updateProps(propsFor(entry.boundary, oldOwners))
+            flush()
           })
-          created.push(handle)
-          await handle.ready
+          entry.handle.updateProps(propsFor(boundary, nextOwners))
+          // Materialize updated slot markers before transferring nested ranges.
+          flush()
         }
-        next.push({ boundary, handle, ...range })
+        assertMounted()
+        next.push({ ...entry, boundary })
+        retained.add(entry.handle)
       }
-      for (const previous of candidates) if (!previous.used) previous.handle.unmount(false)
+      assertMounted()
       container.replaceChildren(...Array.from(stage.childNodes))
+      undo.push(() => container.replaceChildren(...oldChildren))
+      await Promise.all(next.map(entry => entry.handle.ready))
+      assertMounted()
+      slotOwners = nextOwners
       current = next
+      parents.clear()
+      for (const [id, parent] of nextParents) parents.set(id, parent)
+      for (const { entry } of origins.reverse())
+        if (!retained.has(entry.handle)) entry.handle.unmount(false)
+      for (const handle of created) if (!retained.has(handle)) handle.unmount(false)
     } catch (error) {
-      for (const handle of created.reverse()) handle.unmount(false)
-      for (const entry of moved.reverse()) {
-        entry.start.data = entry.originStartData
-        entry.end.data = entry.originEndData
-        if (
-          entry.originParent &&
-          container.contains(entry.originParent) &&
-          stage.contains(entry.start)
-        ) {
-          const before =
-            entry.originNext && entry.originNext.parentNode === entry.originParent
-              ? entry.originNext
-              : null
-          for (const node of entry.nodes) entry.originParent.insertBefore(node, before)
+      if (slotOwners === nextOwners) throw error
+      const failures: unknown[] = []
+      for (const restore of undo.reverse()) {
+        if (disposed) break
+        try {
+          restore()
+        } catch (failure) {
+          failures.push(failure)
         }
       }
-      for (const entry of candidates) adoptOwner(entry.handle.owner, entry.originOwner)
+      for (const handle of created.reverse()) handle.unmount(false)
+      if (failures.length)
+        throw new AggregateError([error, ...failures], 'Rue failed to restore server frame')
       throw error
     } finally {
       preserving = false
