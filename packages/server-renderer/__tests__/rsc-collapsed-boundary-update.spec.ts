@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { compileNodePlan } from '../../runtime/__tests__/node-plan-test-utils'
 
 it('updates collapsed parent client boundary without throwing missing boundary for unmounted nested child and mounts latest child frame when reopened', async () => {
@@ -8,6 +8,7 @@ export const Collapsible = props => {
   const open = signal(true)
   return (
     <section data-collapsible>
+      <input data-editor />
       <button data-toggle onClick={() => open.set(!open.get())}>
         {props.title}:{open.get() ? 'open' : 'closed'}
       </button>
@@ -92,7 +93,9 @@ export { hydrateServerFrame } from '@rue-js/runtime/internal/hydrate'`,
       props: { title: 'Panel v2', note: 'Server note v2', counterLabel: 'Hits v2' },
       resolve: serverResolve,
     })
+    toggle.focus()
     await root.update(frame2)
+    expect(document.activeElement).toBe(toggle)
 
     expect(container.querySelector('[data-collapsible]')).toBe(section)
     expect(container.querySelector('[data-toggle]')).toBe(toggle)
@@ -118,7 +121,18 @@ export { hydrateServerFrame } from '@rue-js/runtime/internal/hydrate'`,
       props: { title: 'Panel v3', note: 'Server note v3', counterLabel: 'Hits v3' },
       resolve: serverResolve,
     })
+    const editor = section.querySelector<HTMLInputElement>('[data-editor]')!
+    editor.value = 'edited locally'
+    editor.focus()
+    editor.setSelectionRange(2, 7, 'backward')
     await root.update(frame3)
+    expect(section.querySelector('[data-editor]')).toBe(editor)
+    expect(document.activeElement).toBe(editor)
+    expect([editor.selectionStart, editor.selectionEnd, editor.selectionDirection]).toEqual([
+      2,
+      7,
+      'backward',
+    ])
     expect(container.querySelector('[data-counter]')).toBe(reopenedCounter)
     expect(reopenedCounter.textContent).toBe('Hits v3:1')
     expect(container.querySelector('[data-slot-text]')?.textContent).toBe('Server note v3')
@@ -128,7 +142,7 @@ export { hydrateServerFrame } from '@rue-js/runtime/internal/hydrate'`,
   }
 })
 
-it('leaves live container DOM intact if resolving a new client reference throws during frame update', async () => {
+it('keeps live focus on failure and respects focus changes while a sibling boundary is pending', async () => {
   const counterSource = `import { signal } from '@rue-js/rue'
 export const ClientCounter = props => {
   const count = signal(0)
@@ -184,10 +198,14 @@ export { hydrateServerFrame } from '@rue-js/runtime/internal/hydrate'`,
   document.body.append(container)
 
   let mode: 'reject-resolve' | 'broken-mount' | 'ok' = 'ok'
+  let waitForExtra: Promise<void> | undefined
+  let resolvingExtra: (() => void) | undefined
   const root = await browser.hydrateServerFrame(container, frame1, async (key: string) => {
     if (key === 'counter') return browser.ClientCounter
     if (mode === 'reject-resolve') throw new Error('failed to resolve extra client chunk')
     if (mode === 'broken-mount') return browser.BrokenPanel
+    resolvingExtra?.()
+    await waitForExtra
     return browser.ExtraPanel
   })
   try {
@@ -201,20 +219,55 @@ export { hydrateServerFrame } from '@rue-js/runtime/internal/hydrate'`,
     })
 
     // Case 1: resolve() rejects for the new client boundary.
+    button.focus()
     mode = 'reject-resolve'
     await expect(root.update(frame2)).rejects.toThrow('failed to resolve extra client chunk')
     expect(container.querySelector('[data-counter]')).toBe(button)
     expect(button.textContent).toBe('Count:1')
+    expect(document.activeElement).toBe(button)
 
     // Case 2: new sibling client boundary throws during mount after earlier live boundary was moved.
     mode = 'broken-mount'
     await expect(root.update(frame2)).rejects.toThrow('broken client mount')
     expect(container.querySelector('[data-counter]')).toBe(button)
     expect(button.textContent).toBe('Count:1')
+    expect(document.activeElement).toBe(button)
 
     // Live button remains mounted and interactive after failed updates.
     button.click()
     await expect.poll(() => button.textContent).toBe('Count:2')
+
+    mode = 'ok'
+    let release!: () => void
+    waitForExtra = new Promise<void>(resolve => {
+      release = resolve
+    })
+    const started = new Promise<void>(resolve => {
+      resolvingExtra = resolve
+    })
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    try {
+      const pending = root.update(frame2)
+      await started
+      outside.focus()
+      release()
+      await pending
+      expect(container.querySelector('[data-counter]')).toBe(button)
+      expect(container.querySelector('[data-extra]')?.textContent).toBe('hello')
+      expect(document.activeElement).toBe(outside)
+
+      const extra = container.querySelector<HTMLElement>('[data-extra]')!
+      extra.tabIndex = 0
+      extra.focus()
+      expect(document.activeElement).toBe(extra)
+      const focus = vi.spyOn(extra, 'focus')
+      await root.update(frame1)
+      expect(extra.isConnected).toBe(false)
+      expect(focus).not.toHaveBeenCalled()
+    } finally {
+      outside.remove()
+    }
   } finally {
     root.unmount()
     container.remove()

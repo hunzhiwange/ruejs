@@ -362,6 +362,23 @@ export async function hydrateServerFrame(
         }
       })
       const ranges = new Map(Array.from(planned.values(), entry => [entry, nodesOf(entry)]))
+      const doc = container.ownerDocument
+      const active = doc.activeElement
+      const view = doc.defaultView
+      const focused =
+        view &&
+        active instanceof view.HTMLElement &&
+        Array.from(used).some(entry => ranges.get(entry)!.some(node => node.contains(active)))
+          ? active
+          : null
+      const input =
+        view &&
+        (focused instanceof view.HTMLInputElement || focused instanceof view.HTMLTextAreaElement)
+          ? focused
+          : null
+      const selectionStart = input?.selectionStart
+      const selectionEnd = input?.selectionEnd
+      const direction = input?.selectionDirection
       const next: Entry[] = []
       const retained = new Set<ClaimRootHandle>()
       const mayHideChildren = new Set<string>()
@@ -396,6 +413,25 @@ export async function hydrateServerFrame(
       assertMounted()
       container.replaceChildren(...Array.from(stage.childNodes))
       undo.push(() => container.replaceChildren(...oldChildren))
+      if (
+        focused?.isConnected &&
+        container.contains(focused) &&
+        (!doc.activeElement || doc.activeElement === doc.body)
+      ) {
+        focused.focus({ preventScroll: true })
+        if (
+          input &&
+          doc.activeElement === input &&
+          selectionStart != null &&
+          selectionEnd != null &&
+          input.selectionStart !== null &&
+          (input.selectionStart !== selectionStart ||
+            input.selectionEnd !== selectionEnd ||
+            input.selectionDirection !== direction)
+        ) {
+          input.setSelectionRange(selectionStart, selectionEnd, direction ?? undefined)
+        }
+      }
       await Promise.all(next.map(entry => entry.handle.ready))
       assertMounted()
       slotOwners = nextOwners
