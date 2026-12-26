@@ -13,7 +13,7 @@ async function renderControl(template: string, props: Record<string, unknown>) {
 
 it.each(['input', 'textarea'])('preserves edits and composition on a claimed %s', async tag => {
   const { host, hydrate } = await renderControl(
-    `<${tag} value={props.value} title={props.value}/>`,
+    `<${tag} value={props.value} title={props.title ?? props.value}/>`,
     { value: 'base' },
   )
   const control = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(tag)!
@@ -25,6 +25,11 @@ it.each(['input', 'textarea'])('preserves edits and composition on a claimed %s'
   await root.ready
   expect(host.querySelector(tag)).toBe(control)
   expect([control.value, control.selectionStart]).toEqual(['edited', 2])
+
+  root.updateProps({ value: 'base', title: 'updated' })
+  await vi.waitFor(() => expect(control.title).toBe('updated'))
+  expect(host.querySelector(tag)).toBe(control)
+  expect([control.value, control.selectionStart, control.selectionEnd]).toEqual(['edited', 2, 2])
 
   control.dispatchEvent(new CompositionEvent('compositionstart'))
   control.value = 'pinyin'
@@ -53,6 +58,44 @@ it.each(['input', 'textarea'])('preserves edits and composition on a claimed %s'
   await Promise.resolve()
   expect(control.value).toBe('last edit')
 })
+
+it.each([true, false])(
+  'retains only pre-claim edits with distinct reset defaults (edited=%s)',
+  async edited => {
+    const fields = { value: '', defaultValue: 'reset' }
+    const flags = { checked: false, defaultChecked: true }
+    const { host, hydrate } = await renderControl(
+      '<form><input {...props.fields} title={props.title}/><input type="checkbox" {...props.flags}/></form>',
+      { fields, flags },
+    )
+    const [text, box] = host.querySelectorAll('input')
+    const edit = () => {
+      text.value = 'draft'
+      box.checked = true
+    }
+    if (edited) edit()
+    const root = hydrate()
+    try {
+      await root.ready
+      if (!edited) edit()
+      root.updateProps({ fields: { ...fields }, flags: { ...flags }, title: 'updated' })
+      await vi.waitFor(() => expect(text.title).toBe('updated'))
+      expect([text.value, box.checked]).toEqual([edited ? 'draft' : '', edited])
+
+      root.updateProps({ fields: {}, flags: {}, title: 'removed' })
+      await vi.waitFor(() => expect(text.title).toBe('removed'))
+      expect([text.defaultValue, box.defaultChecked]).toEqual(['', false])
+      edit()
+      root.updateProps({ fields, flags, title: 'controlled' })
+      await vi.waitFor(() => expect(text.title).toBe('controlled'))
+      expect([text.value, box.checked]).toEqual(['', false])
+      text.form!.reset()
+      expect([text.value, box.checked]).toEqual(['reset', true])
+    } finally {
+      root.unmount()
+    }
+  },
+)
 
 it.each([false, true])(
   'resyncs a claimed optgroup when option values change (multiple=%s)',

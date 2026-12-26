@@ -179,6 +179,8 @@ const bindProps = (
     Array.from(node.attributes, attribute => [attribute.name, attribute.value]),
   )
   let initial = true
+  let preserveValue = false
+  let preserveChecked = false
   const events = new Map<string, { name: string; listener: EventListener; capture: boolean }>()
   const owner = getCurrentOwner()!
   let previousHTML: string | undefined
@@ -258,6 +260,23 @@ const bindProps = (
           value: '',
         })
     } else submitActions.delete(node)
+    // Capture edits before applying reset defaults, which can change the serialized baseline.
+    if (node.localName === 'input' || node.localName === 'textarea') {
+      const control = node as HTMLInputElement | HTMLTextAreaElement
+      preserveValue =
+        props.value != null &&
+        (initial
+          ? control.defaultValue === String(props.value) && control.value !== control.defaultValue
+          : preserveValue && String(props.value) === String(previous.value))
+      if (node.localName === 'input') {
+        const input = node as HTMLInputElement
+        preserveChecked =
+          props.checked != null &&
+          (initial
+            ? input.defaultChecked === !!props.checked && input.checked !== input.defaultChecked
+            : preserveChecked && !!props.checked === !!previous.checked)
+      }
+    }
     for (const key of new Set([...Object.keys(previous), ...Object.keys(props)])) {
       const value = props[key]
       if (/^on[:A-Z]/.test(key)) {
@@ -300,11 +319,10 @@ const bindProps = (
         if (key === 'defaultValue') {
           if (key in props || !('value' in props)) {
             const current = input.value
-            const preserve = initial && input.defaultValue === String(props.value ?? '')
             setFormControlProperty(input, key, value)
             if ('value' in props) {
-              if (preserve && input.value !== current) input.value = current
-              setFormControlValue(input, props.value, { preserve })
+              if (preserveValue && input.value !== current) input.value = current
+              setFormControlValue(input, props.value, { preserve: preserveValue })
             } else if (!initial && 'value' in previous) releaseClaimedControlValue(input)
           }
           continue
@@ -312,9 +330,8 @@ const bindProps = (
         if (key === 'defaultChecked') {
           if (key in props || !('checked' in props)) {
             const current = input.checked
-            const preserve = initial && input.defaultChecked === !!props.checked
             setFormControlProperty(input, key, value)
-            if ('checked' in props) input.checked = preserve ? current : !!props.checked
+            if ('checked' in props) input.checked = preserveChecked ? current : !!props.checked
           }
           continue
         }
@@ -351,11 +368,12 @@ const bindProps = (
         continue
       }
       const preserveInput =
-        initial &&
-        (key === 'value' || key === 'checked') &&
-        (booleanAttribute(name)
-          ? node.hasAttribute(name) === !!value
-          : node.getAttribute(name) === String(value ?? ''))
+        (key === 'checked' && preserveChecked) ||
+        (initial &&
+          (key === 'value' || key === 'checked') &&
+          (booleanAttribute(name)
+            ? node.hasAttribute(name) === !!value
+            : node.getAttribute(name) === String(value ?? '')))
       const optionValue = key === 'value' && node.localName === 'option'
       const previousOptionValue = optionValue ? (node as HTMLOptionElement).value : undefined
       if (value == null || (booleanAttribute(name) && !value)) node.removeAttribute(name)
@@ -366,7 +384,7 @@ const bindProps = (
         if ((node as HTMLOptionElement).value !== previousOptionValue)
           syncFormControlForMutationParent(node)
       } else if (key === 'value' && (node.localName === 'input' || node.localName === 'textarea')) {
-        setFormControlValue(node, value, { preserve: preserveInput })
+        setFormControlValue(node, value, { preserve: preserveValue })
         if (!(key in props)) releaseClaimedControlValue(node)
       } else if (!preserveInput && (key === 'value' || key === 'checked' || key === 'selected')) {
         ;(node as any)[key] = value ?? (key === 'value' ? '' : false)
