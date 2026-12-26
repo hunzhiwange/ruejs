@@ -1,0 +1,494 @@
+import { normalizeDOMClassName } from './class-value'
+import { formActionDescriptor } from './form-action'
+import { withComponentErrorScope } from './component-errors'
+import {
+  renderEffect as effect,
+  getCurrentOwner,
+  onOwnerCleanup,
+  runWithOwner,
+  untrack,
+} from '../runtime-core/compiled'
+import {
+  setFormControlValue,
+  setFormControlProperty,
+  releaseClaimedControlValue,
+  syncFormControlForMutationParent,
+} from './form-controls'
+import { computed } from './compact-reactivity'
+import { parseEventProp } from '../dom/props'
+import {
+  attributeName,
+  booleanAttribute,
+  htmlNamespace,
+  ignoredProp,
+  rawHTML,
+  svgNamespace,
+  voidTags,
+} from './node-plan'
+import {
+  type Props,
+  type ClaimPlan,
+  type ClaimContext,
+  captureClaimError,
+  mismatch,
+  insert,
+  advanceSkipped,
+  take,
+  claimMarker,
+  finish,
+  scoped,
+  sync,
+} from './hydrate-range'
+
+const serializeStyleValue = (value: unknown): string => {
+  if (value == null || typeof value === 'boolean') return ''
+  if (typeof value === 'string') return value
+  return Object.entries(value as Record<string, unknown>)
+    .filter(([, field]) => field != null && field !== false)
+    .map(
+      ([key, field]) =>
+        `${key.startsWith('--') ? key : key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}: ${String(field)}`,
+    )
+    .join('; ')
+}
+
+const matchesSerializedSelect = (select: HTMLSelectElement, value: unknown): boolean => {
+  const options = Array.from(select.options)
+  if (!options.length) return false
+  const serialized = options.filter(option => option.hasAttribute('selected'))
+  if (Array.isArray(value)) {
+    const expected = new Set(value.map(String))
+    return (
+      serialized.length === expected.size && serialized.every(option => expected.has(option.value))
+    )
+  }
+  if (value == null) return false
+  return serialized.length === 1 && serialized[0].value === String(value)
+}
+
+const applySelectValue = (select: HTMLSelectElement, value: unknown): void => {
+  if (Array.isArray(value)) {
+    const selected = new Set(value.map(String))
+    for (const option of select.options) {
+      option.selected = selected.has(option.value)
+    }
+    return
+  }
+  if (value == null) {
+    for (const option of select.options) option.selected = false
+    select.selectedIndex = -1
+    return
+  }
+  select.value = String(value)
+}
+
+const isRueOpenComment = (node: Node | null): node is Comment =>
+  node?.nodeType === 8 && (node as Comment).data.startsWith('r:')
+
+const isRueCloseComment = (node: Node | null): node is Comment =>
+  node?.nodeType === 8 && (node as Comment).data.startsWith('/r:')
+
+const isImplicitTbody = (node: Node): node is Element =>
+  node.nodeType === 1 &&
+  (node as Element).localName === 'tbody' &&
+  (node as Element).attributes.length === 0 &&
+  node.firstChild?.nodeType === 1 &&
+  (node.firstChild as Element).localName === 'tr'
+
+const hoistTrailingOpenComments = (table: Element, tbody: Element): void => {
+  const trailing: Node[] = []
+  for (let tail = tbody.lastChild; tail; tail = tail.previousSibling) {
+    if (isRueOpenComment(tail)) trailing.push(tail)
+    else break
+  }
+  if (!trailing.length) return
+  trailing.reverse()
+  const after = tbody.nextSibling
+  for (const node of trailing) table.insertBefore(node, after)
+}
+
+const normalizeImplicitTableBodies = (table: Element, implicitTbodies: WeakSet<Element>): void => {
+  for (const child of Array.from(table.childNodes)) {
+    if (!isImplicitTbody(child)) continue
+    const tbody = child
+    const stack: string[] = []
+    const unmatchedClosers: Comment[] = []
+    for (let node = tbody.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === 8) {
+        const comment = node as Comment
+        if (comment.data.startsWith('r:b:')) stack.push(comment.data)
+        else if (comment.data.startsWith('/r:b:')) {
+          if (stack.length && comment.data === '/' + stack[stack.length - 1]) stack.pop()
+          else unmatchedClosers.push(comment)
+        }
+      }
+    }
+    if (!unmatchedClosers.length) continue
+    const prefix: Comment[] = []
+    for (let prev = tbody.previousSibling; isRueOpenComment(prev); prev = prev.previousSibling) {
+      prefix.push(prev)
+    }
+    prefix.reverse()
+    const matchedClosers = new Set<Comment>()
+    const prefixRangeOpeners = prefix.filter(comment => comment.data.startsWith('r:b:'))
+    let firstMatchedOpener: Comment | null = null
+    for (let i = prefixRangeOpeners.length - 1, j = 0; i >= 0 && j < unmatchedClosers.length; ) {
+      if (unmatchedClosers[j].data === '/' + prefixRangeOpeners[i].data) {
+        matchedClosers.add(unmatchedClosers[j])
+        firstMatchedOpener = prefixRangeOpeners[i]
+        i--
+        j++
+      } else {
+        break
+      }
+    }
+    if (firstMatchedOpener) {
+      const startIndex = prefix.indexOf(firstMatchedOpener)
+      const anchor = tbody.firstChild
+      for (let k = startIndex; k < prefix.length; k++) {
+        tbody.insertBefore(prefix[k], anchor)
+      }
+      implicitTbodies.add(tbody)
+    }
+    const trailing: Node[] = []
+    for (let tail = tbody.lastChild; tail; tail = tail.previousSibling) {
+      if (
+        isRueOpenComment(tail) ||
+        (isRueCloseComment(tail) && !matchedClosers.has(tail) && unmatchedClosers.includes(tail))
+      ) {
+        trailing.push(tail)
+      } else {
+        break
+      }
+    }
+    if (trailing.length) {
+      trailing.reverse()
+      const after = tbody.nextSibling
+      for (const node of trailing) table.insertBefore(node, after)
+    }
+  }
+}
+const submitActions = new WeakMap<Element, (data: FormData) => unknown>()
+const bindProps = (
+  node: Element,
+  read: () => Props | null,
+  onElement?: ClaimContext['onElement'],
+  selectReady?: () => boolean,
+) => {
+  let previous: Props = Object.fromEntries(
+    Array.from(node.attributes, attribute => [attribute.name, attribute.value]),
+  )
+  let initial = true
+  const events = new Map<string, { name: string; listener: EventListener; capture: boolean }>()
+  const owner = getCurrentOwner()!
+  let previousHTML: string | undefined
+  let previousRef: unknown
+  let releaseRef: (() => void) | undefined
+  let disposed = false
+  const detachRef = () => {
+    const release = releaseRef
+    releaseRef = undefined
+    if (release) untrack(release)
+  }
+  onOwnerCleanup(() => {
+    disposed = true
+    if ('value' in previous && ['input', 'textarea', 'select'].includes(node.localName)) {
+      releaseClaimedControlValue(node)
+    }
+    submitActions.delete(node)
+    for (const { name, listener, capture } of events.values())
+      node.removeEventListener(name, listener, capture)
+    detachRef()
+  })
+  effect(() => {
+    const props = { ...read() }
+    onElement?.(node, props)
+    const actionValue = node.localName === 'form' ? props.action : props.formAction
+    const action = formActionDescriptor(actionValue)
+    if (node.localName === 'form') {
+      if (typeof actionValue === 'function') {
+        props.action = action?.action ?? ''
+        props.method = action?.method ?? 'POST'
+        props.encType = action?.encType ?? 'multipart/form-data'
+      }
+      const onSubmit = props.onSubmit
+      props.onSubmit = (event: SubmitEvent) => {
+        onSubmit?.(event)
+        if (event.defaultPrevented) return
+        const callback = (event.submitter && submitActions.get(event.submitter)) ?? actionValue
+        if (typeof callback !== 'function') return
+        event.preventDefault()
+        const data = new FormData(node as HTMLFormElement, event.submitter)
+        for (const name of Array.from(data.keys()))
+          if (name.startsWith('$RUE_ACTION_')) data.delete(name)
+        try {
+          const result = callback(data)
+          void Promise.resolve(result).catch(error => {
+            if (!captureClaimError(error, owner)) throw error
+          })
+        } catch (error) {
+          if (!captureClaimError(error, owner)) throw error
+        }
+      }
+      for (const field of node.querySelectorAll(':scope > input[data-rue-action]')) field.remove()
+      if (action) {
+        const fields: Array<[string, string]> = [[action.name, '']]
+        for (const [name, value] of action.data ?? []) {
+          if (typeof value !== 'string')
+            throw new Error('Rue progressive form fields must be strings')
+          fields.push([name, value])
+        }
+        for (const [name, value] of fields.reverse()) {
+          const field = document.createElement('input')
+          field.type = 'hidden'
+          field.name = name
+          field.value = value
+          field.setAttribute('data-rue-action', '')
+          node.prepend(field)
+        }
+      }
+    } else if (typeof actionValue === 'function') {
+      submitActions.set(node, actionValue)
+      props.formAction = action?.action ?? ''
+      if (action)
+        Object.assign(props, {
+          formMethod: action.method ?? 'POST',
+          formEncType: action.encType ?? 'multipart/form-data',
+          name: action.name,
+          value: '',
+        })
+    } else submitActions.delete(node)
+    for (const key of new Set([...Object.keys(previous), ...Object.keys(props)])) {
+      const value = props[key]
+      if (/^on[:A-Z]/.test(key)) {
+        if (previous[key] === value) continue
+        const { name: event, capture } = parseEventProp(key)
+        const old = events.get(key)
+        if (old) node.removeEventListener(old.name, old.listener, old.capture)
+        events.delete(key)
+        if (value) {
+          const listener: EventListener = event =>
+            withComponentErrorScope(() => {
+              try {
+                const result = runWithOwner(owner, () =>
+                  typeof value === 'function' ? value.call(node, event) : value.handleEvent(event),
+                )
+                if (result && typeof result.then === 'function') {
+                  void Promise.resolve(result).catch(error =>
+                    withComponentErrorScope(() => {
+                      if (!captureClaimError(error, owner)) throw error
+                    }),
+                  )
+                }
+              } catch (error) {
+                if (!captureClaimError(error, owner)) throw error
+              }
+            })
+          node.addEventListener(event, listener, capture)
+          events.set(key, { name: event, listener, capture })
+        }
+        continue
+      }
+      if (ignoredProp(key)) continue
+      if (node.localName === 'input') {
+        // A server value/checked attribute represents either a live binding or a reset default.
+        if (key === 'value' || key === 'checked') {
+          const fallback = key === 'value' ? 'defaultValue' : 'defaultChecked'
+          if (fallback in props || (!(key in props) && fallback in previous)) continue
+        }
+        const input = node as HTMLInputElement
+        if (key === 'defaultValue') {
+          if (key in props || !('value' in props)) {
+            const current = input.value
+            const preserve = initial && input.defaultValue === String(props.value ?? '')
+            setFormControlProperty(input, key, value)
+            if ('value' in props) {
+              if (preserve && input.value !== current) input.value = current
+              setFormControlValue(input, props.value, { preserve })
+            } else if (!initial && 'value' in previous) releaseClaimedControlValue(input)
+          }
+          continue
+        }
+        if (key === 'defaultChecked') {
+          if (key in props || !('checked' in props)) {
+            const current = input.checked
+            const preserve = initial && input.defaultChecked === !!props.checked
+            setFormControlProperty(input, key, value)
+            if ('checked' in props) input.checked = preserve ? current : !!props.checked
+          }
+          continue
+        }
+      }
+      // The select owns serialized option defaults. Removing these during
+      // child claim resets selectedness before the parent can preserve edits.
+      if (initial && node.localName === 'option' && key === 'selected' && !(key in props)) continue
+      if (node.localName === 'select' && (key === 'value' || key === 'defaultValue')) {
+        if (node.hasAttribute(key)) node.removeAttribute(key)
+        const select = node as HTMLSelectElement
+        if (
+          key === 'defaultValue' &&
+          initial &&
+          !('value' in props) &&
+          !matchesSerializedSelect(select, value)
+        ) {
+          applySelectValue(select, value)
+        }
+        continue
+      }
+      const name = attributeName(key)
+      if (key === 'class' || key === 'className') {
+        if (value == null || value === false) node.removeAttribute(name)
+        else node.setAttribute(name, normalizeDOMClassName(value))
+        continue
+      }
+      if (key === 'style') {
+        if (value == null || typeof value === 'boolean') node.removeAttribute(name)
+        else {
+          const serialized = serializeStyleValue(value)
+          if (!serialized) node.removeAttribute(name)
+          else node.setAttribute(name, serialized)
+        }
+        continue
+      }
+      const preserveInput =
+        initial &&
+        (key === 'value' || key === 'checked') &&
+        (booleanAttribute(name)
+          ? node.hasAttribute(name) === !!value
+          : node.getAttribute(name) === String(value ?? ''))
+      const optionValue = key === 'value' && node.localName === 'option'
+      const previousOptionValue = optionValue ? (node as HTMLOptionElement).value : undefined
+      if (value == null || (booleanAttribute(name) && !value)) node.removeAttribute(name)
+      else if (name.startsWith('xlink:'))
+        node.setAttributeNS('http://www.w3.org/1999/xlink', name, String(value))
+      else node.setAttribute(name, booleanAttribute(name) ? '' : String(value))
+      if (optionValue) {
+        if ((node as HTMLOptionElement).value !== previousOptionValue)
+          syncFormControlForMutationParent(node)
+      } else if (key === 'value' && (node.localName === 'input' || node.localName === 'textarea')) {
+        setFormControlValue(node, value, { preserve: preserveInput })
+        if (!(key in props)) releaseClaimedControlValue(node)
+      } else if (!preserveInput && (key === 'value' || key === 'checked' || key === 'selected')) {
+        ;(node as any)[key] = value ?? (key === 'value' ? '' : false)
+      }
+    }
+    if (node.localName === 'select' && (!selectReady || selectReady())) {
+      if ('value' in props) {
+        setFormControlValue(node, props.value, {
+          preserve: initial && matchesSerializedSelect(node as HTMLSelectElement, props.value),
+        })
+      } else if ('value' in previous) {
+        releaseClaimedControlValue(node)
+      }
+    }
+    if (props.ref !== previousRef) {
+      const target = props.ref
+      previousRef = target
+      detachRef()
+      if (disposed) return
+      untrack(() => {
+        if (typeof target === 'function') {
+          const cleanup = target(node)
+          releaseRef = typeof cleanup === 'function' ? () => cleanup() : () => target(null)
+        } else if (target && typeof target === 'object') {
+          target.current = node
+          releaseRef = () => {
+            target.current = null
+          }
+        }
+        if (disposed) detachRef()
+      })
+    }
+    const html = rawHTML(props)
+    const nextHTML = html == null ? undefined : String(html)
+    if (nextHTML !== previousHTML) {
+      const content = nextHTML ?? ''
+      if (node.innerHTML !== content) node.innerHTML = content
+      previousHTML = nextHTML
+    }
+    previous = { ...props }
+    initial = false
+  })
+}
+export const _$claimElement = (
+  context: ClaimContext,
+  id: string,
+  tag: string,
+  read: () => Props | null,
+  children: ClaimPlan,
+) => {
+  const current = scoped(context, id)
+  claimMarker(current, `e:${id}`)
+  const parent = current.parent as Element
+  const ns =
+    tag === 'svg' || (parent.namespaceURI === svgNamespace && parent.localName !== 'foreignObject')
+      ? svgNamespace
+      : htmlNamespace
+  if (current.claim && tag === 'tr' && parent.localName === 'table') {
+    const candidate = advanceSkipped(current)
+    if (candidate && candidate !== current.end && isImplicitTbody(candidate)) {
+      current.root.implicitTbodies.add(candidate)
+      hoistTrailingOpenComments(parent, candidate)
+      current.next = candidate.firstChild
+    }
+  }
+  const node = current.claim
+    ? (take(current, 1, `<${tag}>`) as Element)
+    : insert(current, document.createElementNS(ns, tag))
+  if (node.localName !== tag || node.namespaceURI !== ns) {
+    current.next = node
+    mismatch(current, `<${tag}> in ${ns}`)
+  }
+  if (tag === 'table' && current.claim) {
+    normalizeImplicitTableBodies(node, current.root.implicitTbodies)
+  }
+  const child: ClaimContext = { ...current, parent: node, next: node.firstChild, end: null }
+  const snapshot = computed(() => ({ ...read() }))
+  const props = untrack(() => snapshot.get())
+  if (tag === 'form' && current.claim && formActionDescriptor(props.action)) {
+    while (child.next?.nodeType === 1 && (child.next as Element).matches('input[data-rue-action]'))
+      child.next = child.next.nextSibling
+  }
+  const pendingBefore = current.root.pending.length
+  if (
+    !voidTags.has(tag) &&
+    !(tag === 'textarea' && (props.value != null || props.defaultValue != null)) &&
+    rawHTML(props) == null
+  ) {
+    children(child)
+    finish(child)
+  }
+  const pendingSelect =
+    tag === 'select' && current.root.pending.length > pendingBefore && !current.root.committed
+  bindProps(
+    node,
+    () => snapshot.get(),
+    current.onElement,
+    pendingSelect ? () => current.root.committed : undefined,
+  )
+  if (pendingSelect) {
+    const owner = getCurrentOwner()!
+    let disposed = false
+    onOwnerCleanup(() => {
+      disposed = true
+    })
+    current.root.after.push(() => {
+      if (disposed) return
+      const latest = runWithOwner(owner, () => snapshot.get())
+      if (!latest) return
+      const select = node as HTMLSelectElement
+      if ('value' in latest) {
+        setFormControlValue(select, latest.value, {
+          preserve: matchesSerializedSelect(select, latest.value),
+        })
+      } else if (
+        !('value' in latest) &&
+        'defaultValue' in latest &&
+        !matchesSerializedSelect(select, latest.defaultValue)
+      ) {
+        applySelectValue(select, latest.defaultValue)
+      }
+    })
+  }
+  sync(context, current)
+}

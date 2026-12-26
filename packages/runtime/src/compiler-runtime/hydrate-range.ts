@@ -1,0 +1,333 @@
+import { dispatchComponentError } from './component-errors'
+import {
+  createOwner,
+  disposeOwner,
+  renderEffect as effect,
+  getCurrentOwner,
+  onOwnerCleanup,
+  runWithOwner,
+  signal,
+  untrack,
+  type CompiledOwner,
+} from '../runtime-core/compiled'
+import { listMarker, marker } from './node-plan'
+
+export type Props = Record<string, any>
+export type ClaimPlan = (context: ClaimContext) => void
+export interface RootState {
+  ready: Promise<void>
+  track(promise: Promise<void>): void
+  committed: boolean
+  after: Array<() => void>
+  pending: Promise<void>[]
+  ends: WeakMap<Comment, Comment>
+  skipped: WeakMap<Node, Node | null>
+  implicitTbodies: WeakSet<Element>
+}
+export interface ClaimContext {
+  onElement?: (node: Element, props: Readonly<Record<string, unknown>>) => void
+  parent: Node
+  next: Node | null
+  end: Node | null
+  path: string
+  claim: boolean
+  root: RootState
+}
+class HydrationMismatchError extends Error {}
+export const captureClaimError = (error: unknown, owner: CompiledOwner): boolean =>
+  !(error instanceof HydrationMismatchError) &&
+  dispatchComponentError(error, owner, 'component claim')
+export const mismatch = (context: ClaimContext, expected: string): never => {
+  throw new HydrationMismatchError(
+    `Rue hydration mismatch at ${context.path}: expected ${expected}, found ${context.next?.nodeName ?? 'end'}`,
+  )
+}
+export const insert = <T extends Node>(context: ClaimContext, node: T): T => {
+  context.parent.insertBefore(node, context.end)
+  return node
+}
+const afterNode = (context: ClaimContext, node: Node): Node | null => {
+  if (node.nextSibling) return node.nextSibling
+  const parent = node.parentNode
+  if (parent && parent !== context.parent && context.root.implicitTbodies.has(parent as Element)) {
+    return parent.nextSibling
+  }
+  return null
+}
+export const advanceSkipped = (context: ClaimContext): Node | null => {
+  let node = context.next
+  while (node) {
+    if (context.root.skipped.has(node)) {
+      node = context.root.skipped.get(node) ?? null
+      continue
+    }
+    if (
+      node.nodeType === 1 &&
+      context.root.implicitTbodies.has(node as Element) &&
+      node.parentNode === context.parent
+    ) {
+      node = node.firstChild ?? node.nextSibling
+      continue
+    }
+    break
+  }
+  context.next = node
+  return node
+}
+export const take = (context: ClaimContext, kind: number, expected: string): Node => {
+  const node = advanceSkipped(context)
+  if (!node || node === context.end || node.nodeType !== kind) return mismatch(context, expected)
+  context.next = afterNode(context, node)
+  return node
+}
+export const claimMarker = (context: ClaimContext, id: string, end = false): Comment => {
+  const data = marker(id, end)
+  if (!context.claim) return insert(context, document.createComment(data))
+  const node = take(context, 8, `<!--${data}-->`) as Comment
+  if (node.data !== data) {
+    context.next = node
+    mismatch(context, `<!--${data}-->`)
+  }
+  return node
+}
+export const finish = (context: ClaimContext) => {
+  if (context.claim && advanceSkipped(context) !== context.end)
+    mismatch(context, 'end of compiled node sequence')
+}
+export const scoped = (context: ClaimContext, id: string): ClaimContext => ({
+  ...context,
+  path: `${context.path}/${id}`,
+})
+export const sync = (context: ClaimContext, child: ClaimContext) => {
+  context.next = child.next
+}
+export interface Range {
+  start: Comment
+  end: Comment
+  context: ClaimContext
+}
+export const openRange = (context: ClaimContext, id: string): Range => {
+  const current = scoped(context, id)
+  const label = `b:${id}`
+  const start = claimMarker(current, label)
+  let end: Comment
+  if (current.claim) {
+    const cached = current.root.ends.get(start)
+    if (cached) end = cached
+    else {
+      // One sibling scan records every nested range pair. Nested claims then use O(1) lookups.
+      const stack: Comment[] = [start]
+      let node = current.next
+      while (node && node !== current.end && stack.length) {
+        if (node.nodeType === 8) {
+          const comment = node as Comment
+          if (comment.data.startsWith('r:b:')) stack.push(comment)
+          else if (comment.data.startsWith('/r:b:')) {
+            const opening = stack.pop()!
+            if (comment.data !== '/' + opening.data) {
+              current.next = comment
+              mismatch(current, `<!--/${opening.data}-->`)
+            }
+            current.root.ends.set(opening, comment)
+          }
+        }
+        if (stack.length) node = node.nextSibling
+      }
+      if (stack.length || !node) mismatch(current, `<!--${marker(label, true)}-->`)
+      end = node as Comment
+    }
+    context.next = afterNode(current, end)
+  } else end = insert(current, document.createComment(marker(label, true)))
+  return {
+    start,
+    end,
+    context: {
+      ...current,
+      parent: start.parentNode ?? current.parent,
+      next: start.nextSibling,
+      end,
+    },
+  }
+}
+export const removeRange = (range: Range, inclusive = true) => {
+  let node: Node | null = inclusive ? range.start : range.start.nextSibling
+  const stop = inclusive ? range.end.nextSibling : range.end
+  while (node && node !== stop) {
+    const next: Node | null = node.nextSibling
+    node.parentNode?.removeChild(node)
+    node = next
+  }
+}
+export const own = (parent: CompiledOwner | undefined, run: () => void) => {
+  const owner = parent === undefined ? createOwner() : runWithOwner(parent, createOwner)!
+  try {
+    runWithOwner(owner, run)
+  } catch (error) {
+    disposeOwner(owner)
+    throw error
+  }
+  return owner
+}
+export const _$claimRange = (
+  context: ClaimContext,
+  id: string,
+  read: () => unknown,
+  yes: ClaimPlan,
+  no: ClaimPlan,
+) => {
+  const range = openRange(context, id)
+  const parent = getCurrentOwner()
+  let owner: CompiledOwner | undefined
+  let previous: boolean | undefined
+  effect(() => {
+    const value = !!read()
+    if (previous === value) return
+    if (owner) {
+      disposeOwner(owner)
+      removeRange(range, false)
+    }
+    const child = {
+      ...range.context,
+      parent: range.start.parentNode!,
+      claim: previous === undefined && context.claim,
+      next: range.start.nextSibling,
+    }
+    owner = own(parent, () =>
+      untrack(() => {
+        ;(value ? yes : no)(child)
+        finish(child)
+      }),
+    )
+    previous = value
+  })
+  onOwnerCleanup(() => {
+    if (owner) disposeOwner(owner)
+  })
+}
+export const _$claimList = <T>(
+  context: ClaimContext,
+  id: string,
+  read: () => readonly T[],
+  row: (read: () => T, index: () => number) => ClaimPlan,
+  key: ((value: T, index: number) => unknown) | null,
+) => {
+  const range = openRange(context, id)
+  const parent = getCurrentOwner()
+  type Entry = {
+    range: Range
+    owner: CompiledOwner
+    value: ReturnType<typeof signal<T>>
+    index: ReturnType<typeof signal<number>>
+  }
+  let entries = new Map<unknown, Entry>()
+  let initial = true
+  effect(() => {
+    const values = read()
+    const keys = values.map((value, index) => (key ? key(value, index) : index))
+    if (new Set(keys).size !== keys.length)
+      throw new Error(`Rue duplicate list key at ${range.context.path}`)
+    untrack(() => {
+      const next = new Map<unknown, Entry>()
+      const created: Entry[] = []
+      const updates: Array<() => void> = []
+      const staging = document.createDocumentFragment()
+      const listContext = {
+        ...range.context,
+        parent: initial ? range.start.parentNode! : staging,
+        end: initial ? range.end : null,
+        next: initial ? range.start.nextSibling : null,
+        claim: initial && context.claim,
+      }
+      try {
+        values.forEach((value, index) => {
+          const identity = keys[index]
+          let entry = entries.get(identity)
+          if (entry) {
+            const existing = entry
+            updates.push(() => {
+              existing.value.set(value)
+              existing.index.set(index)
+            })
+          } else {
+            const item = openRange(listContext, listMarker(identity))
+            item.context.path = `${range.context.path}/${index}`
+            let valueSignal!: ReturnType<typeof signal<T>>
+            let indexSignal!: ReturnType<typeof signal<number>>
+            const owner = own(parent, () => {
+              valueSignal = signal(value)
+              indexSignal = signal(index)
+              row(
+                () => valueSignal.get(),
+                () => indexSignal.get(),
+              )(item.context)
+              finish(item.context)
+            })
+            entry = { range: item, owner, value: valueSignal, index: indexSignal }
+            created.push(entry)
+          }
+          next.set(identity, entry)
+        })
+        if (initial) finish(listContext)
+      } catch (error) {
+        for (const entry of created) {
+          disposeOwner(entry.owner)
+          if (!initial) removeRange(entry.range)
+        }
+        throw error
+      }
+      for (const update of updates) update()
+      for (const [key, entry] of entries)
+        if (!next.has(key)) {
+          disposeOwner(entry.owner)
+          removeRange(entry.range)
+        }
+      if (!initial)
+        for (const entry of next.values()) {
+          let node: Node | null = entry.range.start
+          while (node) {
+            const next: Node | null = node.nextSibling
+            range.end.parentNode!.insertBefore(node, range.end)
+            if (node === entry.range.end) break
+            node = next
+          }
+        }
+      entries = next
+      initial = false
+    })
+  })
+  onOwnerCleanup(() => {
+    for (const entry of entries.values()) disposeOwner(entry.owner)
+  })
+}
+export interface OwnedRange {
+  range: Range
+  owner: CompiledOwner
+}
+export const mountContent = (outer: Range, plan: ClaimPlan, initial: boolean): OwnedRange => {
+  const context = {
+    ...outer.context,
+    parent: outer.start.parentNode!,
+    next: outer.start.nextSibling,
+    claim: initial && outer.context.claim,
+  }
+  const range = openRange(context, 'content')
+  const owner = own(getCurrentOwner(), () => {
+    plan(range.context)
+    finish(range.context)
+  })
+  if (initial) finish(context)
+  return { range, owner }
+}
+export const disposeContent = (content: OwnedRange) => {
+  disposeOwner(content.owner)
+  removeRange(content.range)
+}
+export const moveContent = (content: OwnedRange, parent: Node, before: Node | null) => {
+  let node: Node | null = content.range.start
+  while (node) {
+    const next: Node | null = node.nextSibling
+    parent.insertBefore(node, before)
+    if (node === content.range.end) break
+    node = next
+  }
+}
