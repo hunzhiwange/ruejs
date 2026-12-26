@@ -1,6 +1,7 @@
 import { place } from './block-position'
 type Subscription = (() => void) & {
   dependencies: Set<Set<Subscription>>
+  running: boolean
   disposed: boolean
 }
 type Subscriber = Subscription
@@ -16,11 +17,23 @@ const clearSubscriberDependencies = (subscriber: Subscription): void => {
   for (const dependency of subscriber.dependencies) dependency.delete(subscriber)
   subscriber.dependencies.clear()
 }
+const throwScalarErrors = (errors: unknown[] | undefined, message: string): void => {
+  if (!errors) return
+  if (errors.length === 1) throw errors[0]
+  throw new AggregateError(errors, message)
+}
 const notify = (subscribers?: Set<Subscription>) => {
   if (!subscribers) return
+  let errors: unknown[] | undefined
   for (const subscriber of Array.from(subscribers)) {
-    if (!subscriber.disposed && subscribers.has(subscriber)) subscriber()
+    if (subscriber.disposed || !subscribers.has(subscriber)) continue
+    try {
+      subscriber()
+    } catch (error) {
+      ;(errors ??= []).push(error)
+    }
   }
+  throwScalarErrors(errors, 'scalar notification')
 }
 const track = (subscribers: Set<Subscription>) => {
   if (!activeSubscriber || activeSubscriber.disposed) return false
@@ -49,14 +62,16 @@ bridge.__rue_su__ = <T>(callback: () => T): T => {
   }
 }
 const runScalarSubscriber = (subscriber: Subscription, callback: () => void): void => {
-  if (subscriber.disposed) return
+  if (subscriber.disposed || subscriber.running) return
   clearSubscriberDependencies(subscriber)
   const saved = activeSubscriber
   activeSubscriber = subscriber
+  subscriber.running = true
   try {
     callback()
   } finally {
     activeSubscriber = saved
+    subscriber.running = false
     if (subscriber.disposed) clearSubscriberDependencies(subscriber)
   }
 }
@@ -111,6 +126,7 @@ export const _$compiledScalarText = (node: { textContent: string | null }, read:
     })
   }) as Subscription
   update.dependencies = new Set()
+  update.running = false
   update.disposed = false
   const dispose = () => {
     if (update.disposed) return
@@ -134,6 +150,7 @@ export const _$compiledScalarEffect = (callback: () => unknown) => {
     })
   }) as Subscription
   run.dependencies = new Set()
+  run.running = false
   run.disposed = false
   const dispose = () => {
     if (run.disposed) return
@@ -163,9 +180,17 @@ export const _$compiledScalarRoot = (setup: ScalarSetup) => {
   const dispose = () => {
     if (disposed) return
     disposed = true
-    for (const cleanup of cleanups.splice(0)) cleanup()
+    let errors: unknown[] | undefined
+    for (const cleanup of cleanups.splice(0)) {
+      try {
+        cleanup()
+      } catch (error) {
+        ;(errors ??= []).push(error)
+      }
+    }
     first?.parentNode?.removeChild(first)
     first = null
+    throwScalarErrors(errors, 'scalar cleanup')
   }
   return {
     get first() {
@@ -183,7 +208,11 @@ export const _$compiledScalarRoot = (setup: ScalarSetup) => {
       try {
         ;[first] = setup(parent)
       } catch (error) {
-        dispose()
+        try {
+          dispose()
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], 'scalar mount failed')
+        }
         throw error
       } finally {
         activeCleanups = saved
