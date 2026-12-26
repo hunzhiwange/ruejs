@@ -458,3 +458,59 @@ describe('BUG-SSR-09: SSR 与水合阶段 className/style 过滤布尔 false', (
     handle.unmount()
   })
 })
+
+describe('HTML template hydration', () => {
+  it('claims nested template contents and resumes at the outer sibling', async () => {
+    const source = `export const View = () => <div>
+      <template><template><span>saved</span></template></template>
+      <svg><foreignObject><div><svg><circle /></svg></div></foreignObject></svg>
+    </div>`
+    const server = compileNodePlan(source, 'server')
+    const browser = compileNodePlan(source, 'hydrate')
+    const host = document.createElement('div')
+    host.innerHTML = await server.renderToString(server.View)
+    const outer = host.querySelector('template')!
+    const inner = outer.content.querySelector('template')!
+    const span = inner.content.querySelector('span')!
+    const svg = outer.nextElementSibling!
+    const circle = svg.querySelector('circle')!
+    expect(span.textContent).toBe('saved')
+
+    const handle = browser.hydrateRoot(host, browser.View)
+    await handle.ready
+    expect(host.querySelector('template')).toBe(outer)
+    expect(outer.content.querySelector('template')).toBe(inner)
+    expect(inner.content.querySelector('span')).toBe(span)
+    expect(host.querySelector('span')).toBeNull()
+    expect(outer.nextElementSibling).toBe(svg)
+    expect(svg.querySelector('circle')).toBe(circle)
+    expect(circle.namespaceURI).toBe(SVG_NS)
+    handle.unmount()
+  })
+
+  it('reports the path and tag of a mismatched template child', async () => {
+    const source = `export const View = () => <template><span>saved</span></template>`
+    const server = compileNodePlan(source, 'server')
+    const browser = compileNodePlan(source, 'hydrate')
+    const host = document.createElement('div')
+    host.innerHTML = await server.renderToString(server.View)
+    const content = host.querySelector('template')!.content
+    content.querySelector('span')!.replaceWith(document.createElement('em'))
+    expect(() => browser.hydrateRoot(host, browser.View)).toThrow(
+      'Rue hydration mismatch at root/0/1: expected <span> in http://www.w3.org/1999/xhtml, found EM',
+    )
+  })
+
+  it('mounts template children in the content fragment', async () => {
+    const browser = compileNodePlan(
+      'export const View = () => <template><span>saved</span></template>',
+      'hydrate',
+    )
+    const host = document.createElement('div')
+    const handle = browser.mountClaimRoot(host, browser.View)
+    await handle.ready
+    expect(host.querySelector('template')!.content.querySelector('span')?.textContent).toBe('saved')
+    expect(host.querySelector('span')).toBeNull()
+    handle.unmount()
+  })
+})

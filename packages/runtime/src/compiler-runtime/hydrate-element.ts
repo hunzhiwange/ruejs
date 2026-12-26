@@ -461,7 +461,14 @@ export const _$claimElement = (
     // Drop progressive controls before positioning the cursor at the first authored child.
     for (const field of node.querySelectorAll(':scope > input[data-rue-action]')) field.remove()
   }
-  const child: ClaimContext = { ...current, parent: node, next: node.firstChild, end: null }
+  const childParent =
+    ns === htmlNamespace && tag === 'template' ? (node as HTMLTemplateElement).content : node
+  const child: ClaimContext = {
+    ...current,
+    parent: childParent,
+    next: childParent.firstChild,
+    end: null,
+  }
   const snapshot = computed(() => ({ ...read() }))
   const props = untrack(() => snapshot.get())
   const pendingBefore = current.root.pending.length
