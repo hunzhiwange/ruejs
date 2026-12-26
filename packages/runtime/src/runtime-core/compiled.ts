@@ -193,13 +193,17 @@ export const _$compiledPath = (
   optional: readonly boolean[],
 ): CompiledPath => ({ keys, optional, tokens: new WeakMap() })
 
-export const _$compiledReadPath = (state: SignalHandle<unknown>, path: CompiledPath): any => {
+export const _$compiledReadPath = (
+  state: SignalHandle<unknown>,
+  path: CompiledPath,
+  includeDescendantChanges = false,
+): any => {
   let token = path.tokens.get(state)
   if (token === undefined) {
     token = state.resolvePath(path.keys)
     path.tokens.set(state, token)
   }
-  state.trackPath(token)
+  state.trackPath(token, includeDescendantChanges)
   let value: any = state.peek()
   for (let index = 0; index < path.keys.length; index++) {
     if (value == null && path.optional[index]) return undefined

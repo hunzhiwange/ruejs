@@ -1802,7 +1802,18 @@ fn try_build_list_from_map_with_anchor(
             stmts.truncate(list_stmt_start);
             return false;
         }
-        let arr_expr = utils::unwrap_expr(obj).clone();
+        let mut arr_expr = utils::unwrap_expr(obj).clone();
+        // Only the generated read supplying the list itself tracks row mutations.
+        if let Expr::Call(read) = &mut arr_expr
+            && read.span == DUMMY_SP
+            && let Callee::Expr(callee) = &read.callee
+            && matches!(callee.as_ref(), Expr::Ident(id) if id.sym == "_$compiledReadPath")
+        {
+            read.args.push(ExprOrSpread {
+                spread: None,
+                expr: Box::new(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true }))),
+            });
+        }
         let counter_checkpoint = (vt.next_el, vt.next_list, vt.next_map, vt.next_child);
 
         log::debug("list: detected Array.map -> keyed list");
@@ -1814,7 +1825,7 @@ fn try_build_list_from_map_with_anchor(
         let or_arr = Expr::Bin(BinExpr {
             span: DUMMY_SP,
             op: BinaryOp::LogicalOr,
-            left: Box::new(arr_expr.clone()),
+            left: Box::new(arr_expr),
             right: Box::new(Expr::Array(ArrayLit { span: DUMMY_SP, elems: vec![] })),
         });
         let decl_current = const_decl(map_current.clone(), or_arr);

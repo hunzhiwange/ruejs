@@ -116,3 +116,24 @@ fn state_path_rejects_escapes_with_source_positions() {
         assert!(output.contains("start"), "{output}");
     }
 }
+
+#[test]
+fn list_source_and_exact_reads_share_optional_path_descriptor() {
+    let output = transform_module(
+        r#"
+import { useState } from '@rue-js/rue';
+export function View() {
+  const [state] = useState({ group: { rows: [{ id: 1 }] } });
+  return <div title={state.group?.rows}>{(state.group?.rows).map(row => <b key={row.id}>{row.id}</b>)}</div>;
+}"#,
+    );
+    let descriptor = output
+        .lines()
+        .find_map(|line| line.strip_prefix("const ")?.strip_suffix(" = _$compiledPath(["))
+        .expect(&output);
+    let read = format!("_$compiledReadPath(_$state, {descriptor}");
+    assert!(output.contains(&format!("{read}, true) || []")), "{output}");
+    assert!(output.contains(&format!("{read});")), "{output}");
+    assert_eq!(output.matches("_$compiledReadPath(").count(), 2, "{output}");
+    assert_eq!(output.matches("_$compiledPath(").count(), 1, "{output}");
+}

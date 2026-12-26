@@ -62,7 +62,7 @@ fn chain<'a>(expr: &'a Expr, keys: &mut Vec<Expr>, optional: &mut Vec<Expr>) -> 
 pub(crate) fn lower_read(expr: &Expr, resolve: impl FnOnce(&str) -> Option<Ident>) -> Option<Expr> {
     let mut keys = Vec::new();
     let mut optional = Vec::new();
-    let root = chain(expr, &mut keys, &mut optional)?;
+    let root = chain(crate::utils::unwrap_expr(expr), &mut keys, &mut optional)?;
     if keys.is_empty() {
         return None;
     }

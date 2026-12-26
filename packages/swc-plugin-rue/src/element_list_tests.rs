@@ -419,3 +419,10 @@ fn conditional_text_reads_each_active_interpolation_once() {
     let result = std::process::Command::new("node").arg("-e").arg(script).output().expect("node");
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
 }
+
+#[test]
+fn does_not_widen_path_reads_inside_list_source_expressions() {
+    let out = compile_list("select(_$compiledReadPath(state, path)).map(row => <li>{row}</li>)")
+        .expect("compiled list");
+    assert_eq!(out.matches("select(_$compiledReadPath(state,path))").count(), 1, "{out}");
+}
