@@ -602,3 +602,106 @@ describe('rue router', () => {
     app.unmount()
   })
 })
+
+describe('round 6 named route identity', () => {
+  const article = { path: '/docs/:id', name: 'article', component: EmptyPage }
+  const create = { path: '/docs/new', name: 'create', component: EmptyPage }
+  const home = { path: '/', component: EmptyPage }
+
+  it.each([true, false])(
+    'G01 G02 G05 G06 preserves identity at the same URL (dynamic first: %s)',
+    async dynamicFirst => {
+      const router = createRouter({
+        history: createMemoryHistory('/'),
+        routes: [home, ...(dynamicFirst ? [article, create] : [create, article])],
+      })
+      await router.push('/docs/new')
+      expect(router.route.get()?.name).toBe(dynamicFirst ? 'article' : 'create')
+      await router.push({ name: 'article', params: { id: 'notes' } })
+      expect(router.route.get()).toMatchObject({ name: 'article', params: { id: 'notes' } })
+      expect(await router.push({ name: 'create' })).toBeUndefined()
+      expect(router.route.get()?.name).toBe('create')
+      expect(await router.replace({ name: 'article', params: { id: 'new' } })).toBeUndefined()
+      expect(router.route.get()).toMatchObject({ name: 'article', params: { id: 'new' } })
+      expect(await router.push({ name: 'create' })).toBeUndefined()
+      expect((await router.push({ name: 'create' }))?.type).toBe(NavigationFailureType.duplicated)
+      expect(router.history.location()).toBe('/docs/new')
+    },
+  )
+
+  it('G04 keeps the named parent chain through initial, record and guard redirects', async () => {
+    const router = createRouter({
+      history: createMemoryHistory('/start'),
+      routes: [
+        home,
+        article,
+        {
+          path: '/docs',
+          name: 'docs',
+          component: EmptyPage,
+          meta: { section: 'docs' },
+          children: [{ ...create, path: 'new' }],
+        },
+        { path: '/start', redirect: { name: 'create' } },
+        { path: '/guard', component: EmptyPage, beforeEnter: () => ({ name: 'create' }) },
+      ],
+    })
+    const expectCreateBranch = () => {
+      expect(router.route.get()?.matched.map(record => record.name)).toEqual(['docs', 'create'])
+      expect(router.route.get()?.meta).toEqual({ section: 'docs' })
+    }
+    expectCreateBranch()
+    for (const path of ['/start', '/guard']) {
+      await router.push('/')
+      await router.push(path)
+      expectCreateBranch()
+    }
+  })
+
+  it('G21 G22 aborts once and rejects invalid params without falling back', async () => {
+    let calls = 0
+    const router = createRouter({
+      history: createMemoryHistory('/'),
+      routes: [
+        home,
+        article,
+        {
+          ...create,
+          beforeEnter: () => {
+            calls++
+            return false
+          },
+        },
+        { path: '/docs/:id(\\d+)', name: 'numeric', component: EmptyPage },
+      ],
+    })
+    expect((await router.push({ name: 'create' }))?.type).toBe(NavigationFailureType.aborted)
+    expect(calls).toBe(1)
+    await expect(router.push({ name: 'numeric', params: { id: 'new' } })).rejects.toThrow(
+      'Invalid params',
+    )
+    expect(router.route.get()?.path).toBe('/')
+    expect(router.history.location()).toBe('/')
+  })
+
+  it('G01 follows a named RouterLink even when the href is unchanged', async () => {
+    const router = createRouter({
+      history: createMemoryHistory('/docs/new'),
+      routes: [article, create],
+    })
+    const App: FC = () => <RouterLink to={{ name: 'create' }}>Create</RouterLink>
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const app = useApp(App).use(router)
+    app.mount(container)
+    try {
+      await flushRender()
+      expect(router.route.get()?.name).toBe('article')
+      container.querySelector('a')!.click()
+      await flushRender()
+      expect(router.route.get()?.name).toBe('create')
+    } finally {
+      app.unmount()
+    }
+  })
+})

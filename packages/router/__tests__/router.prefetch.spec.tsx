@@ -196,3 +196,24 @@ describe('router prefetch', () => {
     expect(calls).toEqual([])
   })
 })
+
+it.each([true, false])(
+  'round 6 G03 prefetches only the named branch (dynamic first: %s)',
+  async dynamicFirst => {
+    const calls: string[] = []
+    const article = { path: '/docs/:id', name: 'article', component: createLazy(calls, 'article') }
+    const create = { path: '/docs/new', name: 'create', component: createLazy(calls, 'create') }
+    const router = createRouter({
+      history: createMemoryHistory('/'),
+      routes: [
+        { path: '/', component: EmptyPage },
+        ...(dynamicFirst ? [article, create] : [create, article]),
+      ],
+    })
+    await router.prefetch(
+      dynamicFirst ? { name: 'create' } : { name: 'article', params: { id: 'new' } },
+    )
+    expect(calls).toEqual([dynamicFirst ? 'create' : 'article'])
+    expect(router.history.location()).toBe('/')
+  },
+)

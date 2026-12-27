@@ -346,13 +346,15 @@ type RouteBranch = {
   matched: CompiledRouteRecord[]
 }
 
+type ResolvedLocation = { path: string; href: string; branch?: RouteBranch }
+
 /** 守卫归一化后的决策，方便导航解析统一处理。 */
 type GuardDecision =
   | { kind: 'allow' }
   | { kind: 'abort' }
   | { kind: 'cancelled' }
   | { kind: 'error'; error: Error }
-  | { kind: 'redirect'; href: string }
+  | { kind: 'redirect'; location: ResolvedLocation }
 
 /** 一次导航解析的结果，尚未提交到 history 或响应式状态。 */
 type NavigationResolution =
@@ -459,7 +461,6 @@ const normalizeRouteLocation = (path: string) => {
   }
 }
 
-const normalizeRouteLocationPath = (path: string) => normalizeRouteLocation(path).path
 const normalizeRouteLocationHref = (path: string) => normalizeRouteLocation(path).href
 
 const isSameRoutePath = (a: string, b: string) =>
@@ -1001,7 +1002,7 @@ export const createRouter = (options: RouterOptions): Router => {
     return { re: new RegExp(reStr, 'd'), keys }
   }
 
-  const routeByName = new Map<RouteName, CompiledRouteRecord>()
+  const routeByName = new Map<RouteName, RouteBranch>()
 
   const normalizeParamsInput = (params?: RouteParamsInput): RouteParams => {
     // 命名路由参数统一转成字符串；null/undefined 不参与路径生成。
@@ -1043,7 +1044,10 @@ export const createRouter = (options: RouterOptions): Router => {
     )
   }
 
-  const resolveLocation = (to: RouteLocationRaw, inheritedParams?: RouteParamsInput) => {
+  const resolveLocation = (
+    to: RouteLocationRaw,
+    inheritedParams?: RouteParamsInput,
+  ): ResolvedLocation => {
     // 导航入口会拆成两份：path 用于路由匹配，href 用于实际写入 history。
     if (typeof to === 'string') {
       return normalizeRouteLocation(to)
@@ -1054,11 +1058,12 @@ export const createRouter = (options: RouterOptions): Router => {
     }
 
     if (isNamedRouteLocation(to)) {
-      const target = routeByName.get(to.name)
-      if (!target) {
+      const branch = routeByName.get(to.name)
+      if (!branch) {
         throw new Error('No route matched name ' + to.name)
       }
 
+      const target = branch.record
       const path = stringifyRoutePath(target._fullPath, {
         ...normalizeParamsInput(inheritedParams),
         ...normalizeParamsInput(to.params),
@@ -1071,7 +1076,7 @@ export const createRouter = (options: RouterOptions): Router => {
         }
       }
 
-      return { path, href: path }
+      return { path, href: path, branch }
     }
 
     return normalizeRouteLocation(String(to || ''))
@@ -1086,7 +1091,7 @@ export const createRouter = (options: RouterOptions): Router => {
 
     try {
       const target = typeof redirect === 'function' ? redirect(to) : redirect
-      return { kind: 'redirect', href: resolveLocation(target, to.params).href } as const
+      return { kind: 'redirect', location: resolveLocation(target, to.params) } as const
     } catch (error) {
       return { kind: 'error', error: toNavigationError(error) } as const
     }
@@ -1094,7 +1099,6 @@ export const createRouter = (options: RouterOptions): Router => {
 
   const compileRecords = (records: RouteRecord[], parentPath = ''): CompiledRouteRecord[] =>
     records.map(record => {
-      // 编译时同时建立 name -> record 映射，后续命名导航无需遍历路由表。
       // 这些值只在 Router 初始化时计算一次。使用非 const 绑定避免 JSX
       // 响应式编译器将递归编译包装成 computed，从而重复注册命名路由。
       let fullPath = joinRoutePath(parentPath, record.path)
@@ -1105,14 +1109,6 @@ export const createRouter = (options: RouterOptions): Router => {
         children,
         _fullPath: fullPath,
         _c: compilePath(fullPath),
-      }
-
-      if (compiledRecord.name) {
-        if (routeByName.has(compiledRecord.name)) {
-          throw new Error('Duplicate route name ' + compiledRecord.name)
-        }
-
-        routeByName.set(compiledRecord.name, compiledRecord)
       }
 
       return compiledRecord
@@ -1129,7 +1125,14 @@ export const createRouter = (options: RouterOptions): Router => {
         record.children.forEach(child => visit(child, nextMatched))
       }
 
-      branches.push({ record, matched: nextMatched })
+      const branch = { record, matched: nextMatched }
+      if (record.name) {
+        if (routeByName.has(record.name)) {
+          throw new Error('Duplicate route name ' + record.name)
+        }
+        routeByName.set(record.name, branch)
+      }
+      branches.push(branch)
     }
 
     records.forEach(record => visit(record, []))
@@ -1147,13 +1150,14 @@ export const createRouter = (options: RouterOptions): Router => {
     ),
   )
 
-  const match = (path: string): Route => {
-    // 按声明顺序匹配分支，命中后提取 params，并合并 matched 链上的 meta。
+  const match = ({ path, branch: namedBranch }: ResolvedLocation): Route => {
+    // 命名目标只匹配指定分支，纯路径仍按声明顺序匹配。
+    const candidates = namedBranch ? [namedBranch] : branches
     const normalizedPath = normalizeRoutePath(path)
     const decodedPath = safeDecodePathname(normalizedPath)
 
-    for (let i = 0; i < branches.length; i++) {
-      const branch = branches[i]
+    for (let i = 0; i < candidates.length; i++) {
+      const branch = candidates[i]
       const r = branch.record
       // 顺序匹配，命中即返回（后续规则不再检查）；静态非 ASCII/空格片段同时兼容百分号编码路径。
       const rawMatch = r._c.re.exec(normalizedPath)
@@ -1189,19 +1193,17 @@ export const createRouter = (options: RouterOptions): Router => {
   }
 
   const resolveInitialRoute = (
-    rawPath: string,
+    location: ResolvedLocation,
     redirectDepth = 0,
   ): { path: string; href: string; route: Route } => {
     // 初始化阶段没有 from，也不运行守卫，只解析静态 redirect 并限制重定向深度。
     if (redirectDepth > 20) {
-      throw new Error('Too many redirects while navigating to ' + rawPath)
+      throw new Error('Too many redirects while navigating to ' + location.href)
     }
-
-    const location = normalizeRouteLocation(rawPath)
-    const targetRoute = match(location.path)
+    const targetRoute = match(location)
     const redirect = resolveRouteRedirect(targetRoute)
     if (redirect.kind === 'redirect') {
-      return resolveInitialRoute(redirect.href, redirectDepth + 1)
+      return resolveInitialRoute(redirect.location, redirectDepth + 1)
     }
 
     if (redirect.kind === 'error') {
@@ -1211,7 +1213,7 @@ export const createRouter = (options: RouterOptions): Router => {
     return { path: location.path, href: location.href, route: targetRoute }
   }
 
-  const initialRouteState = resolveInitialRoute(options.history.location())
+  const initialRouteState = resolveInitialRoute(normalizeRouteLocation(options.history.location()))
 
   // currentPath：受历史驱动的源信号；第三参 true 表示同步更新立即通知观察者
   const currentPath = signal(initialRouteState.path)
@@ -1305,7 +1307,7 @@ export const createRouter = (options: RouterOptions): Router => {
     }
 
     try {
-      return { kind: 'redirect', href: resolveLocation(result, to?.params).href }
+      return { kind: 'redirect', location: resolveLocation(result, to?.params) }
     } catch (error) {
       return { kind: 'error', error: toNavigationError(error) }
     }
@@ -1378,22 +1380,9 @@ export const createRouter = (options: RouterOptions): Router => {
     rawPath: RouteLocationRaw,
     from: Route,
     requestId?: number,
-    redirectDepth = 0,
     beforeNavigate?: (to: Route) => void,
   ): Awaitable<NavigationResolution> => {
-    if (redirectDepth > 20) {
-      const href =
-        typeof rawPath === 'string' ? normalizeRouteLocationHref(rawPath) : currentPath.get()
-      return {
-        kind: 'error',
-        path: typeof rawPath === 'string' ? normalizeRouteLocationPath(rawPath) : currentPath.get(),
-        href,
-        route: from,
-        error: new Error('Too many redirects while navigating to ' + String(rawPath)),
-      }
-    }
-
-    let location: { path: string; href: string }
+    let location: ResolvedLocation
     try {
       location = resolveLocation(rawPath)
     } catch (error) {
@@ -1407,9 +1396,29 @@ export const createRouter = (options: RouterOptions): Router => {
       }
     }
 
+    return resolveTarget(location, from, requestId, 0, beforeNavigate)
+  }
+
+  const resolveTarget = (
+    location: ResolvedLocation,
+    from: Route,
+    requestId?: number,
+    redirectDepth = 0,
+    beforeNavigate?: (to: Route) => void,
+  ): Awaitable<NavigationResolution> => {
+    if (redirectDepth > 20) {
+      return {
+        kind: 'error',
+        path: location.path,
+        href: location.href,
+        route: from,
+        error: new Error('Too many redirects while navigating to ' + location.href),
+      }
+    }
+
     let targetRoute: Route
     try {
-      targetRoute = match(location.path)
+      targetRoute = match(location)
     } catch (error) {
       beforeNavigate?.(null)
       return {
@@ -1421,7 +1430,7 @@ export const createRouter = (options: RouterOptions): Router => {
       }
     }
     beforeNavigate?.(targetRoute)
-    const target = { ...location, route: targetRoute }
+    const target = { path: location.path, href: location.href, route: targetRoute }
     if (requestId !== undefined && isStaleNavigation(requestId)) {
       return { ...target, kind: 'cancelled' }
     }
@@ -1429,7 +1438,7 @@ export const createRouter = (options: RouterOptions): Router => {
     if (redirect.kind === 'redirect') {
       if (requestId !== undefined && isStaleNavigation(requestId))
         return { ...target, kind: 'cancelled' }
-      return resolveNavigation(redirect.href, from, requestId, redirectDepth + 1)
+      return resolveTarget(redirect.location, from, requestId, redirectDepth + 1)
     }
 
     if (redirect.kind === 'error') {
@@ -1446,7 +1455,7 @@ export const createRouter = (options: RouterOptions): Router => {
       return runBeforeGuards(targetRoute, from, requestId).then<NavigationResolution>(decision => {
         if (isStaleNavigation(requestId)) return { ...target, kind: 'cancelled' }
         if (decision.kind === 'redirect') {
-          return resolveNavigation(decision.href, from, requestId, redirectDepth + 1)
+          return resolveTarget(decision.location, from, requestId, redirectDepth + 1)
         }
         return { ...target, ...decision }
       })
@@ -1580,7 +1589,7 @@ export const createRouter = (options: RouterOptions): Router => {
     if (disposed) return createNavigationFailure(NavigationFailureType.cancelled, null, from)
     const requestId = ++navigationRequestId
     const manageFocus = shouldManageNavigationFocus()
-    const target = resolveNavigation(rawPath, from, requestId, 0, to => {
+    const target = resolveNavigation(rawPath, from, requestId, to => {
       dispatchBeforeNavigation({ to, from, type: method })
     })
     const resolution = target instanceof Promise ? await target : target
@@ -1600,6 +1609,7 @@ export const createRouter = (options: RouterOptions): Router => {
     }
 
     if (
+      resolution.route?.record === from?.record &&
       isSameRoutePath(resolution.path, currentPath.get()) &&
       isSameRouteHref(resolution.href, getCurrentHistoryHref())
     ) {
@@ -1712,7 +1722,7 @@ export const createRouter = (options: RouterOptions): Router => {
       const manageFocus = shouldManageNavigationFocus()
       let lifecycleTarget: Route = null
       try {
-        const resolution = await resolveNavigation(rawLocation, from, requestId, 0, to => {
+        const resolution = await resolveNavigation(rawLocation, from, requestId, to => {
           lifecycleTarget = to
           dispatchBeforeNavigation({ to, from, type: navigationType })
         })
