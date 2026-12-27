@@ -125,7 +125,7 @@ export function _$compiledUseActionState<S, P>(
           const data = new FormData()
           data.set(
             '$RUE_ACTION_STATE',
-            JSON.stringify({ version: 1, key, actionId, state: state.peek() }),
+            JSON.stringify({ version: 1, key, actionId, state: state.get() }),
           )
           return {
             name: `$RUE_ACTION_ID_${actionId}`,
