@@ -86,3 +86,102 @@ it('reuses setup refs and computed getters while forwarding plain state writes',
   refs.name.value = 'next'
   expect(store.$state).toEqual({ count: 4, name: 'next' })
 })
+
+it.for(['T05', 'T06'])(
+  'round 6 %s follows the plugin source for reads and writes',
+  (id, { onTestFinished }) => {
+    const root = createStore()
+    const source = ref(7)
+    onTestFinished(() => {
+      root.dispose()
+      source.dispose()
+    })
+    const extension = {
+      get count() {
+        return source.value
+      },
+      set count(value: number) {
+        source.value = value
+      },
+    }
+    if (id === 'T06') root.use(() => extension)
+    const store = defineStore('plugin', { state: () => ({ count: 1 }) })(root)
+    if (id === 'T05') {
+      expect(storeToRefs(store).count.value).toBe(1)
+      root.use(() => extension)
+    }
+    const field = storeToRefs(store).count
+    const first = field.value
+    source.value = 9
+    expect([store.count, first, field.value]).toEqual([9, 7, 9])
+    root.use(() => extension)
+    expect(storeToRefs(store).count).toBe(field)
+    field.value = 11
+    expect([source.value, store.count, store.$state.count]).toEqual([11, 11, 1])
+    store.$set('count', 3)
+    expect([store.$state.count, field.value]).toEqual([3, 11])
+  },
+)
+
+it('releases only replaced plugin computations and preserves borrowed handles', ({
+  onTestFinished,
+}) => {
+  const before = graphStats()
+  const count = ref(1)
+  const source = ref(7)
+  const root = createStore()
+  onTestFinished(() => {
+    root.dispose()
+    count.dispose()
+    source.dispose()
+  })
+  const store = defineStore('borrowed', () => ({ count }))(root)
+  expect(storeToRefs(store).count).toBe(count)
+  let reads = 0
+  root.use(() => ({
+    get count() {
+      return source.value
+    },
+    get other() {
+      reads++
+      return source.value * 2
+    },
+  }))
+  const refs = storeToRefs(store)
+  expect(Reflect.set(refs.count, 'value', 8)).toBe(false)
+  expect([refs.count.value, refs.other.value]).toEqual([7, 14])
+  const allocated = graphStats()
+  root.use(() => ({
+    get count() {
+      return count.value + 10
+    },
+  }))
+  const next = storeToRefs(store)
+  expect(next.other).toBe(refs.other)
+  expect([next.count.value, next.other.value, reads]).toEqual([11, 14, 1])
+  expect(graphStats()).toEqual(allocated)
+  count.value = 4
+  expect(next.count.value).toBe(14)
+  root.dispose()
+  count.value = 5
+  expect(count.value).toBe(5)
+  count.dispose()
+  source.dispose()
+  expect(graphStats()).toEqual(before)
+})
+
+it('respects a plugin removing the setter from a borrowed ref', ({ onTestFinished }) => {
+  const count = ref(1)
+  const root = createStore()
+  onTestFinished(() => {
+    root.dispose()
+    count.dispose()
+  })
+  const store = defineStore('readonly', () => ({ count }))(root)
+  const get = Object.getOwnPropertyDescriptor(store, 'count')!.get
+  root.use(() => Object.defineProperty({}, 'count', { enumerable: true, get, set: undefined }))
+  const field = storeToRefs(store).count
+  expect(Reflect.set(field, 'value', 2)).toBe(false)
+  count.value = 3
+  expect(field.value).toBe(3)
+})

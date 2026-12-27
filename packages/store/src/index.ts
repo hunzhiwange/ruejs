@@ -1148,10 +1148,24 @@ const applyStorePlugin = (
     if (!descriptor) {
       return
     }
+    const previous = Object.getOwnPropertyDescriptor(store, key)
     Object.defineProperty(store, key, {
       ...descriptor,
       configurable: true,
     })
+    // 只释放插件替换的字段计算值，普通状态删除后恢复仍沿用原引用。
+    if (
+      typeof key === 'string' &&
+      (!previous ||
+        previous.get !== descriptor.get ||
+        previous.set !== descriptor.set ||
+        !Object.is(previous.value, descriptor.value))
+    ) {
+      const fields = fieldRefs.get(store)
+      const field = fields?.get(key)
+      fields?.delete(key)
+      field?.dispose()
+    }
   })
 }
 
@@ -1437,7 +1451,9 @@ const createStoreInstance = (
             },
           })
         }
-        if (isRef(value) && isSignalHandleLike(value)) propertyRefs.set(descriptor.get!, value)
+        if (isRef(value) && isSignalHandleLike(value)) {
+          propertyRefs.set(descriptor.get!, { source: value, set: descriptor.set })
+        }
         Object.defineProperty(store, key, descriptor)
         return
       }
@@ -1460,7 +1476,7 @@ const createStoreInstance = (
       // getter 用 computed 包装，保持 Rue 响应式依赖追踪与缓存语义，同时绑定所属 root。
       const value = computed(() => withStoreRoot(root, () => getter.call(store, store)))
       const read = () => value.get()
-      propertyRefs.set(read, value)
+      propertyRefs.set(read, { source: value })
       Object.defineProperty(store, key, {
         enumerable: true,
         configurable: true,
@@ -1707,16 +1723,19 @@ export function defineStore<TStore extends StoreInstance = StoreInstance>(
   return useDefinedStore
 }
 
-// 用属性的读取函数定位它的原始句柄，插件替换描述符后不会误取旧句柄。
-const propertyRefs = new WeakMap<() => unknown, RefLike>()
+// 只有读写函数都匹配时才复用原始句柄。
+const propertyRefs = new WeakMap<
+  () => unknown,
+  { source: RefLike; set?: PropertyDescriptor['set'] }
+>()
 const fieldRefs = new WeakMap<
   StoreInstance,
   Map<string, ReturnType<typeof computed> | ReturnType<typeof ref>>
 >()
 
 const getFieldRef = (store: StoreInstance, key: string, descriptor: PropertyDescriptor) => {
-  const source = descriptor.get && propertyRefs.get(descriptor.get)
-  if (source) return source
+  const original = descriptor.get && propertyRefs.get(descriptor.get)
+  if (original && original.set === descriptor.set) return original.source
 
   let fields = fieldRefs.get(store)
   if (!fields) {
