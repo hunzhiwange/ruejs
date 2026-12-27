@@ -245,6 +245,19 @@ const bindProps = (
         (initial
           ? control.defaultValue === String(props.value) && control.value !== control.defaultValue
           : preserveValue && String(props.value) === String(previous.value))
+      if (
+        node.localName === 'textarea' &&
+        ('defaultValue' in props || 'defaultValue' in previous)
+      ) {
+        const next = String(props.defaultValue ?? '')
+        if (control.defaultValue !== next) {
+          // Changing textarea text also changes a pristine value. Mark the live
+          // value dirty first so a controlled selection survives the reset update.
+          const current = control.value
+          if (props.value != null && current === control.defaultValue) control.value = current
+          control.defaultValue = next
+        }
+      }
       if (node.localName === 'input') {
         const input = node as HTMLInputElement
         preserveChecked =
@@ -286,6 +299,18 @@ const bindProps = (
         continue
       }
       if (ignoredProp(key)) continue
+      if (node.localName === 'textarea') {
+        if (key === 'defaultValue') continue
+        if (key === 'value') {
+          if (value == null) releaseClaimedControlValue(node)
+          else {
+            const resetOnly =
+              !initial && previous.value === value && previous.defaultValue !== props.defaultValue
+            setFormControlValue(node, value, { preserve: preserveValue || resetOnly })
+          }
+          continue
+        }
+      }
       if (node.localName === 'input') {
         // A server value/checked attribute represents either a live binding or a reset default.
         if (key === 'value' || key === 'checked') {
@@ -331,8 +356,7 @@ const bindProps = (
       }
       const optionValue = key === 'value' && node.localName === 'option'
       const previousOptionValue = optionValue ? (node as HTMLOptionElement).value : undefined
-      const controlValue =
-        key === 'value' && (node.localName === 'input' || node.localName === 'textarea')
+      const controlValue = key === 'value' && node.localName === 'input'
       applyHydratedAttribute(node, key, {
         value,
         previousValue: previous[key],
