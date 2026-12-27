@@ -57,6 +57,7 @@ function compare(scenario: string, expression: string, run: Operation) {
     export const notifications = []
     export function View(props) {
       const [s] = useState(props.initial)
+      const method = 'push'
       const arg = props.initial.arg
       watch(() => s.items.join(','), v => notifications.push('items:' + v))
       watch(() => s.record.n, v => notifications.push('n:' + v))
@@ -125,6 +126,7 @@ const assign: Operation = s => (s.record.n = s.arg(2))
 const add: Operation = s => (s.record.n += s.arg(1))
 const cases: [string, string, Operation][] = [
   ['push direct', "s.items.push(arg('B'))", push],
+  ['push captured constant', "s.items[method](arg('B'))", push],
   ['push parenthesized', "(s.items.push)(arg('B'))", push],
   ['push asserted', "(s.items as string[]).push(arg('B'))", push],
   ['push optional receiver', "s.items?.push(arg('B'))", push],
