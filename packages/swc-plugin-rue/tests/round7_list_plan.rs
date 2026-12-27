@@ -23,3 +23,22 @@ export const View = props => <ul>{props.rows.map(({id}, i, items) => {
         }
     }
 }
+
+#[test]
+fn conditional_rows_capture_only_the_selected_key() {
+    let source = r#"
+export const View = p => <ul>{p.rows.map(x => (p.test(x)
+  ? <li key={p.first(x)}/>
+  : p.visible(x) && <li key={p.second(x)}/>) as any)}</ul>"#;
+    let (program, cm) = utils::parse(source, "rows.tsx");
+    for output in [
+        utils::emit(apply_server(program.clone()), cm.clone()),
+        utils::emit(apply_hydrate(program), cm),
+    ] {
+        utils::parse(&output, "generated.tsx");
+        for call in ["test", "visible", "first", "second"] {
+            assert_eq!(output.matches(&format!("\"{call}\"")).count(), 1, "{output}");
+        }
+        assert!(!output.contains("writeRange") && !output.contains("claimRange"), "{output}");
+    }
+}

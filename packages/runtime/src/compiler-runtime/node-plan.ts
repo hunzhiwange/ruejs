@@ -48,16 +48,19 @@ export const styleValue = (value: unknown): string => {
 }
 export const rawHTML = (props: Record<string, any>) =>
   props.innerHTML ?? props.dangerouslySetInnerHTML?.__html
+type VisibleRow<Plan> = [plan: Plan, branch: string] | [plan: Plan, branch: string, key: unknown]
 /** Keys must survive a server/client boundary and cannot contain HTML comment delimiters. */
-export const listMarker = (key: unknown): string => {
+export const listMarker = (row: VisibleRow<unknown>, index: number): string => {
+  if (row.length === 2) return `row:index:${index}`
+  const key = row[2]
   if (key != null && !['string', 'number', 'bigint', 'boolean'].includes(typeof key))
     throw new TypeError('Rue SSR list keys must be serializable scalars')
   return `row:${typeof key}:${encodeURIComponent(String(key)).replace(/-/g, '%2D')}`
 }
 
-// Tuple length distinguishes an explicit undefined key from an unkeyed row.
+// Empty rows reserve no identity. Tuple length keeps explicit undefined distinct from position.
 export type ListRow<T, Plan> = (
   read: () => T,
   index: () => number,
   items: () => readonly T[],
-) => [plan: Plan] | [plan: Plan, key: unknown]
+) => [] | VisibleRow<Plan>

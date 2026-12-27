@@ -50,7 +50,7 @@ impl ServerTransform {
                 block.visit_mut_with(&mut ServerListBlockReturns { transform: self, key: &key });
                 block.stmts.push(Stmt::Return(ReturnStmt {
                     span: DUMMY_SP,
-                    arg: Some(Box::new(row_tuple(self.plan(vec![]), None))),
+                    arg: Some(Box::new(empty_row())),
                 }));
                 BlockStmtOrExpr::BlockStmt(block)
             }
@@ -64,10 +64,35 @@ impl ServerTransform {
 
     // Capture the selected key once, including when a component reads it as a prop.
     fn row_result(&mut self, mut result: Expr, key: &Ident) -> Expr {
+        match result {
+            Expr::Paren(v) => return self.row_result(*v.expr, key),
+            Expr::TsAs(v) => return self.row_result(*v.expr, key),
+            Expr::TsTypeAssertion(v) => return self.row_result(*v.expr, key),
+            Expr::TsNonNull(v) => return self.row_result(*v.expr, key),
+            Expr::TsSatisfies(v) => return self.row_result(*v.expr, key),
+            Expr::Cond(mut cond) => {
+                cond.cons = Box::new(self.row_result(*cond.cons, key));
+                cond.alt = Box::new(self.row_result(*cond.alt, key));
+                return Expr::Cond(cond);
+            }
+            Expr::Bin(bin) if bin.op == BinaryOp::LogicalAnd => {
+                return Expr::Cond(CondExpr {
+                    span: bin.span,
+                    test: bin.left,
+                    cons: Box::new(self.row_result(*bin.right, key)),
+                    alt: Box::new(empty_row()),
+                });
+            }
+            Expr::Lit(Lit::Null(_) | Lit::Bool(_)) => return empty_row(),
+            Expr::Ident(ref id) if id.sym == *"undefined" => return empty_row(),
+            _ => {}
+        }
+        // A key can survive a change of return site. Keep the selected plan distinct.
+        let branch = self.id();
         let Some(value) = list_row_key(&mut result, key) else {
-            return row_tuple(self.expression_plan(result), None);
+            return row_tuple(self.expression_plan(result), branch, None);
         };
-        let tuple = row_tuple(self.expression_plan(result), Some(Expr::Ident(key.clone())));
+        let tuple = row_tuple(self.expression_plan(result), branch, Some(Expr::Ident(key.clone())));
         let capture = self.arrow(
             vec![Pat::Ident(key.clone().into())],
             BlockStmtOrExpr::Expr(Box::new(tuple)),
@@ -86,8 +111,12 @@ impl ServerTransform {
     }
 }
 
-fn row_tuple(plan: Expr, key: Option<Expr>) -> Expr {
-    let mut elems = vec![Some(plan.into())];
+fn empty_row() -> Expr {
+    Expr::Array(ArrayLit { span: DUMMY_SP, elems: vec![] })
+}
+
+fn row_tuple(plan: Expr, branch: Expr, key: Option<Expr>) -> Expr {
+    let mut elems = vec![Some(plan.into()), Some(branch.into())];
     if let Some(key) = key {
         elems.push(Some(key.into()));
     }
@@ -95,16 +124,13 @@ fn row_tuple(plan: Expr, key: Option<Expr>) -> Expr {
 }
 
 fn list_row_key(expression: &mut Expr, key: &Ident) -> Option<Expr> {
-    let element = match expression {
-        Expr::Paren(value) => return list_row_key(value.expr.as_mut(), key),
-        Expr::TsAs(value) => return list_row_key(value.expr.as_mut(), key),
-        Expr::TsTypeAssertion(value) => return list_row_key(value.expr.as_mut(), key),
-        Expr::TsNonNull(value) => return list_row_key(value.expr.as_mut(), key),
-        Expr::TsSatisfies(value) => return list_row_key(value.expr.as_mut(), key),
-        Expr::JSXElement(element) => element,
-        _ => return None,
-    };
+    let Expr::JSXElement(element) = expression else { return None };
     element.opening.attrs.iter_mut().find_map(|attr| match attr {
+        JSXAttrOrSpread::JSXAttr(JSXAttr {
+            name: JSXAttrName::Ident(name),
+            value: Some(JSXAttrValue::Str(value)),
+            ..
+        }) if name.sym == *"key" => Some(Expr::Lit(Lit::Str(value.clone()))),
         JSXAttrOrSpread::JSXAttr(JSXAttr {
             name: JSXAttrName::Ident(name),
             value:

@@ -338,7 +338,7 @@ export const _$writeList = async <T>(
 ) =>
   range(writer, id, async writer => {
     const values = runWithOwner(writer.owner, read)!
-    const keys = new Set<unknown>()
+    const keys = new Set<string>()
     const length = values.length
     for (let index = 0; index < length; index++) {
       if (!(index in values)) continue
@@ -350,11 +350,11 @@ export const _$writeList = async <T>(
           () => values,
         ),
       )!
-      const keyed = result.length === 2
-      const identity = keyed ? result[1] : index
-      if (keys.has(identity)) throw new Error(`Rue duplicate list key at node ${id}/${index}`)
-      keys.add(identity)
-      const marker = listMarker(identity)
+      if (!result.length) continue
+      const keyed = result.length === 3
+      const marker = listMarker(result, index)
+      if (keys.has(marker)) throw new Error(`Rue duplicate list key at node ${id}/${index}`)
+      keys.add(marker)
       // Server rows have no owner of their own. Carry them to the next component.
       const rowWriter = writer.actionState
         ? {

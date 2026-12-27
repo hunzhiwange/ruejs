@@ -223,12 +223,14 @@ function prepareRow<T>(row: ListRow<T, ClaimPlan>, value: T, index: number, item
     () => ('live' in input ? input.live.index.get() : input.index),
     () => ('live' in input ? input.live.items.get() : input.items),
   )
-  const keyed = result.length === 2
+  if (!result.length) return null
+  const keyed = result.length === 3
   return {
     value,
     index,
     keyed,
-    identity: keyed ? result[1] : index,
+    branch: result[1],
+    identity: listMarker(result, index),
     claim(context: ClaimContext) {
       if ('live' in input) throw new Error('Rue list row already claimed')
       const live = {
@@ -252,25 +254,27 @@ export const _$claimList = <T>(
   const range = openRange(context, id)
   const parent = getCurrentOwner()
   type Entry = RowInputs<T> & {
+    branch: string
     range: Range
     owner: CompiledOwner
   }
-  let entries = new Map<unknown, Entry>()
+  let entries = new Map<string, Entry>()
   let initial = true
   effect(() => {
     const values = read()
-    const rows = new Map<unknown, ReturnType<typeof prepareRow<T>>>()
+    const rows = new Map<string, NonNullable<ReturnType<typeof prepareRow<T>>>>()
     const length = values.length
     for (let index = 0; index < length; index++) {
       if (!(index in values)) continue
       const prepared = prepareRow(row, values[index], index, values)
+      if (!prepared) continue
       const { identity } = prepared
       if (rows.has(identity))
         throw new Error(`Rue duplicate list key at ${range.context.path}/${index}`)
       rows.set(identity, prepared)
     }
     untrack(() => {
-      const next = new Map<unknown, Entry>()
+      const next = new Map<string, Entry>()
       const created: Entry[] = []
       const updates: Array<() => void> = []
       const staging = document.createDocumentFragment()
@@ -282,9 +286,9 @@ export const _$claimList = <T>(
         claim: initial && context.claim,
       }
       try {
-        for (const [identity, { value, index, keyed, claim }] of rows) {
+        for (const [identity, { value, index, keyed, branch, claim }] of rows) {
           let entry = entries.get(identity)
-          if (entry) {
+          if (entry && entry.branch === branch) {
             const existing = entry
             updates.push(() => {
               existing.value.set(value)
@@ -292,16 +296,15 @@ export const _$claimList = <T>(
               existing.items.set(values)
             })
           } else {
-            const rowMarker = listMarker(identity)
-            const item = openRange(listContext, rowMarker)
+            const item = openRange(listContext, identity)
             item.context.path = `${range.context.path}/${index}`
             let inputs!: ReturnType<typeof claim>
             const owner = own(parent, () => {
-              inheritActionPath(getCurrentOwner()!, actionRowPath(id, rowMarker, keyed))
+              inheritActionPath(getCurrentOwner()!, actionRowPath(id, identity, keyed))
               inputs = claim(item.context)
               finish(item.context)
             })
-            entry = { range: item, owner, ...inputs }
+            entry = { range: item, owner, branch, ...inputs }
             created.push(entry)
           }
           next.set(identity, entry)
@@ -316,7 +319,7 @@ export const _$claimList = <T>(
       }
       for (const update of updates) update()
       for (const [key, entry] of entries)
-        if (!next.has(key)) {
+        if (next.get(key) !== entry) {
           disposeOwner(entry.owner)
           removeRange(entry.range)
         }
