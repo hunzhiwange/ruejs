@@ -1,0 +1,470 @@
+[
+  {
+    "source": "r4:main:I41",
+    "title": "a translation without placeholders should not evaluate discarded source interpolations",
+    "checks": [
+      {
+        "behavior": "常量译文忽略原文插值",
+        "assertion": "选中 Ready 后返回该文本，原文 n 的 getter 读取次数为零。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "translation interpolation reads only placeholders in the selected template (Ready)"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:I42",
+    "title": "each translated placeholder uses the first value of its getter",
+    "checks": [
+      {
+        "behavior": "译文使用首次读取的插值",
+        "assertion": "自增 getter 仅读一次，结果为 Total 1。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "translation interpolation reads only placeholders in the selected template (Total {n})"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:I43",
+    "title": "untranslated source text evaluates its own placeholder once",
+    "checks": [
+      {
+        "behavior": "缺译时按原文插值一次",
+        "assertion": "消息表为空时返回 Count 1，读取次数为一。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "translation interpolation reads only placeholders in the selected template (undefined)"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:I44",
+    "title": "interpolation of an unused invalid date cannot break an otherwise constant translation",
+    "checks": [
+      {
+        "behavior": "常量译文不格式化未使用的无效日期",
+        "assertion": "传入无效 Date，回退译文仍为 No deadline，缺失处理器也只替换 status。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "translation interpolation ignores an unused invalid date in fallback locale and missing handler results"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:P01",
+    "title": "parallel payloads with split UTF-8 sequences preserve each string",
+    "checks": [
+      {
+        "behavior": "并发流隔离跨块字符",
+        "assertion": "将山和水分别编码并在多字节字符首字节后切分，同时解码按输入顺序得到山、水。",
+        "project": "rsc",
+        "file": "packages/rue-rsc/src/core/payload.test.ts",
+        "fullName": "Rue RSC payload stream decoding isolates split UTF-8 characters in concurrent reads"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:P02",
+    "title": "isolated UTF-8 chunks round trip",
+    "checks": [
+      {
+        "behavior": "单流拼接跨块字符",
+        "assertion": "依次独立解码两个切分后的载荷，每次均还原原字。",
+        "project": "rsc",
+        "file": "packages/rue-rsc/src/core/payload.test.ts",
+        "fullName": "Rue RSC payload stream decoding preserves split UTF-8 characters across consecutive reads"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:P03",
+    "title": "a server action stored under onSave survives the same as save",
+    "checks": [
+      {
+        "behavior": "事件名字段保留服务端动作引用",
+        "assertion": "save 和 onSave 解码后均保留 form#save 与绑定参数 draft，普通 onClick 被过滤。",
+        "project": "rsc",
+        "file": "packages/rue-rsc/src/core/payload.test.ts",
+        "fullName": "Rue RSC payload symbols preserves bound server actions in nested event fields"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:P04",
+    "title": "decoding preserves object key enumeration order across nested data",
+    "checks": [
+      {
+        "behavior": "嵌套对象并行解码保持键序",
+        "assertion": "首键为嵌套对象，快慢引用交错解析，解码后的 Object.keys 与输入逐项同序。",
+        "project": "rsc",
+        "file": "packages/rue-rsc/src/core/payload.test.ts",
+        "fullName": "Rue RSC payload structure keeps record keys in enumeration order while resolving client references in parallel"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:P05",
+    "title": "sparse payload entries do not silently turn into explicit null",
+    "checks": [
+      {
+        "behavior": "稀疏数组空位读取为 undefined",
+        "assertion": "往返后长度为五，首尾空位与显式 undefined 读值一致，显式 null 仍为 null。",
+        "project": "rsc",
+        "file": "packages/rue-rsc/src/core/payload.test.ts",
+        "fullName": "Rue RSC payload structure reads array holes as undefined alongside explicit undefined and null"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:P06",
+    "title": "client component references survive callback-like prop names",
+    "checks": [
+      {
+        "behavior": "事件名字段保留客户端组件引用",
+        "assertion": "现行解码将 views#Card 解析为模块导出，component 和 onRender 均严格等于同一个 Card，且未执行组件。",
+        "project": "rsc",
+        "file": "packages/rue-rsc/src/core/payload.test.ts",
+        "fullName": "Rue RSC payload symbols resolves client references under ordinary and event field names"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:N41",
+    "title": "repeated history entries with the same href have distinct scroll positions",
+    "checks": [
+      {
+        "behavior": "相同地址的历史条目独立恢复滚动位置",
+        "assertion": "两次访问 /a，中间经过 /b，从 /c 回退依次恢复 360、240、120，前进两步再次恢复 360。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.scroll.spec.ts",
+        "fullName": "router scroll behavior restores repeated entries in memory history"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:N42",
+    "title": "a stale async scrollBehavior cannot reposition a later page",
+    "checks": [
+      {
+        "behavior": "新导航使旧页面的异步滚动失效",
+        "assertion": "进入 /b 后释放 /a 的等待，scrollTo 只收到新位置 200。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.scroll.spec.ts",
+        "fullName": "router scroll behavior ignores a late scroll after navigate"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:N43",
+    "title": "resolving scrollBehavior after dispose performs no browser scroll",
+    "checks": [
+      {
+        "behavior": "路由释放后异步滚动失效",
+        "assertion": "先 dispose 再释放等待，scrollTo 调用列表为空。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.scroll.spec.ts",
+        "fullName": "router scroll behavior ignores a late scroll after dispose"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:N44",
+    "title": "prefetch from a running lazy loader shares the same in-flight load",
+    "checks": [
+      {
+        "behavior": "加载器内重入预取共享请求",
+        "assertion": "首次加载时再次预取同一路径，内外预取都完成后加载器只调用一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-services.spec.ts",
+        "fullName": "shares an in-flight prefetch started inside its own loader"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:N45",
+    "title": "a named path must not commit to another record if a custom parameter pattern fails",
+    "checks": [
+      {
+        "behavior": "命名参数违反数字约束时禁止落入 slug 路由",
+        "assertion": "abc 使 push、replace 和预取均拒绝，当前路径与历史仍为 /，slug 加载器未调用。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions rejects named locations outside their record pattern before navigation or prefetch"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:N46",
+    "title": "a successful named route with a matching pattern remains selectable",
+    "checks": [
+      {
+        "behavior": "合法数字参数仍命中目标记录",
+        "assertion": "同一用例拒绝非法参数后传入数字 12，命中 item 且 id 为字符串 12。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions rejects named locations outside their record pattern before navigation or prefetch"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:N47",
+    "title": "two ordinary prefetches share the loader",
+    "checks": [
+      {
+        "behavior": "普通并发预取共享加载器",
+        "assertion": "两次并发预取仅记录一次 lazy，随后导航不再加载。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.prefetch.spec.tsx",
+        "fullName": "router prefetch loads matched lazy components once without guards, history, or route commits"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:N48",
+    "title": "a failed lazy loader is retried when the next navigation requests it",
+    "checks": [
+      {
+        "behavior": "预取失败后导航重试",
+        "assertion": "首次预取拒绝，随后 push 成功进入 /lazy，加载器共调用两次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-services.spec.ts",
+        "fullName": "retries a rejected prefetch on navigation"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R41",
+    "title": "switching source in a synchronous data observer keeps the new request pending",
+    "checks": [
+      {
+        "behavior": "同步数据观察者换源后新请求仍在加载",
+        "assertion": "A 返回 first 触发切换至 C，loading 保持 true，C 返回 fresh 后才变为 false。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/resource-suspense-race.spec.ts",
+        "fullName": "createResource Suspense microtask race and pending dependency tracking sync scheduling keeps the replacement request pending after resolve triggers a source switch"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R42",
+    "title": "retrying in a synchronous error observer keeps the retry pending",
+    "checks": [
+      {
+        "behavior": "同步错误观察者换源后重试仍在加载",
+        "assertion": "A 拒绝触发 C，旧错误清空且新请求保持等待，成功后数据为 fresh 并结束加载。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/resource-suspense-race.spec.ts",
+        "fullName": "createResource Suspense microtask race and pending dependency tracking sync scheduling keeps the replacement request pending after reject triggers a source switch"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R43",
+    "title": "switching source outside the completion observer sets loading normally",
+    "checks": [
+      {
+        "behavior": "请求完成后在观察者外换源",
+        "assertion": "首次完成后逐次切换 beta、stable 和 main，每轮先断言 loading 为 true，再完成请求并核对新数据。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.watch-resource-log.spec.ts",
+        "fullName": "runtime TypeScript kernel Resource keeps the compiled resource entry subscribed across completed source cycles"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R44",
+    "title": "a plain data record with a method named get still triggers deep watch for its own ref field",
+    "checks": [
+      {
+        "behavior": "带 get 方法的普通记录仍可深度侦听",
+        "assertion": "内含 ref 自增后直接深度监听收到原记录一次，旧快照为零，业务 get 未调用。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support tracks records with a get method alongside readable handles and Maps"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R45",
+    "title": "watch comparator reads should not turn unrelated data into sources",
+    "checks": [
+      {
+        "behavior": "侦听比较器的读取不增加依赖",
+        "assertion": "先更新源再更新比较器读取的 side，equals 仅以 0 和 1 调用一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-watch.spec.ts",
+        "fullName": "compiled watch dependency isolation keeps comparator reads outside the tracked source"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R46",
+    "title": "signal equality checks during a write do not capture reads in the writing effect",
+    "checks": [
+      {
+        "behavior": "信号比较器读取不污染写入副作用",
+        "assertion": "修改比较器读取的 side 后写入仍为一次，修改显式追踪的 tracked 后才增至两次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-signal-path.spec.ts",
+        "fullName": "isolates root comparisons while tracking reads after the write"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R47",
+    "title": "triggerRef explicitly wakes a direct watch on a mutated shallow ref",
+    "checks": [
+      {
+        "behavior": "手动刷新同步唤醒浅引用的直接侦听",
+        "assertion": "原位修改后回调记录为空，triggerRef 后立即且仅收到一次 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-services.spec.ts",
+        "fullName": "refreshes a direct shallow ref watch synchronously after in-place mutation"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R49",
+    "title": "in-place methodless plain records are watched deeply by default",
+    "checks": [
+      {
+        "behavior": "普通对象默认深度侦听内部引用",
+        "assertion": "直接侦听对象时未传 deep，内部 ref 从 1 变为 2 后首次回调同时记录新值 2 和旧值 1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support watches reactive objects and deep state with snapshot isolation and numeric depth"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R50",
+    "title": "a long-lived watch does not hand out its internal multi-source baseline for mutation",
+    "checks": [
+      {
+        "behavior": "多源回调修改交付数组不影响旧值",
+        "assertion": "每轮将首项改为 99，初始回调后依次写两个源，后两次旧值仍为 0 和 1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-watch.spec.ts",
+        "fullName": "compiled watch dependency isolation retains multi-source history when callbacks overwrite the delivered array"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R51",
+    "title": "changing a signal from an abort callback does not lose the latest source",
+    "checks": [
+      {
+        "behavior": "取消回调换源不丢失最新请求",
+        "assertion": "切到 B 导致 A 的取消监听写入 C，源和最后请求均为 C，旧请求拒绝后仍提交 C 的 fresh。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/resource-suspense-race.spec.ts",
+        "fullName": "createResource Suspense microtask race and pending dependency tracking sync scheduling keeps the replacement request pending after abort triggers a source switch"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:R52",
+    "title": "a source switch before a first fetch settles commits only the latest source",
+    "checks": [
+      {
+        "behavior": "首次请求未完成时换源仅提交最新结果",
+        "assertion": "切换后首请求已取消，先返回 SECOND 再返回 STALE，最终数据仍为 SECOND 且加载结束。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-HK-10: aborts superseded createResource request when source changes"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:S41",
+    "title": "store subscribers do not write into another active application root",
+    "checks": [
+      {
+        "behavior": "后续订阅写入所属应用根",
+        "assertion": "主动更新后两根计数从 1、0 变为 2、0，回调退出后默认根恢复为 b。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions runs immediate and subsequent callbacks in the store root and restores the active root"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:S42",
+    "title": "immediate store subscribers resolve the owning root just like actions",
+    "checks": [
+      {
+        "behavior": "立即订阅解析所属应用根",
+        "assertion": "激活 b 后为 a 注册立即订阅，首次回调后 a、b 计数分别为 1、0。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions runs immediate and subsequent callbacks in the store root and restores the active root"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:S43",
+    "title": "a subscriber write to another field reaches the other subscribers",
+    "checks": [
+      {
+        "behavior": "订阅者同步改写另一字段后后续订阅收到最新值",
+        "assertion": "首个订阅写入 total 为 10 并污染自己的快照，后续订阅仅收到一次 10，存储值也为 10。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions delivers the latest snapshot once to later subscribers after a synchronous write"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:S44",
+    "title": "setting query-synchronized fields inside an unrelated effect does not capture them as dependencies",
+    "checks": [
+      {
+        "behavior": "查询同步不让无关写入副作用订阅查询字段",
+        "assertion": "副作用只写 n，修改 q 后地址出现 q=rue，副作用仍只运行一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-services.spec.ts",
+        "fullName": "keeps query sync reads out of the effect writing another field"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:S45",
+    "title": "disposing a store invalidates the cached getPath value borrowed by an external effect",
+    "checks": [
+      {
+        "behavior": "释放存储后外部路径读取停止更新",
+        "assertion": "释放后借用的 ref 可写为 2，外部 getPath 观察记录仍仅有 1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-services.spec.ts",
+        "fullName": "disconnects external path readers on store disposal"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:S46",
+    "title": "plain setup values with a getter method must not silently turn into read-only scalar fields",
+    "checks": [
+      {
+        "behavior": "含业务 get 方法的普通对象保持身份",
+        "assertion": "setup 返回的对象与公开字段严格相同，业务 get 从未执行。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-services.spec.ts",
+        "fullName": "preserves setup objects with a business get method"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:S48",
+    "title": "setup-store getter with a writable computed can write its public setter",
+    "checks": [
+      {
+        "behavior": "公开字段赋值转交可写计算属性",
+        "assertion": "对 twice 赋值 10 后，底层 base 为 5，公开 twice 为 10。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-services.spec.ts",
+        "fullName": "forwards setup store assignments to writable computed setters"
+      }
+    ]
+  }
+]
