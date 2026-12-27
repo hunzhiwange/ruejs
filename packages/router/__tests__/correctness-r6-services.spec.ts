@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextTick, ref, setReactiveScheduling, signal, watchEffect } from '@rue-js/rue'
-import type { NavigationLifecycleDetail } from '../src/navigation-lifecycle'
+import { nextTick, setReactiveScheduling, signal, watchEffect } from '@rue-js/rue'
 import { createRouter, createMemoryHistory } from '../src'
 import {
   createStore,
@@ -9,7 +8,6 @@ import {
   createQuerySync,
   parseAsInteger,
   parseAsJson,
-  storeToRefs,
 } from '../../store/src'
 const clean: (() => void)[] = []
 const initialUrl = location.href
@@ -26,7 +24,6 @@ beforeEach(() => {
 afterEach(() => {
   while (clean.length) clean.pop()!()
   vi.restoreAllMocks()
-  vi.useRealTimers()
   history.replaceState(null, '', initialUrl)
   setReactiveScheduling('frame')
   document.body.replaceChildren()
@@ -42,48 +39,6 @@ function navigation() {
   clean.push(() => r.dispose())
   return { r, h }
 }
-
-function events(name: string) {
-  const details: NavigationLifecycleDetail[] = []
-  const record = (event: Event) => {
-    details.push((event as CustomEvent<NavigationLifecycleDetail>).detail)
-  }
-  document.addEventListener(name, record)
-  clean.push(() => document.removeEventListener(name, record))
-  return details
-}
-
-it.each([
-  ['G09', '/a', 'abort', '/a', 'aborted'],
-  ['G10', '/missing', 'allow', '/', 'ok'],
-])('%s back from %s with %s', async (_, from, mode, path, outcome) => {
-  const { r, h } = navigation()
-  await r.push(from)
-  expect(r.currentPath.get()).toBe(from)
-  const ends = events('rue:after-navigation')
-  r.beforeEach(() => mode === 'allow')
-  h.back!()
-  await r.isReady()
-  expect([
-    h.location(),
-    r.currentPath.get(),
-    ends.map(({ failure }) =>
-      failure instanceof Error ? failure.message : (failure?.type ?? 'ok'),
-    ),
-  ]).toEqual([path, path, [outcome]])
-})
-
-it('G12 only announces the last page from /a to /b', async () => {
-  vi.useFakeTimers()
-  const { r } = navigation()
-  const loads = events('rue:page-load')
-  await r.push('/a')
-  await r.push('/b')
-  await nextTick()
-  await vi.runAllTimersAsync()
-  expect(loads.map(detail => detail.to?.path ?? null)).toEqual(['/b'])
-  expect(r.currentPath.get()).toBe('/b')
-})
 
 for (const [id, phase] of [
   ['G17', 'second'],
@@ -132,37 +87,6 @@ it('G19 afterEach throwing once during back does not split the committed path an
   await r.isReady().catch(() => {})
   expect(observer).toHaveBeenCalled()
   expect([h.location(), r.currentPath.get()]).toEqual(['/', '/'])
-})
-
-it('T03 accessing another store inside a plugin preserves both instances', () => {
-  const r = root(),
-    useName = defineStore('name', { state: () => ({ q: 'ok' }) })
-  let nested: ReturnType<typeof useName> | undefined
-  r.use(({ id }) => {
-    if (id === 'demo') nested = useName(r)
-  })
-  const use = defineStore('demo', { state: () => ({ n: 0 }) })
-  const a = use(r)
-  expect([a === use(r), nested === useName(r)]).toEqual([true, true])
-})
-
-it('T06 applying the same descriptor before first access observes the plugin source', () => {
-  const r = root(),
-    source = ref(7)
-  clean.push(() => source.dispose())
-  r.use(() => ({
-    get count() {
-      return source.value
-    },
-    set count(v: number) {
-      source.value = v
-    },
-  }))
-  const s = defineStore('a', { state: () => ({ count: 1 }) })(r)
-  const b = storeToRefs(s).count!
-  const first = b.value
-  source.value = 9
-  expect([s.count, first, b.value]).toEqual([9, 7, 9])
 })
 
 it('T14 repeated reads of a missing field update after adding it', () => {

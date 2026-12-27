@@ -16,6 +16,13 @@
         "project": "unit",
         "file": "packages/router/__tests__/router.spec.tsx",
         "fullName": "round 6 named route identity G01 follows a named RouterLink even when the href is unchanged"
+      },
+      {
+        "behavior": "跨查询条目回滚后保留命名记录",
+        "assertion": "动态路由先声明时按名进入 create，后退被拒后路径仍为 /docs/new，路由名仍为 create。",
+        "project": "unit",
+        "file": "packages/router/__tests__/round6-navigation-integration.spec.ts",
+        "fullName": "round 6 X01 G01 G14 keeps the named entry on rollback and delivers the next query pop once"
       }
     ]
   },
@@ -99,15 +106,41 @@
     ]
   },
   {
+    "source": "r6:main:G07",
+    "title": "aborted back from an unmatched page restores its URL and fires the terminal event",
+    "checks": [
+      {
+        "behavior": "未匹配页拒绝后退",
+        "assertion": "历史和当前路径恢复到 /missing，路由仍为空，唯一一次 pop 结束事件标记为 aborted。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G07 back from /missing when guards abort"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G08",
+    "title": "a guard rejection during back from an unmatched page restores the same URL",
+    "checks": [
+      {
+        "behavior": "未匹配页后退时守卫抛错",
+        "assertion": "历史和当前路径都回到 /missing，路由仍为空，唯一一次 pop 结束事件携带原异常。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G08 back from /missing when guards throw"
+      }
+    ]
+  },
+  {
     "source": "r6:main:G09",
     "title": "aborted back from a matched page restores its URL and fires the terminal event",
     "checks": [
       {
         "behavior": "命中页拒绝后退",
-        "assertion": "拒绝返回首页后历史和路由仍为 /a，只收到一次 aborted。",
+        "assertion": "历史和当前路径仍为 /a，保留原路由对象，唯一一次 pop 以 aborted 结束。",
         "project": "unit",
-        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
-        "fullName": "G09 back from /a with abort"
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G09 back from /a when guards abort"
       }
     ]
   },
@@ -116,11 +149,24 @@
     "title": "a successful back from an unmatched page commits normally",
     "checks": [
       {
-        "behavior": "未命中页允许后退",
-        "assertion": "从 /missing 返回首页后历史和路由同为 /，仅一次成功通知。",
+        "behavior": "未匹配页允许后退",
+        "assertion": "从 /missing 返回后历史、当前路径和路由均指向首页，只收到一次成功的 pop 结束事件。",
         "project": "unit",
-        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
-        "fullName": "G10 back from /missing with allow"
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G10 back from /missing when guards allow"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G11",
+    "title": "a superseded unmatched page never announces a second page-load",
+    "checks": [
+      {
+        "behavior": "连续未匹配页只播报末页",
+        "assertion": "释放延迟滚动后只有一次 page-load，起止均未命中，滚动位置和播报文本都属于 /missing-two。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G11 only loads the last committed page from /missing-one to /missing-two"
       }
     ]
   },
@@ -130,10 +176,69 @@
     "checks": [
       {
         "behavior": "连续命中页只播报末页",
-        "assertion": "依次访问 /a 和 /b，排空定时器后只收到一次 /b 的 page-load。",
+        "assertion": "延迟滚动释放后唯一的 page-load 从 /a 指向 /b，播报和滚动只对应 /b。",
         "project": "unit",
-        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
-        "fullName": "G12 only announces the last page from /a to /b"
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G12 only loads the last committed page from /a to /b"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G13",
+    "title": "a failed history write pairs every before-navigation with an after-navigation",
+    "checks": [
+      {
+        "behavior": "历史写入失败仍成对通知",
+        "assertion": "首次 push 写入抛错，开始和结束事件各一次，结束事件、观察者及调用方收到同一错误，重试成功。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G13 pairs a rejected history write with one failure and allows retry"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G14",
+    "title": "afterEach throwing once during pop never invokes itself a second time",
+    "checks": [
+      {
+        "behavior": "后退观察者抛错不重放",
+        "assertion": "首个观察者只执行一次，后继观察者和结束事件依次执行，原异常只记录一次且不触发 reportError。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G14 delivers pop once even when the first observer throws"
+      },
+      {
+        "behavior": "后退被拒且观察者抛错后仍可再次后退",
+        "assertion": "首次异常只记录一次且不触发 reportError，两次后退共调用首个观察者两次，后继和事件依次收到拒绝、成功。",
+        "project": "unit",
+        "file": "packages/router/__tests__/round6-navigation-integration.spec.ts",
+        "fullName": "round 6 X01 G01 G14 keeps the named entry on rollback and delivers the next query pop once"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G15",
+    "title": "a throwing observer cannot suppress the completion event of a committed page",
+    "checks": [
+      {
+        "behavior": "观察者异常不吞掉提交事件",
+        "assertion": "push 因观察者抛错而拒绝，历史和路由均已提交 /a，成功结束事件与 page-load 各出现一次。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G15 keeps success and page-load events when a push observer throws"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G16",
+    "title": "first guard reads do not attach to an initiating reactive effect",
+    "checks": [
+      {
+        "behavior": "首个全局守卫读取不污染发起导航的副作用",
+        "assertion": "改变守卫读取的外部信号后发起者仍只执行一次，改变实际目标后才再次执行并访问 /b。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G16 beforeEach isolates guard reads from the initiating watcher"
       }
     ]
   },
@@ -177,6 +282,19 @@
     ]
   },
   {
+    "source": "r6:main:G20",
+    "title": "afterEach throwing also allows a later registered observer to run",
+    "checks": [
+      {
+        "behavior": "首个观察者抛错后继续通知",
+        "assertion": "首个观察者注销后继并抛错，本次快照中的后继仍执行一次，收到的导航失败参数为空。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "G20 runs the remaining push observer snapshot before rejecting"
+      }
+    ]
+  },
+  {
     "source": "r6:main:G21",
     "title": "a named target runs the guard attached to that exact record",
     "checks": [
@@ -203,15 +321,67 @@
     ]
   },
   {
+    "source": "r6:main:T01",
+    "title": "a plugin re-entering the same store id never creates a second live instance",
+    "checks": [
+      {
+        "behavior": "插件重入同名实例",
+        "assertion": "嵌套访问和缓存均返回外层实例，setup 和插件各执行一次。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "Store round 6 T01 T02 reuses the ready instance and releases its only effect"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T02",
+    "title": "disposing the instance also disposes effects created through reentrant lookup",
+    "checks": [
+      {
+        "behavior": "重入实例销毁后停止监听",
+        "assertion": "销毁后外部引用仍可写入 2，监听记录停在 [0, 1]，作用域清理只执行一次。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "Store round 6 T01 T02 reuses the ready instance and releases its only effect"
+      }
+    ]
+  },
+  {
     "source": "r6:main:T03",
     "title": "accessing another store inside a plugin preserves both instances",
     "checks": [
       {
-        "behavior": "插件内嵌套访问不同实例",
-        "assertion": "插件访问另一标识的 Store，随后两个标识分别返回各自的原实例。",
+        "behavior": "插件内访问另一 Store",
+        "assertion": "嵌套创建的子实例和外层实例各自与缓存全等，外层销毁后子实例仍可复用。",
         "project": "unit",
-        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
-        "fullName": "T03 accessing another store inside a plugin preserves both instances"
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "Store round 6 T03 keeps nested stores independent and rejects setup cycles only in the same root"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T04",
+    "title": "a plugin added while a store initializes is installed on that store exactly once",
+    "checks": [
+      {
+        "behavior": "初始化中新增插件按顺序执行一次",
+        "assertion": "新插件对正在初始化的 a 与后续 b 各执行一次，均排在原插件之后，补装时也无重复。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "Store round 6 T04 delivers new plugins once in registration order during creation and backfill"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T05",
+    "title": "a late plugin changing a writable field descriptor refreshes storeToRefs",
+    "checks": [
+      {
+        "behavior": "晚装可写属性刷新字段引用",
+        "assertion": "先读旧值 1 再安装插件，新取的引用先读 7 再跟随源变为 9，写入 11 只改变插件来源。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-property-refs.spec.ts",
+        "fullName": "round 6 T05 follows the plugin source for reads and writes"
       }
     ]
   },
@@ -220,11 +390,11 @@
     "title": "applying the same descriptor before first access observes the plugin source",
     "checks": [
       {
-        "behavior": "提前安装描述符绑定新来源",
-        "assertion": "首次读取前安装可写属性，字段引用先为 7，源变更后实例与引用同为 9。",
+        "behavior": "提前安装可写属性绑定新来源",
+        "assertion": "首次访问前安装插件，字段引用从 7 更新到 9，重装同一描述符仍复用该引用。",
         "project": "unit",
-        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
-        "fullName": "T06 applying the same descriptor before first access observes the plugin source"
+        "file": "packages/store/__tests__/store-property-refs.spec.ts",
+        "fullName": "round 6 T06 follows the plugin source for reads and writes"
       }
     ]
   },
@@ -346,6 +516,26 @@
     ]
   },
   {
+    "source": "r6:main:T16",
+    "title": "query parser serializes and parses the same finite integer",
+    "checks": [
+      {
+        "behavior": "大整数以十进制文本往返",
+        "assertion": "正负 1e21 等有限数序列化后只含符号和十进制数字，重新解析等于截断值，外部指数文本仍被拒绝。",
+        "project": "unit",
+        "file": "packages/store/__tests__/querySync.spec.ts",
+        "fullName": "store query sync plugin R6 T16 round-trips truncated finite numbers as decimal integers"
+      },
+      {
+        "behavior": "通过真实查询串恢复大整数",
+        "assertion": "写入 -1e21 得到完整十进制文本，恢复地址并派发 popstate 后读回原数，改变无关字段不重写地址。",
+        "project": "unit",
+        "file": "packages/store/__tests__/querySync.spec.ts",
+        "fullName": "store query sync plugin restores a large integer from the written URL without redundant writes"
+      }
+    ]
+  },
+  {
     "source": "r6:main:T17",
     "title": "an unchanged query field does not write after an unrelated store update",
     "checks": [
@@ -355,6 +545,19 @@
         "project": "unit",
         "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
         "fullName": "T17 an unchanged query field does not write after an unrelated store update"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T18",
+    "title": "a failed outer plugin must not leave a second instance cached from inside that plugin",
+    "checks": [
+      {
+        "behavior": "重入后插件失败不留缓存",
+        "assertion": "重入写入 7 后初始化和清理均抛错，根缓存为空，再次创建得到初值 0，插件共尝试两次。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "Store round 6 T18 T19 rolls back plugin failure with reentry=true"
       }
     ]
   },
@@ -401,6 +604,13 @@
         "project": "e2e",
         "file": "packages/rue/__tests__/e2e/correctness-history.spec.ts",
         "fullName": "X01–03 store query push then history.go(-2) with deny"
+      },
+      {
+        "behavior": "查询写入后拒绝回退再放行",
+        "assertion": "Store 写入位置 1，跨两步后退被拒时依次到位置 0 和 2，再后退到位置 1 时查询串和 Store 页码均恢复为 2。",
+        "project": "unit",
+        "file": "packages/router/__tests__/round6-navigation-integration.spec.ts",
+        "fullName": "round 6 X01 G01 G14 keeps the named entry on rollback and delivers the next query pop once"
       }
     ]
   },
