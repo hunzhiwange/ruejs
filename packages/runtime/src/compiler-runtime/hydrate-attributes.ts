@@ -1,5 +1,5 @@
 import { normalizeDOMClassName } from './class-value'
-import { attributeName, booleanAttribute } from './node-plan'
+import { attributeName, booleanAttribute, htmlNamespace } from './node-plan'
 
 const serializeStyleValue = (value: unknown): string => {
   if (value == null || typeof value === 'boolean') return ''
@@ -24,7 +24,7 @@ type AttributeUpdate = {
 export const applyHydratedAttribute = (
   node: Element,
   key: string,
-  { value, present, initial, reflect }: AttributeUpdate,
+  { value, previousValue, present, initial, reflect }: AttributeUpdate,
 ): void => {
   const name = attributeName(key)
   if (key === 'class' || key === 'className') {
@@ -55,6 +55,17 @@ export const applyHydratedAttribute = (
   else node.setAttribute(name, isBoolean ? '' : String(value))
 
   if (!reflect || preserve) return
+  if (
+    name === 'muted' &&
+    node.namespaceURI === htmlNamespace &&
+    (node.localName === 'video' || node.localName === 'audio')
+  ) {
+    // Only binding transitions should override a user's live mute choice.
+    const previous = initial || previousValue == null ? undefined : !!previousValue
+    const next = !present || value == null ? undefined : !!value
+    if (previous !== next) (node as HTMLMediaElement).muted = next ?? false
+    return
+  }
   // An empty string assigned to these numeric properties recreates value="0".
   if (remove && key === 'value' && (node.localName === 'li' || node.localName === 'progress'))
     return
