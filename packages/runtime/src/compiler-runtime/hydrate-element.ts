@@ -1,4 +1,4 @@
-import { normalizeDOMClassName } from './class-value'
+import { applyHydratedAttribute } from './hydrate-attributes'
 import { formActionDescriptor, formActionFields } from './form-action'
 import { withComponentErrorScope } from './component-errors'
 import {
@@ -16,15 +16,7 @@ import {
 } from './form-controls'
 import { computed } from './compact-reactivity'
 import { parseEventProp } from '../dom/props'
-import {
-  attributeName,
-  booleanAttribute,
-  htmlNamespace,
-  ignoredProp,
-  rawHTML,
-  svgNamespace,
-  voidTags,
-} from './node-plan'
+import { htmlNamespace, ignoredProp, rawHTML, svgNamespace, voidTags } from './node-plan'
 import {
   type Props,
   type ClaimPlan,
@@ -39,18 +31,6 @@ import {
   scoped,
   sync,
 } from './hydrate-range'
-
-const serializeStyleValue = (value: unknown): string => {
-  if (value == null || typeof value === 'boolean') return ''
-  if (typeof value === 'string') return value
-  return Object.entries(value as Record<string, unknown>)
-    .filter(([, field]) => field != null && field !== false)
-    .map(
-      ([key, field]) =>
-        `${key.startsWith('--') ? key : key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}: ${String(field)}`,
-    )
-    .join('; ')
-}
 
 const matchesSerializedSelect = (select: HTMLSelectElement, value: unknown): boolean => {
   const options = Array.from(select.options)
@@ -349,42 +329,23 @@ const bindProps = (
         }
         continue
       }
-      const name = attributeName(key)
-      if (key === 'class' || key === 'className') {
-        if (value == null || value === false) node.removeAttribute(name)
-        else node.setAttribute(name, normalizeDOMClassName(value))
-        continue
-      }
-      if (key === 'style') {
-        if (value == null || typeof value === 'boolean') node.removeAttribute(name)
-        else {
-          const serialized = serializeStyleValue(value)
-          if (!serialized) node.removeAttribute(name)
-          else node.setAttribute(name, serialized)
-        }
-        continue
-      }
-      const preserveInput =
-        (key === 'checked' && preserveChecked) ||
-        (initial &&
-          (key === 'value' || key === 'checked') &&
-          (booleanAttribute(name)
-            ? node.hasAttribute(name) === !!value
-            : node.getAttribute(name) === String(value ?? '')))
       const optionValue = key === 'value' && node.localName === 'option'
       const previousOptionValue = optionValue ? (node as HTMLOptionElement).value : undefined
-      if (value == null || (booleanAttribute(name) && !value)) node.removeAttribute(name)
-      else if (name.startsWith('xlink:'))
-        node.setAttributeNS('http://www.w3.org/1999/xlink', name, String(value))
-      else node.setAttribute(name, booleanAttribute(name) ? '' : String(value))
+      const controlValue =
+        key === 'value' && (node.localName === 'input' || node.localName === 'textarea')
+      applyHydratedAttribute(node, key, {
+        value,
+        previousValue: previous[key],
+        present: key in props,
+        initial,
+        reflect: !optionValue && !controlValue && !(key === 'checked' && preserveChecked),
+      })
       if (optionValue) {
         if ((node as HTMLOptionElement).value !== previousOptionValue)
           syncFormControlForMutationParent(node)
-      } else if (key === 'value' && (node.localName === 'input' || node.localName === 'textarea')) {
+      } else if (controlValue) {
         setFormControlValue(node, value, { preserve: preserveValue })
         if (!(key in props)) releaseClaimedControlValue(node)
-      } else if (!preserveInput && (key === 'value' || key === 'checked' || key === 'selected')) {
-        ;(node as any)[key] = value ?? (key === 'value' ? '' : false)
       }
     }
     if (node.localName === 'select' && (!selectReady || selectReady())) {

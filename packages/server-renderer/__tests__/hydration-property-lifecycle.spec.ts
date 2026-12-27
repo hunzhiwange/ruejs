@@ -89,3 +89,32 @@ it('releases the old ref before binding the next and clears the last ref on unmo
   expect(object.current).toBeNull()
   expect(calls).toEqual([node, 'cleanup', node, null])
 })
+
+it.each(['value={props.attrs.value}', '{...props.attrs}'])(
+  'preserves native numbering and indeterminate progress with %s',
+  async binding => {
+    const { host, hydrate } = await render(
+      `<ol><li ${binding}><progress max="10" ${binding} /></li></ol>`,
+      { attrs: {} },
+    )
+    const item = host.querySelector('li')!
+    const progress = host.querySelector('progress')!
+    const check = (value: number | null) => {
+      const attribute = value === null ? null : String(value)
+      expect(host.querySelector('li')).toBe(item)
+      expect(host.querySelector('progress')).toBe(progress)
+      expect(item.getAttribute('value')).toBe(attribute)
+      expect(progress.getAttribute('value')).toBe(attribute)
+      expect(progress.position).toBe(value === null ? -1 : value / 10)
+    }
+    check(null)
+    const root = hydrate()
+    await root.ready
+    check(null)
+    for (const attrs of [{ value: 5 }, { value: null }, { value: 8 }, { value: 0 }, {}]) {
+      root.updateProps({ attrs })
+      await vi.waitFor(() => check(attrs.value ?? null))
+    }
+    root.unmount()
+  },
+)
