@@ -19,7 +19,23 @@ import {
   type RueRootHandle,
   type ClaimRootHandle,
 } from './hydrate-claim'
+import type { ActionStateEnvironment } from './action-state'
 import type { ServerFrame, ClientBoundary, ComponentResolver } from './rsc-frame'
+
+function boundaryActions(boundary: ClientBoundary): ActionStateEnvironment {
+  const scope = boundary.identity ?? boundary.id
+  const { actionKeys: keys, actionStates: states } = boundary
+  if (keys === undefined) return { scope }
+  if (!Array.isArray(keys) || !Array.isArray(states) || keys.length !== states.length)
+    throw new Error(`Rue mismatched action keys and states in boundary ${boundary.id}`)
+  const positions = new Map<string, number>()
+  for (const [index, key] of keys.entries()) {
+    if (typeof key !== 'string' || positions.has(key))
+      throw new Error(`Rue invalid or duplicate action key in boundary ${boundary.id}`)
+    positions.set(key, index)
+  }
+  return { scope, initial: { states, positions } }
+}
 
 /** Resolves a fixed manifest entry for each compiled boundary; no payload-to-renderable conversion. */
 export async function hydrateServerFrame(
@@ -131,12 +147,7 @@ export async function hydrateServerFrame(
             }
             if (!start || !end) throw new Error(`Rue missing reset boundary ${boundary.id}`)
             const handle = hydrateRange(start, end, component, {
-              actionState: {
-                scope: boundary.identity ?? boundary.id,
-                next: 0,
-                initial: boundary.actionStates,
-                states: [],
-              },
+              actionState: boundaryActions(boundary),
               parentOwner:
                 slotOwners.get(parentId ?? '') ?? mounted.get(parentId ?? '')?.owner ?? slotOwner,
               props: {
@@ -164,12 +175,7 @@ export async function hydrateServerFrame(
         ends.get(boundary.id)!,
         components[i]!,
         {
-          actionState: {
-            scope: boundary.identity ?? boundary.id,
-            next: 0,
-            initial: boundary.actionStates,
-            states: [],
-          },
+          actionState: boundaryActions(boundary),
           parentOwner:
             slotOwners.get(parents.get(boundary.id) ?? '') ??
             parentHandles.get(parents.get(boundary.id) ?? '')?.owner ??
@@ -198,13 +204,14 @@ export async function hydrateServerFrame(
   const update = async (nextFrame: ServerFrame): Promise<void> => {
     if (disposed) throw new Error('Rue cannot update an unmounted server frame')
     const nextBoundaries: ClientBoundary[] = []
+    const nextActions = new Map<string, ActionStateEnvironment>()
     const nextParents = new Map<string, string>()
-    const seen = new Set<string>()
     const walk = (frame: ServerFrame, parent?: string) => {
       if (frame.version !== 1) throw new Error('Rue unsupported server frame version')
       for (const boundary of frame.references) {
-        if (seen.has(boundary.id)) throw new Error(`Rue duplicate client boundary ${boundary.id}`)
-        seen.add(boundary.id)
+        if (nextActions.has(boundary.id))
+          throw new Error(`Rue duplicate client boundary ${boundary.id}`)
+        nextActions.set(boundary.id, boundaryActions(boundary))
         nextBoundaries.push(boundary)
         if (parent !== undefined) nextParents.set(boundary.id, parent)
         if (boundary.children) walk(boundary.children, boundary.id)
@@ -299,12 +306,7 @@ export async function hydrateServerFrame(
         const parentId = nextParents.get(boundary.id) ?? ''
         const handle = hydrateRange(range.start, range.end, nextComponents[i]!, {
           props: propsFor(boundary, nextOwners),
-          actionState: {
-            scope: boundary.identity ?? boundary.id,
-            next: 0,
-            initial: boundary.actionStates,
-            states: [],
-          },
+          actionState: nextActions.get(boundary.id),
           parentOwner: nextOwners.get(parentId) ?? planned.get(parentId)?.handle.owner ?? owner,
         })
         created.push(handle)

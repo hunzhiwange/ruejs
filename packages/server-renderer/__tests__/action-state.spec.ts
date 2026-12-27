@@ -147,3 +147,125 @@ it('separates scalar key types, client boundaries and unkeyed positions', async 
   ])
   expect((await positional(['b'], { ...submitted[0], state: 7 })).displayed).toEqual(['b:0', 'b:0'])
 })
+
+function siblings(delay: string, nested = false) {
+  const ui = `
+    import {signal} from '@rue-js/rue'
+    import {useActionState} from '@rue-js/runtime/internal/reactive'
+    export const order = []
+    const action = Object.assign(async n => n + '!', {$$id:'edit'})
+    const Counter = p => {
+      const [value, send, pending] = useActionState(action, p.name)
+      order.push(p.name)
+      return <form action={send}><p>{String(value)}</p><button type="button" onClick={()=>send()}>edit</button></form>
+    }
+    const Slow = async p => { await Promise.resolve(); return <Counter name={p.name}/> }
+    export const Item = () => <div><${delay === 'first' ? 'Slow' : 'Counter'} name="first"/><${delay === 'second' ? 'Slow' : 'Counter'} name="second"/></div>
+    export const Panel = p => {
+      const open = signal(true)
+      return <section><button onClick={()=>open.set(!open.get())}>toggle</button>{open.get() ? <div>{p.children}</div> : null}</section>
+    }`
+  const server = compileNodePlan(
+    `
+    import {createCompiledClientReference} from '@rue-js/runtime/server'
+    export {renderServerFrame} from '@rue-js/runtime/internal/ssr'
+    export * from './ui.js'
+    const Child = createCompiledClientReference('ui','Item')
+    const Parent = createCompiledClientReference('ui','Panel')
+    export const View = () => ${nested ? '<Parent><Child/></Parent>' : '<Child/>'}`,
+    'server',
+    false,
+    { './ui.js': ui },
+  )
+  const browser = compileNodePlan(
+    ui + "\nexport {hydrateServerFrame} from '@rue-js/runtime/internal/hydrate'",
+    'hydrate',
+  )
+  const render = (formState?: unknown) =>
+    server.renderServerFrame(server.View, {
+      resolve: (_: string, name: string) => server[name],
+      formState,
+    })
+  const host = document.createElement('main')
+  const hydrate = (frame: Awaited<ReturnType<typeof render>>) => {
+    host.innerHTML = frame.html
+    return browser.hydrateServerFrame(host, frame, (_: string, name: string) => browser[name])
+  }
+  const labels = () => Array.from(host.querySelectorAll('p'), p => p.textContent)
+  const fields = () =>
+    Array.from(host.querySelectorAll('form'), form =>
+      JSON.parse(String(new FormData(form).get('$RUE_ACTION_STATE'))),
+    )
+  return { server, browser, render, host, hydrate, labels, fields }
+}
+
+it.each(['sync', 'first', 'second'])(
+  'pairs sibling keys with server values (delay mode %s)',
+  async delay => {
+    const { server, browser, render, host, hydrate, labels, fields } = siblings(delay)
+    const frame = await render()
+    host.innerHTML = frame.html
+    const submitted = fields()
+    expect(frame.references[0].actionKeys).toEqual(submitted.map(f => f.key))
+    expect(new Set(frame.references[0].actionKeys).size).toBe(2)
+    expect(frame.references[0].actionStates).toEqual(['first', 'second'])
+    expect(labels()).toEqual(['first', 'second'])
+    const root = await hydrate(frame)
+    try {
+      expect(server.order).toEqual(['first', 'second'])
+      expect(browser.order).toEqual(delay === 'first' ? ['second', 'first'] : ['first', 'second'])
+      expect(labels()).toEqual(['first', 'second'])
+    } finally {
+      root.unmount()
+    }
+  },
+)
+
+it('restores null on slot reset and preserves live edits across updates and failed claims', async () => {
+  const { render, host, hydrate, labels, fields } = siblings('first', true)
+  host.innerHTML = (await render()).html
+  const frame = await render({ ...fields()[0], state: null })
+  const child = frame.references[0].children.references[0]
+  expect(child.actionStates).toEqual([null, 'second'])
+  expect(child.actionKeys).toEqual(fields().map(f => f.key))
+  const root = await hydrate({ version: 1, html: '', references: [] })
+  try {
+    await root.update(frame)
+    expect(labels()).toEqual(['null', 'second'])
+    const toggle = host.querySelector('button')!
+    toggle.click()
+    await expect.poll(labels).toEqual([])
+    toggle.click()
+    await expect.poll(labels).toEqual(['null', 'second'])
+    const edit = host.querySelectorAll('form button')[1] as HTMLButtonElement
+    edit.click()
+    await expect.poll(labels).toEqual(['null', 'second!'])
+    await root.update(frame)
+    expect(host.querySelectorAll('form button')[1]).toBe(edit)
+    expect(labels()).toEqual(['null', 'second!'])
+    const bad = structuredClone(frame)
+    const keys = bad.references[0].children.references[0].actionKeys
+    keys[1] = keys[0]
+    await expect(root.update(bad)).rejects.toThrow(/duplicate action key/)
+    keys.pop()
+    await expect(root.update(bad)).rejects.toThrow(/mismatched action keys/)
+    edit.click()
+    await expect.poll(labels).toEqual(['null', 'second!!'])
+  } finally {
+    root.unmount()
+  }
+})
+
+it('uses the local initial value for an absent key without consuming its sibling state', async () => {
+  const { render, host, hydrate, labels, fields } = siblings('second')
+  host.innerHTML = (await render()).html
+  const frame = await render({ ...fields()[1], state: 'restored' })
+  frame.references[0].actionKeys.shift()
+  frame.references[0].actionStates.shift()
+  const root = await hydrate(frame)
+  try {
+    expect(labels()).toEqual(['first', 'restored'])
+  } finally {
+    root.unmount()
+  }
+})

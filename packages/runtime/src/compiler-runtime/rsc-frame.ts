@@ -5,6 +5,7 @@ export interface ServerFrame {
   references: ClientBoundary[]
 }
 export interface ClientBoundary {
+  actionKeys?: string[]
   actionStates?: unknown[]
   id: string
   identity?: string

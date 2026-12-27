@@ -72,16 +72,20 @@ export async function renderServerFrameStream(
             })
           }
         : null
+      const keys: string[] = []
+      const states: unknown[] = []
       const actionState: ActionStateEnvironment = {
         scope: boundary.identity!,
-        next: 0,
+        collect: { keys, states },
         formState: options.formState,
-        states: [],
       }
       await _$writeComponent({ ...writer, actionState }, `rsc:${id}`, target, () => data, slot)
       // Suspense may mount the first form after the shell has been written.
       finalizeFrame.push(() => {
-        if (actionState.states.length) boundary.actionStates = actionState.states
+        if (states.length) {
+          boundary.actionKeys = keys
+          boundary.actionStates = states
+        }
       })
     }
   const frame: ServerFrame = { version: 1, html: '', references: [] }

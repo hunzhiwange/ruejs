@@ -16,10 +16,9 @@ export interface ActionFormState {
 }
 export interface ActionStateEnvironment {
   scope: string
-  next: number
   formState?: ActionFormState
-  initial?: unknown[]
-  states: unknown[]
+  initial?: { states: unknown[]; positions: Map<string, number> }
+  collect?: { keys: string[]; states: unknown[] }
 }
 interface ActionContext {
   environment: ActionStateEnvironment
@@ -82,21 +81,25 @@ export function _$compiledUseActionState<S, P>(
   return _$compiledSetup(slot, () => {
     const context = readActionContext()
     const environment = context?.environment
-    const index = environment ? environment.next++ : 0
     const actionId = (action as Function & { $$id?: string }).$$id
     const key = context
       ? JSON.stringify([context.environment.scope, context.path, slot])
       : `${slot}:0`
     const submitted = environment?.formState
+    const restored = environment?.initial
+    const index = restored?.positions.get(key)
     const value =
-      environment?.initial && index < environment.initial.length
-        ? (environment.initial[index] as S)
+      restored && index !== undefined
+        ? (restored.states[index] as S)
         : submitted?.key === key && submitted.actionId === actionId
           ? (submitted.state as S)
           : initial
     const state = _$compiledStateSignal(value),
       pending = _$compiledStateSignal(false)
-    if (environment) environment.states[index] = value
+    if (environment?.collect) {
+      environment.collect.keys.push(key)
+      environment.collect.states.push(value)
+    }
     let disposed = false
     onOwnerCleanup(() => {
       disposed = true
