@@ -135,3 +135,20 @@ export const AccessibleCard = ({
     );
     assert!(out_compact.contains("_$rueNextProps.title"), "{out}");
 }
+
+#[test]
+fn shares_client_defaults_per_binding_in_parameter_scope() {
+    let out = compile(
+        r#"
+export function View({ seed, value: item = make(seed), other = derive(item) }) {
+  const inner = (item) => ({ item });
+  return <p>{item.id}:{({ item }).item.id}:{other}:{inner(7).item}</p>;
+}
+"#,
+    );
+    assert_valid_js(&out);
+    let code = compact(&out);
+    assert_eq!(code.matches("make(").count(), 1, "{out}");
+    assert_eq!(code.matches("derive(").count(), 1, "{out}");
+    assert!(!code.contains("derive(item)"), "{out}");
+}

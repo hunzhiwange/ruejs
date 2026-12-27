@@ -16,7 +16,7 @@ pub(crate) struct CompiledComponentCandidate {
     name: String,
     pub(crate) props_name: String,
     pub(crate) prop_keys: Vec<String>,
-    destructured_props: HashMap<String, (String, Option<Expr>)>,
+    destructured_props: Vec<PropBinding>,
     rest_prop: Option<String>,
     branching: bool,
     hook_aware: bool,
@@ -521,9 +521,16 @@ pub(crate) fn is_static_prop_get_call(call: &CallExpr) -> bool {
         )
 }
 
+#[derive(Clone, Debug)]
+struct PropBinding {
+    name: String,
+    key: String,
+    default: Option<Expr>,
+}
+
 #[derive(Default)]
 struct DestructuredProps {
-    bindings: HashMap<String, (String, Option<Expr>)>,
+    bindings: Vec<PropBinding>,
     rest: Option<String>,
 }
 
@@ -540,10 +547,11 @@ fn object_param_bindings(object: &ObjectPat) -> Option<DestructuredProps> {
     for property in &object.props {
         match property {
             ObjectPatProp::Assign(assign) => {
-                result.bindings.insert(
-                    assign.key.sym.to_string(),
-                    (assign.key.sym.to_string(), assign.value.as_deref().cloned()),
-                );
+                result.bindings.push(PropBinding {
+                    name: assign.key.sym.to_string(),
+                    key: assign.key.sym.to_string(),
+                    default: assign.value.as_deref().cloned(),
+                });
             }
             ObjectPatProp::KeyValue(property) => {
                 let key = prop_name_string(&property.key)?;
@@ -557,7 +565,7 @@ fn object_param_bindings(object: &ObjectPat) -> Option<DestructuredProps> {
                     },
                     _ => return None,
                 };
-                result.bindings.insert(binding, (key, value));
+                result.bindings.push(PropBinding { name: binding, key, default: value });
             }
             ObjectPatProp::Rest(rest) => {
                 let Pat::Ident(binding) = rest.arg.as_ref() else { return None };
@@ -1190,7 +1198,7 @@ fn analyze_candidate(
     let mut usage = PropsUsageAnalyzer::new(props_name.clone(), hook_names.clone());
     body.visit_with(&mut usage);
     if let Some(bindings) = &destructured_props {
-        usage.keys.extend(bindings.bindings.values().map(|(key, _)| key.clone()));
+        usage.keys.extend(bindings.bindings.iter().map(|binding| binding.key.clone()));
     }
     if usage.invalid || usage.shadowed {
         return None;
@@ -1544,11 +1552,10 @@ impl Visit for UsedIdentCollector {
 struct PropsSlotRewriter<'a> {
     props_name: &'a str,
     slots: &'a HashMap<String, Ident>,
-    destructured_props: &'a HashMap<String, (String, Option<Expr>)>,
+    bindings: &'a HashMap<String, Ident>,
     rest_prop: Option<&'a str>,
     rest_slot: Option<&'a Ident>,
     shadowed: HashSet<String>,
-    resolving: HashSet<String>,
 }
 
 fn collect_pattern_names(pat: &Pat, names: &mut HashSet<String>) {
@@ -1585,23 +1592,7 @@ impl PropsSlotRewriter<'_> {
         if self.shadowed.contains(name) {
             return None;
         }
-        let (key, default) = self.destructured_props.get(name)?;
-        let read = crate::emit::call_member(self.slots.get(key)?.clone(), "get", vec![]);
-        let Some(mut fallback) = default.clone() else { return Some(read) };
-        // Resolve the default in parameter scope, independently of nested
-        // callbacks at the read site. Exclude the active chain from recursion.
-        let mut resolving = self.resolving.clone();
-        resolving.insert(name.to_string());
-        fallback.visit_mut_with(&mut PropsSlotRewriter {
-            props_name: self.props_name,
-            slots: self.slots,
-            destructured_props: self.destructured_props,
-            rest_prop: None,
-            rest_slot: None,
-            shadowed: resolving.clone(),
-            resolving,
-        });
-        Some(crate::pre::with_default_expr(read, fallback))
+        Some(crate::emit::call_member(self.bindings.get(name)?.clone(), "get", vec![]))
     }
 }
 
@@ -1792,6 +1783,7 @@ fn updater_expr(
     prop_keys: &[String],
     slots: &HashMap<String, Ident>,
     rest_slot: Option<&Ident>,
+    bind_defaults: &[Stmt],
 ) -> Expr {
     let mut setters = prop_keys
         .iter()
@@ -1812,6 +1804,7 @@ fn updater_expr(
         );
         setters.push(Stmt::Expr(ExprStmt { span: DUMMY_SP, expr: Box::new(set) }));
     }
+    setters.extend_from_slice(bind_defaults);
     let batch_body = Expr::Arrow(ArrowExpr {
         span: DUMMY_SP,
         params: vec![],
@@ -2855,6 +2848,11 @@ fn rewrite_block(
     let scalar_only = scalar_detector.signal && !scalar_detector.other && !candidate.branching;
     let mut used = UsedIdentCollector::default();
     block.visit_with(&mut used);
+    for binding in &candidate.destructured_props {
+        if let Some(default) = &binding.default {
+            default.visit_with(&mut used);
+        }
+    }
     let mut slots = HashMap::new();
     for (index, key) in candidate.prop_keys.iter().enumerate() {
         let base = if key == "children" {
@@ -2868,13 +2866,50 @@ fn rewrite_block(
     let rest_slot =
         candidate.rest_prop.as_ref().map(|_| unique_ident("_$rueCompiledRest", &mut used.names));
 
+    // Each alias owns its default. Resolve in parameter order so a later
+    // initializer reads the earlier binding, including its cached fallback.
+    let mut bindings = HashMap::new();
+    let mut defaults = Vec::new();
+    let mut bind_defaults = Vec::new();
+    for binding in &candidate.destructured_props {
+        let raw = slots[&binding.key].clone();
+        let Some(mut fallback) = binding.default.clone() else {
+            bindings.insert(binding.name.clone(), raw);
+            continue;
+        };
+        fallback.visit_mut_with(&mut PropsSlotRewriter {
+            props_name: &candidate.props_name,
+            slots: &slots,
+            bindings: &bindings,
+            rest_prop: None,
+            rest_slot: None,
+            shadowed: HashSet::new(),
+        });
+        let read = crate::emit::call_member(raw, "get", vec![]);
+        let value = crate::pre::with_default_expr(read, fallback);
+        let getter = Expr::Arrow(ArrowExpr {
+            body: Box::new(BlockStmtOrExpr::Expr(Box::new(value))),
+            ..Default::default()
+        });
+        let slot = unique_ident("_$rueCompiledDefault", &mut used.names);
+        defaults.push(crate::emit::const_decl(
+            slot.clone(),
+            crate::emit::call_ident("computed", vec![getter]),
+        ));
+        // Bind in declaration order before setup and after all raw inputs change.
+        // peek validates dirty computeds without subscribing the caller.
+        bind_defaults.push(Stmt::Expr(ExprStmt {
+            span: DUMMY_SP,
+            expr: Box::new(crate::emit::call_member(slot.clone(), "peek", vec![])),
+        }));
+        bindings.insert(binding.name.clone(), slot);
+    }
     block.visit_mut_with(&mut PropsSlotRewriter {
         props_name: &candidate.props_name,
         slots: &slots,
-        destructured_props: &candidate.destructured_props,
+        bindings: &bindings,
         rest_prop: candidate.rest_prop.as_deref(),
         rest_slot: rest_slot.as_ref(),
-        resolving: HashSet::new(),
         shadowed: HashSet::new(),
     });
 
@@ -2905,7 +2940,8 @@ fn rewrite_block(
         let _ = has_setup_regions;
     }
 
-    let updater = updater_expr(next_props, &candidate.prop_keys, &slots, rest_slot.as_ref());
+    let updater =
+        updater_expr(next_props, &candidate.prop_keys, &slots, rest_slot.as_ref(), &bind_defaults);
     for stmt in &mut block.stmts {
         if let Stmt::Return(ReturnStmt { arg: Some(render), .. }) = stmt {
             if candidate.name.chars().next().is_some_and(char::is_uppercase)
@@ -2966,6 +3002,8 @@ fn rewrite_block(
             ),
         ));
     }
+    slot_declarations.append(&mut defaults);
+    slot_declarations.append(&mut bind_defaults);
     slot_declarations.append(&mut block.stmts);
     block.stmts = slot_declarations;
     if !used.names.contains("Slot") {
@@ -3173,7 +3211,7 @@ pub(crate) fn transform_module(module: &mut Module, candidates: &CompiledCompone
                     props_name,
                     prop_keys: Vec::new(),
                     rest_prop: None,
-                    destructured_props: HashMap::new(),
+                    destructured_props: Vec::new(),
                     branching,
                     hook_aware: false,
                     hook_names: self.hook_names.clone(),
