@@ -3,6 +3,13 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { buildRuntimeSizePreset, RUNTIME_SIZE_PRESETS } from './runtime-size-audit.js'
 
+const REACTIVE_TEXT_AUDIT_SOURCE = `import { signal } from '@rue-js/rue';
+export const mountText = parent => {
+  const value = signal('hello'); const text = document.createTextNode('');
+  parent.appendChild(text); text.data = value.get();
+  text.setValue = next => { value.set(next); text.data = value.get() }; return text;
+};`
+
 export const HYDRATE_AUDIT_SOURCE = `import { signal } from '@rue-js/rue'; import { hydrateRoot } from '@rue-js/rue/internal/hydrate'; export const label = signal('one'); const Child = props => <strong>{props.label}</strong>; export const View = () => <main><button onClick={() => label.set('two')}>{label.get()}</button><Child label={label.get()}/></main>; export const start = container => hydrateRoot(container, View);`
 
 // Both audit entry points must measure the same builtin fixture against its budget.
@@ -35,12 +42,7 @@ export const mountStatic = parent => parent.appendChild(getTemplate().content.cl
       maxGzip: 3072,
       builtin: false,
       input: [{ entry: '@rue-js/rue/internal/reactive', imports: ['signal'] }],
-      fixtureSource: `import { signal } from '@rue-js/rue/internal/reactive';
-export const mountText = parent => {
-  const value = signal('hello'); const text = document.createTextNode('');
-  parent.appendChild(text); text.data = value.get();
-  text.setValue = next => { value.set(next); text.data = value.get() }; return text;
-};`,
+      fixtureSource: REACTIVE_TEXT_AUDIT_SOURCE,
     },
     { ...preset('compiled-component'), name: 'component', maxGzip: 10240 },
     { ...preset('compiled-list'), name: 'list', maxGzip: 5120 },
@@ -73,6 +75,16 @@ export const ALLOWED_MODULES = Object.freeze([
   /^packages\/shared\/dist\//,
   /^temp\/size\/[^/]+\.runtime-audit\.mjs$/,
 ])
+// ES2020 builds lower the path kernel's private fields to these Oxc helpers.
+// Keep other virtual modules and unrelated helpers outside the hydrate graph.
+const hydrateFieldHelper =
+  /^packages\/runtime\/dist\/_virtual\/_@oxc-project_runtime@[\d.]+\/helpers\/esm\/(?:assertClassBrand|checkPrivateRedeclaration|classPrivateFieldGet2|classPrivateFieldInitSpec|classPrivateFieldSet2|classPrivateMethodInitSpec|defineProperty|toPrimitive|toPropertyKey|typeof)\.js$/
+
+/** @param {string} scenario @param {string} id */
+const allowedModule = (scenario, id) =>
+  ALLOWED_MODULES.some(rule => rule.test(id)) ||
+  (scenario === 'hydrate' && hydrateFieldHelper.test(id))
+
 export const LEGACY_PUBLIC_ENTRIES = Object.freeze([
   './internal',
   './dom',
@@ -106,7 +118,7 @@ export function compilerOnlyFailures(report) {
       if (FORBIDDEN_MODULES.some(rule => rule.test(id)))
         failures.push(`${scenario.name} forbidden module ${id}`)
       else if (
-        !ALLOWED_MODULES.some(rule => rule.test(id)) &&
+        !allowedModule(scenario.name, id) &&
         !(
           scenario.name === 'SSR' &&
           /^packages\/(?:server-renderer|rue|runtime)\/dist\/(?:server[^/]*\.js|ssr\/.*)$/.test(id)
@@ -136,6 +148,7 @@ export async function auditCompilerOnlyRuntime(
   const scenarios = {}
   for (const scenario of TARGET_SCENARIOS) {
     if (
+      scenario.name === 'reactive-text' ||
       scenario.name === 'Teleport' ||
       scenario.name === 'Transition' ||
       scenario.name === 'hydrate'
@@ -143,9 +156,11 @@ export async function auditCompilerOnlyRuntime(
       const { transformSync } = await import('@swc/core')
       const name = scenario.name
       const { code } = transformSync(
-        name === 'hydrate'
-          ? HYDRATE_AUDIT_SOURCE
-          : BUILTIN_AUDIT_SOURCES[name === 'Teleport' ? 'teleport' : 'transition'],
+        name === 'reactive-text'
+          ? REACTIVE_TEXT_AUDIT_SOURCE
+          : name === 'hydrate'
+            ? HYDRATE_AUDIT_SOURCE
+            : BUILTIN_AUDIT_SOURCES[name === 'Teleport' ? 'teleport' : 'transition'],
         {
           filename: `audit-${name}.tsx`,
           jsc: {
@@ -266,8 +281,7 @@ export const View = () => <ul>{rows.get().map(row => <li key={row.id}>{row.label
         )
         .map(([id]) => ` ${selected} forbidden module ${id}`)
       for (const [id] of modules) {
-        if (!ALLOWED_MODULES.some(pattern => pattern.test(id)))
-          failures.push(`${selected} unapproved module ${id}`)
+        if (!allowedModule(selected, id)) failures.push(`${selected} unapproved module ${id}`)
       }
       if (['teleport', 'transition'].includes(selected)) {
         for (const [id] of modules) {

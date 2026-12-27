@@ -1601,3 +1601,23 @@ export function View(props) {
     assert!(compact.contains("typeof") && compact.contains("===\"function\""), "{output}");
     assert!(compact.contains("onTap:_$rueCompiledProp") && compact.contains(".get()"), "{output}");
 }
+
+#[test]
+fn only_specializes_local_signals_used_through_root_methods() {
+    let output = transform_module(
+        r#"
+import { signal } from '@rue-js/rue';
+const count = signal(0);
+export const escaped = signal(1);
+const passed = signal(2);
+const path = signal('hello');
+export const read = () => [escaped.get(), consume(passed), path.getPath('length')];
+const App = () => <button onClick={() => count.set(count.get() + 1)}>{count.get()}</button>;
+"#,
+    );
+    let compact: String = output.split_whitespace().collect();
+    assert!(compact.contains("count=_$compiledBridgeSignal(0)"), "{output}");
+    for name in ["escaped", "passed", "path"] {
+        assert!(compact.contains(&format!("{name}=signal(")), "{output}");
+    }
+}

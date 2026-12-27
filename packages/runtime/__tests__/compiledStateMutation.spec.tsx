@@ -146,13 +146,30 @@ it('notifies deleted indices when array length shrinks and propagates native err
   root.dispose()
 })
 
+it('tracks destructured member writes and optional array mutations', () => {
+  runtime.setReactiveScheduling('sync')
+  const app = evaluate(`
+    read = () => state.rows.length;
+    change = () => { ({ n: state.n } = { n: 2 }); return state.rows?.push(4); };
+  `)
+  const root = app.View()
+  document.body.appendChild(root.__rue_compiled_mount(document.body)!)
+  const seen: number[] = []
+  const subscription = runtime.effect(() => {
+    seen.push(app.read())
+  })
+  expect(app.change()).toBe(4)
+  expect(document.body.textContent).toBe('2')
+  expect(seen).toEqual([3, 4])
+  subscription.dispose()
+  root.dispose()
+})
+
 it.each([
   'unknown(state)',
   "Object.defineProperty(state.rows, '0', { value: 1 })",
   'const { rows } = state; rows[0] = 1',
   'state.rows[method](1)',
-  '({ n: state.n } = { n: 2 })',
-  'state.rows?.push(4)',
 ])('rejects unsafe state escape with source location: %s', async operation => {
   const input = `import { useState } from '@rue-js/rue';
 export function View() {

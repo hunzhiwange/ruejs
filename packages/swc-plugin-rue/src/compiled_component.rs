@@ -147,6 +147,100 @@ impl VisitMut for ScalarTextOnlyLowerer {
     }
 }
 
+// A local primitive signal that never escapes and only receives root operations
+// does not need the path trie. Keep exported handles and unknown uses public.
+#[derive(Default)]
+pub(crate) struct RootSignalUses {
+    factory: Option<Id>,
+    candidates: HashSet<Id>,
+    used: HashSet<Id>,
+    other: HashSet<Id>,
+}
+
+impl Visit for RootSignalUses {
+    fn visit_ident(&mut self, ident: &Ident) {
+        self.other.insert(ident.to_id());
+    }
+
+    fn visit_export_decl(&mut self, export: &ExportDecl) {
+        if let Decl::Var(var) = &export.decl {
+            for decl in &var.decls {
+                decl.name.visit_with(self);
+            }
+        }
+        export.visit_children_with(self);
+    }
+
+    fn visit_var_decl(&mut self, var: &VarDecl) {
+        for decl in &var.decls {
+            if var.kind == VarDeclKind::Const
+                && let Pat::Ident(binding) = &decl.name
+                && let Some(Expr::Call(call)) = decl.init.as_deref()
+                && matches!(&call.callee, Callee::Expr(expr) if matches!(expr.as_ref(), Expr::Ident(id) if Some(id.to_id()) == self.factory))
+                && call.args.len() == 1
+                && call.args[0].spread.is_none()
+                && matches!(
+                    call.args[0].expr.as_ref(),
+                    Expr::Lit(Lit::Str(_) | Lit::Num(_) | Lit::Bool(_))
+                )
+                && self.candidates.insert(binding.id.to_id())
+            {
+                call.visit_with(self);
+            } else {
+                decl.visit_with(self);
+            }
+        }
+    }
+
+    fn visit_call_expr(&mut self, call: &CallExpr) {
+        if let Callee::Expr(expr) = &call.callee
+            && let Expr::Member(member) = expr.as_ref()
+            && let Expr::Ident(receiver) = member.obj.as_ref()
+            && let MemberProp::Ident(method) = &member.prop
+            && matches!(method.sym.as_ref(), "get" | "peek" | "set" | "update" | "trigger")
+        {
+            self.used.insert(receiver.to_id());
+            call.args.visit_with(self);
+            return;
+        }
+        call.visit_children_with(self);
+    }
+}
+
+impl VisitMut for RootSignalUses {
+    fn visit_mut_var_declarator(&mut self, decl: &mut VarDeclarator) {
+        decl.visit_mut_children_with(self);
+        if let Pat::Ident(binding) = &decl.name
+            && self.candidates.contains(&binding.id.to_id())
+            && self.used.contains(&binding.id.to_id())
+            && !self.other.contains(&binding.id.to_id())
+            && let Some(Expr::Call(call)) = decl.init.as_deref_mut()
+            && matches!(&call.callee, Callee::Expr(expr) if matches!(expr.as_ref(), Expr::Ident(id) if id.sym == *"signal"))
+        {
+            call.callee =
+                Callee::Expr(Box::new(Expr::Ident(crate::emit::ident("_$compiledBridgeSignal"))));
+        }
+    }
+}
+
+pub(crate) fn root_signal_uses(module: &Module) -> Option<RootSignalUses> {
+    let factory = module.body.iter().find_map(|item| {
+        let ModuleItem::ModuleDecl(ModuleDecl::Import(import)) = item else { return None };
+        if import.type_only || import.src.value != *"@rue-js/rue" {
+            return None;
+        }
+        import.specifiers.iter().find_map(|spec| {
+            let ImportSpecifier::Named(named) = spec else { return None };
+            (!named.is_type_only && named.imported.is_none() && named.local.sym == *"signal")
+                .then(|| named.local.to_id())
+        })
+    });
+    factory.as_ref()?;
+    let mut uses = RootSignalUses { factory, ..Default::default() };
+    module.visit_with(&mut uses);
+    Some(uses)
+}
+
 pub(crate) fn rewrite_static_roots(module: &mut Module) {
     module.visit_mut_with(&mut ScalarFunctionRewriter);
     module.visit_mut_with(&mut StaticCompiledRootPass);
@@ -2892,7 +2986,13 @@ fn rewrite_block(
             body: Box::new(BlockStmtOrExpr::Expr(Box::new(value))),
             ..Default::default()
         });
-        let slot = unique_ident("_$rueCompiledDefault", &mut used.names);
+        // Slot lowering recognizes children by the generated binding prefix.
+        let prefix = if binding.key == "children" {
+            "_$rueCompiledSlotDefault"
+        } else {
+            "_$rueCompiledDefault"
+        };
+        let slot = unique_ident(prefix, &mut used.names);
         defaults.push(crate::emit::const_decl(
             slot.clone(),
             crate::emit::call_ident("computed", vec![getter]),

@@ -5,7 +5,7 @@ type Subscription = (() => void) & {
   disposed: boolean
 }
 type Subscriber = Subscription
-import { signal as kernelSignal, type SignalOptions } from '../runtime-core/compiled'
+export { signal as _$compiledBridgeSignal } from '../runtime-core/compiled'
 let activeSubscriber: Subscription | undefined
 const bridged = new WeakMap<object, Set<Subscription>>()
 const bridge = globalThis as typeof globalThis & {
@@ -108,10 +108,6 @@ export const _$compiledScalarSignal = <T>(initial: T): CompiledScalarSignal<T> =
     },
     dispose: () => subscribers.clear(),
   }
-}
-
-export const _$compiledBridgeSignal = <T>(initial: T, options?: SignalOptions<T> | null) => {
-  return kernelSignal(initial, options)
 }
 
 export const _$compiledScalarText = (node: { textContent: string | null }, read: () => unknown) => {

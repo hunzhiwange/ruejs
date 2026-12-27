@@ -91,6 +91,19 @@ describe('compiler-only runtime target contract', () => {
       expect(() => assertCompilerOnlyRuntime(report)).toThrow(`${scenario.name} gzip`)
     },
   )
+  it('limits private field helpers to the hydrate build', () => {
+    const report = compliant()
+    const base = 'packages/runtime/dist/_virtual/_@oxc-project_runtime@0.144.0/helpers/esm/'
+    const helper = base + 'classPrivateFieldGet2.js'
+    report.scenarios.hydrate.sources.moduleRenderSizes[helper] = 1
+    expect(compilerOnlyFailures(report)).toEqual([])
+    report.scenarios.static.sources.moduleRenderSizes[helper] = 1
+    report.scenarios.hydrate.sources.moduleRenderSizes[base + 'unknown.js'] = 1
+    expect(compilerOnlyFailures(report)).toEqual([
+      `static unapproved module ${helper}`,
+      `hydrate unapproved module ${base}unknown.js`,
+    ])
+  })
   it('rejects unused builtins and absent measurement evidence', () => {
     const report = compliant()
     report.scenarios.static.sources.builtins = ['Transition']

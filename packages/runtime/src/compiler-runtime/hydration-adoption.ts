@@ -1,4 +1,4 @@
-import { applyDOMRef } from '../dom/props'
+import { applyDOMRef } from './dom-bindings'
 
 type HydrationRef = unknown
 

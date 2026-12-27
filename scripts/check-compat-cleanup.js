@@ -48,10 +48,12 @@ for (const check of checks) {
   }
 }
 
-// These facades dispatch non-reactive protocols. Keep exceptions at exact files.
+// Keep Proxy exceptions scoped to exact files and document their purpose.
 const proxyAllowlist = {
   'packages/runtime/src/rue.ts': 'default Rue API facade',
   'packages/router/src/index.tsx': 'route parameter access',
+  'packages/store/src/missing-key-prototype.ts':
+    'missing store key reads track the existing signal',
   'packages/rue-rsc/src/plugin.ts': 'RSC module runner',
   'packages/rue-rsc/src/ssr.tsx': 'SSR module access',
   'packages/rue-rsc/src/utils/rpc.ts': 'RPC dispatch',

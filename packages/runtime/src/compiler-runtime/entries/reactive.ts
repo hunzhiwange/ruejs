@@ -1,5 +1,6 @@
 // Compiler capability entry: explicit exports from implementation modules only.
 export { _$compiledStateSignal as signal } from '../../runtime-core/compiled'
+export { signal as _$compiledBridgeSignal } from '../../runtime-core/compiled'
 export { effect } from '../../runtime-core/compiled'
 export { batch } from '../../runtime-core/compiled'
 export { untrack } from '../../runtime-core/compiled'
@@ -22,7 +23,6 @@ export { _$compiledStateDelete } from '../../runtime-core/compiled'
 export { _$compiledStateMutator } from '../../runtime-core/compiled'
 export { _$compiledUseState } from '../compact-reactivity'
 export {
-  _$compiledBridgeSignal,
   _$compiledScalarCleanup,
   _$compiledScalarEffect,
   _$compiledScalarRoot,

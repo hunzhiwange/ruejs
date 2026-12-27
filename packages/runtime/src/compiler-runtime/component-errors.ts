@@ -5,6 +5,8 @@ import {
   type CompiledOwner,
 } from '../runtime-core/compiled'
 
+declare const __DEV__: boolean
+
 export type ErrorCapturedHook = (error: any, owner?: CompiledOwner, info?: string) => boolean | void
 const handlers = new Map<CompiledOwner, Set<ErrorCapturedHook>>()
 const globalHandlers = new Set<ErrorCapturedHook>()
@@ -18,6 +20,10 @@ export const isSuspenseThenable = (error: unknown): error is PromiseLike<unknown
 
 const reportErrorToConsole = (error: unknown): void => {
   try {
+    if (!__DEV__) {
+      console.error('[Rue Error]', error)
+      return
+    }
     let message: string
     let stack = ''
     if (error instanceof Error) {

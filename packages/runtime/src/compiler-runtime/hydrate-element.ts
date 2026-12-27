@@ -15,7 +15,7 @@ import {
   syncFormControlForMutationParent,
 } from './form-controls'
 import { computed } from './compact-reactivity'
-import { parseEventProp } from '../dom/props'
+import { parseEventProp } from './dom-bindings'
 import { htmlNamespace, ignoredProp, rawHTML, svgNamespace, voidTags } from './node-plan'
 import {
   type Props,

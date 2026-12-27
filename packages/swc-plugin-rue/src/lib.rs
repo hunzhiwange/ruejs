@@ -206,6 +206,8 @@ fn run_full_transform_with_options(
         transition_identity::preserve(module);
         compiled_component::lower_custom_hooks(module);
     }
+    // Analyze original bindings, but preserve signal provenance during JSX lowering.
+    let root_signals = p.as_module().and_then(compiled_component::root_signal_uses);
     log::info("rue-swc: apply(pre+vapor) start");
     element_children::reset_compiled_list_safety_cache();
     let compiled_components = if static_component_props {
@@ -270,6 +272,9 @@ fn run_full_transform_with_options(
         element_expr::normalize_renderable_string_factories(module);
         state_path::hoist(module);
         compiled_component::finalize_hooks(module);
+        if let Some(mut uses) = root_signals {
+            module.visit_mut_with(&mut uses);
+        }
         element_list::erase_key_metadata(module);
     }
     if let Err(violation) = compiled_invariants::validate(&p) {

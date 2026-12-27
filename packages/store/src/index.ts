@@ -31,6 +31,7 @@ import {
   triggerRef,
   watchEffect,
 } from '@rue-js/rue'
+import { createMissingKeyPrototype } from './missing-key-prototype'
 
 /** Store 状态树，要求顶层是可枚举的对象结构。 */
 export type StateTree = Record<string, any>
@@ -1308,14 +1309,7 @@ const createStoreInstance = (
 ): StoreInstance => {
   const stateAccessors = new Map<string, StateAccessor>()
   const state = signal<StateTree>({})
-  // 缺失键从空原型读取，保持对状态的订阅，不产生自有属性或影响 in 判断。
-  const missingKeys = new Proxy(Object.create(null), {
-    get: (_, key) => {
-      if (typeof key === 'string') state.get()
-      return undefined
-    },
-  })
-  const store = Object.create(missingKeys) as StoreInstance
+  const store = Object.create(createMissingKeyPrototype(() => state.get())) as StoreInstance
   const sources = new Map<string, SignalHandle<any>>()
   let disposed = false
   const defineStateProperty = (key: string, accessor: StateAccessor) => {
