@@ -192,13 +192,15 @@ fn lower_row_prefix(
     leading: usize,
     item: &Ident,
     index: &Ident,
+    source: Option<&Ident>,
 ) -> Vec<Stmt> {
     if leading == 0 || leading >= block.stmts.len() {
         return Vec::new();
     }
     let tail = block.stmts.split_off(leading);
     block.stmts.push(Stmt::Block(BlockStmt { stmts: tail, ..Default::default() }));
-    let inputs = std::collections::HashSet::from([item.sym.to_string(), index.sym.to_string()]);
+    let mut inputs = std::collections::HashSet::from([item.sym.to_string(), index.sym.to_string()]);
+    inputs.extend(source.map(|id| id.sym.to_string()));
     let lowered = crate::pre::apply_phase2_props_derived_const_lowering(block, leading, &inputs);
     let Some(Stmt::Block(tail)) = block.stmts.pop() else {
         unreachable!("row lowering preserves the render block")
@@ -1873,11 +1875,16 @@ fn try_build_list_from_map_with_anchor(
             {
                 idx_ident = bi.id.clone();
             }
+            let source_param = match params.get(2) {
+                Some(Pat::Ident(binding)) => Some(&binding.id),
+                _ => None,
+            };
             if let Some(pat) = &item_param_pattern {
                 let mut pattern_bound_idents = std::collections::HashSet::new();
                 collect_declared_idents_from_pat(pat, &mut pattern_bound_idents);
 
                 let mut internal_param_names = pattern_bound_idents.clone();
+                internal_param_names.extend(source_param.map(|id| id.sym.to_string()));
                 item_ident = fresh_ident_avoiding("item", &internal_param_names);
                 internal_param_names.insert(item_ident.sym.to_string());
 
@@ -1977,6 +1984,24 @@ fn try_build_list_from_map_with_anchor(
                 collect_declared_idents_in_stmts(&rewritten_callback_prefix_stmts);
             render_prefix_local_names.insert(item_ident.sym.to_string());
             render_prefix_local_names.insert(idx_ident.sym.to_string());
+            render_prefix_local_names.extend(source_param.map(|id| id.sym.to_string()));
+            // Key-only reads need no retained signal. Row reads follow item/index updates.
+            let row_source = source_param.filter(|id| match body.as_ref() {
+                BlockStmtOrExpr::Expr(expr) => expr_uses_unshadowed_ident(expr, id),
+                BlockStmtOrExpr::BlockStmt(block) => block_uses_unshadowed_ident(block, id),
+            });
+            let source_signal = row_source.map(|_| {
+                // A nested handler may also capture a user binding with our generated name.
+                struct UsedNames(std::collections::HashSet<String>);
+                impl Visit for UsedNames {
+                    fn visit_ident(&mut self, id: &Ident) {
+                        self.0.insert(id.sym.to_string());
+                    }
+                }
+                let mut used = UsedNames(render_prefix_local_names.clone());
+                body.visit_with(&mut used);
+                fresh_ident_avoiding(&format!("_$rowSource{}", vt.next_map), &used.0)
+            });
             let prefix_has_external_reactive_reads = prefix_reads_external_reactive_values(
                 &rewritten_callback_prefix_stmts,
                 &render_prefix_local_names,
@@ -2090,6 +2115,9 @@ fn try_build_list_from_map_with_anchor(
                     let mut aliases = std::collections::HashMap::from([
                         (item_ident.sym.to_string(), getter(&item_signal)),
                     ]);
+                    if let (Some(param), Some(signal)) = (row_source, &source_signal) {
+                        aliases.insert(param.sym.to_string(), getter(signal));
+                    }
                     if row_uses_index {
                         aliases.insert(idx_ident.sym.to_string(), getter(&index_signal));
                     }
@@ -2110,9 +2138,10 @@ fn try_build_list_from_map_with_anchor(
                             span: DUMMY_SP,
                             arg: Some(Box::new(compiled_inner)),
                         }));
-                        let inputs = std::collections::HashSet::from([
+                        let mut inputs = std::collections::HashSet::from([
                             item_signal.sym.to_string(), index_signal.sym.to_string(),
                         ]);
+                        inputs.extend(source_signal.as_ref().map(|id| id.sym.to_string()));
                         crate::pre::apply_phase2_props_derived_const_lowering(&mut prefix, ret, &inputs);
                         let Some(Stmt::Return(ReturnStmt { arg: Some(result), .. })) = prefix.stmts.pop() else {
                             return None;
@@ -2154,6 +2183,11 @@ fn try_build_list_from_map_with_anchor(
                     if row_uses_index {
                         row_signal_markers.insert(crate::reactive_provenance::signal_value_marker(
                             index_signal.sym.as_ref(),
+                        ));
+                    }
+                    if let Some(signal) = &source_signal {
+                        row_signal_markers.insert(crate::reactive_provenance::signal_value_marker(
+                            signal.sym.as_ref(),
                         ));
                     }
                     vt.push_plain_local_scope(row_signal_markers);
@@ -2230,6 +2264,9 @@ fn try_build_list_from_map_with_anchor(
                 let mut aliases = std::collections::HashMap::from([
                     (item_ident.sym.to_string(), getter(&item_signal)),
                 ]);
+                if let (Some(param), Some(signal)) = (row_source, &source_signal) {
+                    aliases.insert(param.sym.to_string(), getter(signal));
+                }
                 if row_uses_index {
                     aliases.insert(idx_ident.sym.to_string(), getter(&index_signal));
                 }
@@ -2239,7 +2276,9 @@ fn try_build_list_from_map_with_anchor(
                 let leading = block.stmts.iter().take_while(|stmt| {
                     matches!(stmt, Stmt::Decl(Decl::Var(var)) if var.kind == VarDeclKind::Const)
                 }).count();
-                render_item_prefix_stmts = lower_row_prefix(&mut block, leading, &item_signal, &index_signal);
+                render_item_prefix_stmts = lower_row_prefix(
+                    &mut block, leading, &item_signal, &index_signal, source_signal.as_ref(),
+                );
                 lower_guarded_row_values(vt, &mut block, &mut render_item_prefix_stmts);
                 let mut row_signal_markers = std::collections::HashSet::from([
                     crate::reactive_provenance::signal_value_marker(item_signal.sym.as_ref()),
@@ -2247,6 +2286,11 @@ fn try_build_list_from_map_with_anchor(
                 if row_uses_index {
                     row_signal_markers.insert(crate::reactive_provenance::signal_value_marker(
                         index_signal.sym.as_ref(),
+                    ));
+                }
+                if let Some(signal) = &source_signal {
+                    row_signal_markers.insert(crate::reactive_provenance::signal_value_marker(
+                        signal.sym.as_ref(),
                     ));
                 }
                 vt.push_plain_local_scope(row_signal_markers);
@@ -2345,8 +2389,7 @@ fn try_build_list_from_map_with_anchor(
                     return_type: None,
                     ctxt: SyntaxContext::empty(),
                 });
-                if direct_patch
-                    && memo_dependencies.is_some()
+                if (source_signal.is_some() || (direct_patch && memo_dependencies.is_some()))
                     && let Expr::Arrow(patch_arrow) = &mut patch
                 {
                     patch_arrow.params.push(Pat::Ident(BindingIdent {
@@ -2382,6 +2425,28 @@ fn try_build_list_from_map_with_anchor(
                             )),
                         }));
                     }
+                }
+                if let Some(signal) = &source_signal
+                    && let Expr::Arrow(patch_arrow) = &mut patch
+                    && let BlockStmtOrExpr::BlockStmt(body) = patch_arrow.body.as_mut()
+                {
+                    // Mount captures the evaluated array. Patch keeps slot three for memo.
+                    let next_source = fresh_ident_avoiding("_$rowNextSource", &patch_names);
+                    render_item_stmts.push(const_decl(
+                        signal.clone(),
+                        call_ident("_$compiledSignal", vec![Expr::Ident(map_current.clone())]),
+                    ));
+                    patch_arrow
+                        .params
+                        .push(Pat::Ident(BindingIdent { id: next_source.clone(), type_ann: None }));
+                    body.stmts.push(Stmt::Expr(ExprStmt {
+                        span: DUMMY_SP,
+                        expr: Box::new(call_member(
+                            signal.clone(),
+                            "set",
+                            vec![Expr::Ident(next_source)],
+                        )),
+                    }));
                 }
                 render_item_stmts.extend(render_item_prefix_stmts);
                 if direct_patch {
@@ -2557,7 +2622,7 @@ fn try_build_list_from_map_with_anchor(
             } else {
                 BlockStmtOrExpr::Expr(Box::new(rewritten_item_key_expr.clone()))
             };
-            let get_key_arrow = Expr::Arrow(ArrowExpr {
+            let mut get_key_arrow = Expr::Arrow(ArrowExpr {
                 span: DUMMY_SP,
                 params: vec![
                     Pat::Ident(BindingIdent { id: item_ident.clone(), type_ann: None }),
@@ -2571,6 +2636,12 @@ fn try_build_list_from_map_with_anchor(
                 ctxt: SyntaxContext::empty(),
             });
 
+            if let Some(param) = source_param
+                && expr_uses_unshadowed_ident(&get_key_arrow, param)
+                && let Expr::Arrow(key) = &mut get_key_arrow
+            {
+                key.params.push(Pat::Ident(BindingIdent { id: param.clone(), type_ann: None }));
+            }
             if expr_uses_unshadowed_ident(&get_key_arrow, &empty_keys) {
                 empty_key_decl = Some(const_decl(
                     empty_keys,
@@ -2587,7 +2658,7 @@ fn try_build_list_from_map_with_anchor(
             } else {
                 Expr::Ident(el_ident.clone())
             };
-            let reconcile = call_ident(
+            let mut reconcile = call_ident(
                 if compiled_single_root { "_$reconcileKeyedSingle" } else { "_$reconcileKeyed" },
                 vec![
                     parent_expr,
@@ -2605,6 +2676,11 @@ fn try_build_list_from_map_with_anchor(
                     })),
                 ],
             );
+            if source_signal.is_some()
+                && let Expr::Call(call) = &mut reconcile
+            {
+                call.args.push(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })).into());
+            }
             body_stmts.push(Stmt::Expr(ExprStmt {
                 span: DUMMY_SP,
                 expr: Box::new(Expr::Assign(AssignExpr {

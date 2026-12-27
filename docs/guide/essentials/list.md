@@ -58,7 +58,21 @@ items.forEach((item, index) => {
 })
 ```
 
-注意 `map()` 回调的值与 `forEach` 回调的函数签名匹配。事实上，你可以在 `map()` 回调中使用解构，类似于解构函数参数：
+在 Rue 支持的内联数组列表中，`map((item, index, items) => ...)` 的三个参数依次是当前项、从零开始的下标和本次调用 `map()` 的数组。比如，先用 `filter()` 筛选时，第三个参数就是筛选后的数组。取键、行内容和点击回调都可以使用它。同键行复用后，点击回调读取更新后的数组。
+
+```tsx
+;<ul>
+  {items.value
+    .filter(item => item.visible)
+    .map((item, index, visible) => (
+      <li key={item.id}>
+        {item.message}（第 {index + 1} 项，共 {visible.length} 项）
+      </li>
+    ))}
+</ul>
+```
+
+你也可以像解构函数参数一样解构当前项：
 
 ```tsx
 ;<ul>
