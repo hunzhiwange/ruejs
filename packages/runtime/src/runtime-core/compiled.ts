@@ -811,12 +811,18 @@ interface SelectorFlagEntry {
   kernelRefCount: number
 }
 
+// Map merges signed zeros, while selector reads use Object.is.
+const negativeZeroKey = Symbol('rue.selector.negativeZero')
+type SelectorFlagKey<T> = T | typeof negativeZeroKey
+const selectorFlagKey = <T>(key: T): SelectorFlagKey<T> =>
+  Object.is(key, -0) ? negativeZeroKey : key
+
 export const createSelector = <T>(source: () => T): Selector<T> => {
-  const flags = new Map<T, SelectorFlagEntry>()
+  const flags = new Map<SelectorFlagKey<T>, SelectorFlagEntry>()
   const subscriptions = createSelectorSubscriptions<T>(untrack)
   let selected: T
   let disposed = false
-  const releaseFlagIfUnused = (key: T, entry: SelectorFlagEntry): void => {
+  const releaseFlagIfUnused = (key: SelectorFlagKey<T>, entry: SelectorFlagEntry): void => {
     if (
       entry.kernelRefCount <= 0 &&
       flags.get(key) === entry &&
@@ -826,7 +832,7 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
       entry.flag.dispose()
     }
   }
-  const notifyKey = (key: T, nextValue: boolean): void => {
+  const notifyKey = (key: SelectorFlagKey<T>, nextValue: boolean): void => {
     const entry = flags.get(key)
     if (entry === undefined) return
     if (entry.kernelRefCount <= 0 && scalarBridge.__rue_s_has__?.(entry.flag) !== true) {
@@ -849,8 +855,8 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
     selected = next
     if (Object.is(previous, next)) return
     batch(() => {
-      notifyKey(previous, false)
-      notifyKey(next, true)
+      notifyKey(selectorFlagKey(previous), false)
+      notifyKey(selectorFlagKey(next), true)
       subscriptions.notify(previous, next)
     })
   })
@@ -864,7 +870,8 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
     if (disposed) return Object.is(key, selected)
     const runtime = reactiveRuntime()
     const hasKernelEffect = runtime.state.currentEffectId !== undefined
-    let entry = flags.get(key)
+    const flagKey = selectorFlagKey(key)
+    let entry = flags.get(flagKey)
     if (entry === undefined) {
       if (!hasKernelEffect && scalarBridge.__rue_s__ === undefined) return Object.is(key, selected)
       const created: SelectorFlagEntry = {
@@ -877,13 +884,13 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
         created.flag.dispose()
         return value
       }
-      flags.set(key, created)
+      flags.set(flagKey, created)
       entry = created
       if (
         hasKernelEffect &&
         effects.effectOnCleanup(runtime, () => {
           created.kernelRefCount -= 1
-          releaseFlagIfUnused(key, created)
+          releaseFlagIfUnused(flagKey, created)
         })
       ) {
         created.kernelRefCount += 1
@@ -896,7 +903,7 @@ export const createSelector = <T>(source: () => T): Selector<T> => {
       if (
         effects.effectOnCleanup(runtime, () => {
           currentEntry.kernelRefCount -= 1
-          releaseFlagIfUnused(key, currentEntry)
+          releaseFlagIfUnused(flagKey, currentEntry)
         })
       ) {
         currentEntry.kernelRefCount += 1
