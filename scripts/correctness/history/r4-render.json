@@ -1,0 +1,574 @@
+[
+  {
+    "source": "r4:main:C41",
+    "title": "computed numeric index remains reactive after a write through the same key",
+    "checks": [
+      {
+        "behavior": "数字变量下标读写同一数组元素",
+        "assertion": "写入下标变量i后，直接读取和第一个文本节点均从A变为C。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "refreshes computed indices and join without changing array length"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C42",
+    "title": "Object.keys reflects an added child property",
+    "checks": [
+      {
+        "behavior": "子对象新增属性通知键枚举",
+        "assertion": "只添加info.b，Object.keys计数从1变为2，空父对象仍显示none。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "updates key count on addition alone and follows a formerly null parent"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C43",
+    "title": "join reflects an in-place array replacement",
+    "checks": [
+      {
+        "behavior": "原地替换数组元素刷新join",
+        "assertion": "数组长度不变，直接读取和第三个文本节点依次显示A-B、C-B、D-B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "refreshes computed indices and join without changing array length"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C44",
+    "title": "a plain object method named push is not an array mutation",
+    "checks": [
+      {
+        "behavior": "普通对象的push保留接收者",
+        "assertion": "自定义push拼接this.tag与参数，替换对象前后分别返回ok!和next!。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "updates computed paths and structural reads while preserving method receivers"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C45",
+    "title": "state method call preserves its receiver",
+    "checks": [
+      {
+        "behavior": "修改对象字段后方法读取当前接收者",
+        "assertion": "仅修改tag，直接调用和渲染中的read均从one更新为two。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "binds nested state methods to the current receiver in actions and text"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C46",
+    "title": "destructuring assignment to a property updates compiled text",
+    "checks": [
+      {
+        "behavior": "数组解构写入成员刷新文本",
+        "assertion": "赋值后文本为B，轨迹确认先求源再计算目标键。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "evaluates destructuring, loop targets and optional delete keys in JavaScript order"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C47",
+    "title": "optional delete invalidates the deleted field",
+    "checks": [
+      {
+        "behavior": "可选删除使字段订阅失效",
+        "assertion": "删除返回true且文本变为gone，父对象置空后再次删除不再求键。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "evaluates destructuring, loop targets and optional delete keys in JavaScript order"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C48",
+    "title": "for of assignment to a member updates a path reader",
+    "checks": [
+      {
+        "behavior": "for-of循环将成员作为赋值目标",
+        "assertion": "轨迹依次读到C和D，循环结束时DOM显示D。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "evaluates destructuring, loop targets and optional delete keys in JavaScript order"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C49",
+    "title": "a non literal array index also works when computed by a prop",
+    "checks": [
+      {
+        "behavior": "函数计算下标的读取响应字面量写入",
+        "assertion": "写入items[0]后，index()对应的读值和第二个文本节点均为D。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "refreshes computed indices and join without changing array length"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C50",
+    "title": "nullable parent at an optional-chain boundary remains readable",
+    "checks": [
+      {
+        "behavior": "可选链父对象从空变为有值",
+        "assertion": "填入obj后回退文本none被B替换，键计数保持2。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "updates key count on addition alone and follows a formerly null parent"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C51",
+    "title": "a field named value does not collapse into a scalar ref",
+    "checks": [
+      {
+        "behavior": "嵌套value字段保持对象路径",
+        "assertion": "state.value.value对应的末项从first变为second。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "updates computed paths and structural reads while preserving method receivers"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C52",
+    "title": "state array mutators with a bracketed name notify length subscribers",
+    "checks": [
+      {
+        "behavior": "方括号字符串字面量调用数组变更方法通知长度订阅",
+        "assertion": "执行state.items['push']('C')后，长度文本从1变为2，拼接结果为B-C。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "updates computed paths and structural reads while preserving method receivers"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C53",
+    "title": "a non-array reverse method preserves this and parameters",
+    "checks": [
+      {
+        "behavior": "非数组reverse保留参数和接收者",
+        "assertion": "将yes传给自定义reverse，结果文本含参数与this.suffix拼接的yes!。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "binds nested state methods to the current receiver in actions and text"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C54",
+    "title": "numeric property access matches JS exponent key coercion",
+    "checks": [
+      {
+        "behavior": "指数形式数字属性遵循JS键转换",
+        "assertion": "用1e-7访问字符串键并写入，文本由a变为b。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "updates computed paths and structural reads while preserving method receivers"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C55",
+    "title": "a method in a nested prop is not called on a detached receiver",
+    "checks": [
+      {
+        "behavior": "替换嵌套对象后方法绑定新对象",
+        "assertion": "整体换入新obj后，直接调用和模板中的read都读到three。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "binds nested state methods to the current receiver in actions and text"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C56",
+    "title": "object membership becomes false after deleting a property",
+    "checks": [
+      {
+        "behavior": "删除属性刷新成员存在性判断",
+        "assertion": "删除obj.value后，in表达式文本从true变为false。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "updates computed paths and structural reads while preserving method receivers"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C57",
+    "title": "a dynamic null progress value restores the native indeterminate state",
+    "checks": [
+      {
+        "behavior": "客户端进度条动态清空后恢复不确定状态",
+        "assertion": "直接绑定从0.5变为null时，value属性消失且position为-1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "restores native values after direct binding removal"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C58",
+    "title": "removing option value restores the HTML text fallback",
+    "checks": [
+      {
+        "behavior": "客户端移除选项值后回退到标签",
+        "assertion": "null使option失去value属性，实时值恢复为Label。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "restores native values after direct binding removal"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C59",
+    "title": "a control explicitly given the empty option value does not fall back to its label",
+    "checks": [
+      {
+        "behavior": "客户端选项显式空串不回退到标签",
+        "assertion": "空串仍保留value属性，实时值为空串且不匹配Label。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "restores native values after direct binding removal"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C60",
+    "title": "removing a radio value restores its default submission value",
+    "checks": [
+      {
+        "behavior": "客户端移除已选单选框的值后恢复默认提交值",
+        "assertion": "FormData中的kind从0.5变为on，同时radio的value属性被移除。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "restores native values after direct binding removal"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C61",
+    "title": "the default value of an unchecked checkbox remains on when value is absent",
+    "checks": [
+      {
+        "behavior": "客户端无值且未选中的复选框保留默认值",
+        "assertion": "checkbox.value为on，FormData不含flag。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "restores native values after direct binding removal"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C62",
+    "title": "a CSS custom property remains set after a same-object style update",
+    "checks": [
+      {
+        "behavior": "同一对象更新自定义样式并删除普通样式",
+        "assertion": "triggerRef后原节点的--n从one变为two，color从red变为空串。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "patches custom and removed styles after triggering the same object"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:C63",
+    "title": "direct method dispatch inside a useState object retains its receiver",
+    "checks": [
+      {
+        "behavior": "在动作中直接调用嵌套状态方法",
+        "assertion": "导出的read直接调用s.obj.read()，首次返回this.tag的值one。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "binds nested state methods to the current receiver in actions and text"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H41",
+    "title": "appending to an already claimed keyed list preserves input focus",
+    "checks": [
+      {
+        "behavior": "认领后追加带键行保持输入焦点",
+        "assertion": "从单行追加到两行，原输入节点仍为活动元素且选区不变。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-keyed-focus.spec.ts",
+        "fullName": "keeps the claimed input and selection through keyed updates and stops removed rows"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H42",
+    "title": "native formAction on a button takes precedence over a function form action",
+    "checks": [
+      {
+        "behavior": "按钮原生地址优先于表单函数",
+        "assertion": "设置/preview后提交未被取消，父函数调用次数为零。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/form-action.spec.ts",
+        "fullName": "submits escaped repeated bound fields before hydration and releases them on claim"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H43",
+    "title": "a form action descriptor on a submitter includes its bound fields in SSR FormData",
+    "checks": [
+      {
+        "behavior": "服务端按钮动作描述符携带绑定字段",
+        "assertion": "认领前用按钮构造FormData，包含保存动作ID及值为pending-draft的状态字段。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/form-action.spec.ts",
+        "fullName": "submits escaped repeated bound fields before hydration and releases them on claim"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H44",
+    "title": "pressing a regular submitter still invokes function action with its own name and value",
+    "checks": [
+      {
+        "behavior": "普通提交按钮向表单函数传递自身名值",
+        "assertion": "移除覆盖后原生提交被取消，父函数收到mode为save的表单数据。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/form-action.spec.ts",
+        "fullName": "submits escaped repeated bound fields before hydration and releases them on claim"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H45",
+    "title": "updating textarea props unrelated to value preserves a pre-hydration edit",
+    "checks": [
+      {
+        "behavior": "认领前编辑多行文本后仅修改标题",
+        "assertion": "认领和标题更新后原textarea均保留edited与光标位置。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-controlled-values.spec.ts",
+        "fullName": "preserves edits and composition on a claimed textarea"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H46",
+    "title": "an unchanged value on a new props object must not erase a pre-hydration input edit",
+    "checks": [
+      {
+        "behavior": "同值新属性对象不覆盖认领前的输入",
+        "assertion": "传入相同base和新标题，原input保留edited与选区。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-controlled-values.spec.ts",
+        "fullName": "preserves edits and composition on a claimed input"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H47",
+    "title": "an unrelated attribute update does not reset a pre-hydration checkbox edit",
+    "checks": [
+      {
+        "behavior": "无关属性更新保留认领前取消的勾选",
+        "assertion": "初始受控值为真，认领及标题变为after后checked均为假。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "keeps pre-claim edits until a controlled value changes"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H48",
+    "title": "controlled textarea dynamic value displays its initial text after server parsing",
+    "checks": [
+      {
+        "behavior": "服务端动态多行文本保留特殊字符",
+        "assertion": "解析服务端HTML后、认领前，textarea.value恰为A&B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "keeps pre-claim edits until a controlled value changes"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H49",
+    "title": "SVG descendants of a foreignObject keep their SVG namespace",
+    "checks": [
+      {
+        "behavior": "外部对象内嵌SVG恢复正确命名空间",
+        "assertion": "认领后foreignObject内层circle仍是原节点且namespaceURI为SVG命名空间。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "HTML template hydration claims nested template contents and resumes at the outer sibling"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H50",
+    "title": "hydrating a template with static children claims the template contents",
+    "checks": [
+      {
+        "behavior": "认领模板内容中的静态子节点",
+        "assertion": "嵌套模板content中的saved文本及span身份保留，外层找不到游离span。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "HTML template hydration claims nested template contents and resumes at the outer sibling"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H51",
+    "title": "a function form action removed by a prop update must not turn into an empty URL override",
+    "checks": [
+      {
+        "behavior": "清除按钮函数覆盖后回到父表单动作",
+        "assertion": "切换函数和原生地址后置空，formaction消失，父函数收到提交且原函数未再调用。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/form-action.spec.ts",
+        "fullName": "submits escaped repeated bound fields before hydration and releases them on claim"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H52",
+    "title": "onUnmounted throwing during hydration does not leave the root DOM in place",
+    "checks": [
+      {
+        "behavior": "卸载钩子报错仍移除认领根节点",
+        "assertion": "unmount抛出cleanup failed，原有页面的根容器子节点数归零。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "removes the claimed root even when onUnmounted throws"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H53",
+    "title": "an SSR async component loader may recover on the next request after a transient failure",
+    "checks": [
+      {
+        "behavior": "服务端异步组件加载失败后下次请求重试",
+        "assertion": "并发请求共享首次失败，后续渲染包含ready，失败加载器共调用两次。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/async-plan-retry.spec.ts",
+        "fullName": "shares a failed import across requests and retries only that loader"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H54",
+    "title": "an SSR async component loader reuses a successful import",
+    "checks": [
+      {
+        "behavior": "服务端复用成功的异步导入",
+        "assertion": "两次StableView渲染均包含ready，stableCalls保持1。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/async-plan-retry.spec.ts",
+        "fullName": "shares a failed import across requests and retries only that loader"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H55",
+    "title": "assigning a new row object refreshes its claimed text without changing its stable key",
+    "checks": [
+      {
+        "behavior": "相同键替换行对象更新原节点文本",
+        "assertion": "换入同ID的新对象后首行仍是原li，文本从A变为B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-keyed-focus.spec.ts",
+        "fullName": "keeps the claimed input and selection through keyed updates and stops removed rows"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:H56",
+    "title": "a changed native value is applied after a pre-hydration edit",
+    "checks": [
+      {
+        "behavior": "受控值实际改变时覆盖认领前的编辑",
+        "assertion": "原输入框先保留draft，再在新值到达后显示next。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "keeps pre-claim edits until a controlled value changes"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:F41",
+    "title": "unmounting while a new boundary is being claimed cannot replace the subsequent page",
+    "checks": [
+      {
+        "behavior": "新边界认领期间卸载后禁止迟到更新覆盖新页面",
+        "assertion": "等待认领开始后卸载并写入new page，释放等待并结算更新后文本未变。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-frame.spec.ts",
+        "fullName": "keeps the live frame interactive during preparation and handles unmount"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:F42",
+    "title": "a failed second boundary rolls back the previously displayed label as well as its DOM position",
+    "checks": [
+      {
+        "behavior": "第二边界认领失败恢复原标签及位置",
+        "assertion": "延迟认领被拒后，标题和按钮均为原节点，组合文本仍为originaloriginal且点击读取旧标签。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-frame.spec.ts",
+        "fullName": "keeps the live frame interactive during preparation and handles retry"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:F43",
+    "title": "a failed resolver before staging leaves all labels untouched",
+    "checks": [
+      {
+        "behavior": "准备前解析导出失败保留原帧",
+        "assertion": "将额外导出设为空后更新报缺失导出，标题和按钮身份、原文本与交互仍有效。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-frame.spec.ts",
+        "fullName": "keeps the live frame interactive during preparation and handles retry"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:F44",
+    "title": "a preserved focused boundary stays focused across a sibling server frame update",
+    "checks": [
+      {
+        "behavior": "兄弟边界成功加入后保留原按钮焦点",
+        "assertion": "更新后文本为newnewextra，按钮身份不变且仍是活动元素。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "keeps the old frame visible and focused until a deferred sibling commits"
+      }
+    ]
+  },
+  {
+    "source": "r4:main:F45",
+    "title": "initial server HTML remains visible until a deferred frame is ready to commit",
+    "checks": [
+      {
+        "behavior": "延迟边界准备期间保持原服务端内容",
+        "assertion": "同一次更新等待时显示oldold，放行并完成后显示newnewextra。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r4-render.spec.ts",
+        "fullName": "keeps the old frame visible and focused until a deferred sibling commits"
+      }
+    ]
+  }
+]
