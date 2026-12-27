@@ -150,3 +150,106 @@ it('restores tracking after nested and throwing comparisons', ({ onTestFinished 
   side.set(1)
   expect(read).toHaveBeenCalledTimes(3)
 })
+
+it('N05 delivers descendant writes once and respects path depth and disposal', ({
+  onTestFinished,
+}) => {
+  const state = signal({ user: { n: 1, nested: { n: 0 } }, other: 0 })
+  const read = vi.fn(() => state.getPath('user'))
+  const seen = vi.fn()
+  const limited = vi.fn()
+  const shallow = vi.fn()
+  const deep = runtime.watch(read, seen, { deep: true, flush: 'sync' })
+  const one = runtime.watch(() => state.getPath('user'), limited, { deep: 1 })
+  const zero = runtime.watch(() => state.getPath('user'), shallow, { deep: 0 })
+  onTestFinished(() => {
+    deep.dispose()
+    one.dispose()
+    zero.dispose()
+    state.dispose()
+  })
+
+  state.setPath('other', 1)
+  expect(read).toHaveBeenCalledTimes(1)
+  state.setPath('user.n', 2)
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(seen).toHaveBeenCalledExactlyOnceWith(
+    state.peek().user,
+    { n: 1, nested: { n: 0 } },
+    expect.any(Function),
+  )
+  state.setPath('user.nested.n', 1)
+  expect(seen).toHaveBeenCalledTimes(2)
+  expect(limited).toHaveBeenCalledOnce()
+  expect(shallow).not.toHaveBeenCalled()
+  deep.dispose()
+  state.setPath('user.n', 3)
+  expect(seen).toHaveBeenCalledTimes(2)
+})
+
+it('N07 tracks nested signals through cyclic paths and rebinds on root replacement', ({
+  onTestFinished,
+}) => {
+  const first = signal(1)
+  const second = signal(3)
+  const user = { n: first, self: {} }
+  user.self = user
+  const state = signal({ user })
+  const seen = vi.fn()
+  const handle = runtime.watch(() => state.getPath(['user']), seen, { deep: true, flush: 'sync' })
+  onTestFinished(() => {
+    handle.dispose()
+    state.dispose()
+    first.dispose()
+    second.dispose()
+  })
+  first.set(2)
+  expect(seen).toHaveBeenCalledOnce()
+  const [current, previous] = seen.mock.calls[0]!
+  expect(current).toBe(user)
+  expect(previous.n).toBe(1)
+  expect(previous.self).toBe(previous)
+  state.set({ user: { n: second, self: {} } })
+  first.set(9)
+  second.set(4)
+  handle.dispose()
+  second.set(5)
+  expect(seen.mock.calls.map(([, old]) => old.n)).toEqual([1, 2, 3])
+})
+
+it('applies equals, post scheduling and once cleanup to a computed path projection', async ({
+  onTestFinished,
+}) => {
+  const n = signal(0)
+  const derived = runtime.computed(() => ({ user: { n: n.get() } }))
+  const projection = { getPath: () => derived.getPath('user') }
+  const cleanup = vi.fn()
+  const seen = vi.fn(() => cleanup)
+  const equals = vi.fn(() => false).mockReturnValueOnce(true)
+  const handle = runtime.watch(() => projection.getPath(), seen, {
+    deep: true,
+    flush: 'post',
+    once: true,
+    equals,
+  })
+  onTestFinished(() => {
+    handle.dispose()
+    derived.dispose()
+    n.dispose()
+  })
+  n.set(1)
+  await runtime.nextTick()
+  expect(equals).toHaveBeenCalledExactlyOnceWith({ n: 0 }, { n: 1 })
+  expect(seen).not.toHaveBeenCalled()
+  n.set(2)
+  n.set(3)
+  expect(seen).not.toHaveBeenCalled()
+  await runtime.nextTick()
+  expect(seen).toHaveBeenCalledExactlyOnceWith({ n: 3 }, { n: 1 }, expect.any(Function))
+  n.set(4)
+  await runtime.nextTick()
+  expect(seen).toHaveBeenCalledOnce()
+  expect(cleanup).not.toHaveBeenCalled()
+  handle.dispose()
+  expect(cleanup).toHaveBeenCalledOnce()
+})
