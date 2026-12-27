@@ -1,5 +1,10 @@
 import { normalizeDOMClassName } from './class-value'
-import { installActionStateEnvironment, type ActionStateEnvironment } from './action-state'
+import {
+  actionRowPath,
+  inheritActionPath,
+  installActionStateEnvironment,
+  type ActionStateEnvironment,
+} from './action-state'
 import { provideAppTarget } from './app'
 import { formActionDescriptor, formActionFields } from './form-action'
 import {
@@ -72,6 +77,7 @@ const prefetch = async (owner: CompiledOwner) => {
 export interface Writer {
   serverIsland?: (id: string, props: Props, fallback: string) => string | Promise<string>
   actionState?: ActionStateEnvironment
+  actionRows?: readonly string[]
   onElement?: (tag: string, props: Readonly<Record<string, unknown>>) => void
   chunks: { push(...chunks: string[]): number }
   retainOwners?: boolean
@@ -308,9 +314,17 @@ export const _$writeList = async <T>(
       const identity = key ? runWithOwner(writer.owner, () => key(value, index)) : index
       if (keys.has(identity)) throw new Error(`Rue duplicate list key at node ${id}/${index}`)
       keys.add(identity)
+      const marker = listMarker(identity)
+      // Server rows have no owner of their own. Carry them to the next component.
+      const rowWriter = writer.actionState
+        ? {
+            ...writer,
+            actionRows: [...(writer.actionRows ?? []), ...actionRowPath(id, marker, !!key)],
+          }
+        : writer
       await range(
-        writer,
-        listMarker(identity),
+        rowWriter,
+        marker,
         row(
           () => value,
           () => index,
@@ -327,7 +341,8 @@ export const _$writeComponent = async (
 ) =>
   range(writer, id, async writer => {
     const owner = runWithOwner(writer.owner, createOwner)!
-    if (writer.actionState) installActionStateEnvironment(owner, writer.actionState)
+    if (writer.actionState)
+      inheritActionPath(owner, [...(writer.actionRows ?? []), 'component', id], writer.actionState)
     try {
       const rendered = await runWithOwner(owner, () =>
         component({ ...read(), ...(children ? { children } : {}) }),
@@ -339,7 +354,7 @@ export const _$writeComponent = async (
           `Rue server component ${component.name || '<anonymous>'} returned ${typeof rendered} instead of a render plan`,
         )
       }
-      await runWithOwner(owner, () => plan({ ...writer, owner }))
+      await runWithOwner(owner, () => plan({ ...writer, owner, actionRows: undefined }))
     } finally {
       if (!writer.retainOwners) disposeOwner(owner)
     }

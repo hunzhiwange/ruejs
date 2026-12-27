@@ -21,25 +21,53 @@ export interface ActionStateEnvironment {
   initial?: unknown[]
   states: unknown[]
 }
-const environments = new Map<CompiledOwner, ActionStateEnvironment>()
+interface ActionContext {
+  environment: ActionStateEnvironment
+  path: readonly string[]
+}
+const contexts = new Map<CompiledOwner, ActionContext>()
 export function installActionStateEnvironment(
   owner: CompiledOwner,
   environment: ActionStateEnvironment,
+  path: readonly string[] = [],
 ): void {
-  environments.set(owner, environment)
+  contexts.set(owner, { environment, path })
   runWithOwner(owner, () => {
     onOwnerCleanup(() => {
-      environments.delete(owner)
+      contexts.delete(owner)
     })
   })
 }
-export function readActionStateEnvironment(): ActionStateEnvironment | undefined {
-  for (let owner = getCurrentOwner(); owner !== undefined; owner = getOwnerParent(owner)) {
-    const environment = environments.get(owner)
-    if (environment) return environment
+function readActionContext(owner = getCurrentOwner()): ActionContext | undefined {
+  if (!contexts.size) return
+  for (; owner !== undefined; owner = getOwnerParent(owner)) {
+    const context = contexts.get(owner)
+    if (context) return context
   }
   return undefined
 }
+export function readActionStateEnvironment(): ActionStateEnvironment | undefined {
+  return readActionContext()?.environment
+}
+
+export function actionRowPath(id: string, marker: string, keyed: boolean) {
+  return [keyed ? 'key' : 'index', id, marker]
+}
+
+export function inheritActionPath(
+  owner: CompiledOwner,
+  segments: readonly string[],
+  environment?: ActionStateEnvironment,
+) {
+  const parent = readActionContext(getOwnerParent(owner))
+  // A new client boundary starts at its own setup, outside the transport wrapper.
+  if (environment && environment !== parent?.environment) {
+    installActionStateEnvironment(owner, environment)
+  } else if (parent) {
+    installActionStateEnvironment(owner, parent.environment, [...parent.path, ...segments])
+  }
+}
+
 export function useActionState<S, P>(
   _action: (state: S, payload: P) => S | Promise<S>,
   _initial: S,
@@ -52,10 +80,13 @@ export function _$compiledUseActionState<S, P>(
   initial: S,
 ) {
   return _$compiledSetup(slot, () => {
-    const environment = readActionStateEnvironment()
+    const context = readActionContext()
+    const environment = context?.environment
     const index = environment ? environment.next++ : 0
     const actionId = (action as Function & { $$id?: string }).$$id
-    const key = `${environment?.scope ?? slot}:${index}`
+    const key = context
+      ? JSON.stringify([context.environment.scope, context.path, slot])
+      : `${slot}:0`
     const submitted = environment?.formState
     const value =
       environment?.initial && index < environment.initial.length

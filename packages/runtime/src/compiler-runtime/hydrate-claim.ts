@@ -1,4 +1,8 @@
-import { installActionStateEnvironment, type ActionStateEnvironment } from './action-state'
+import {
+  inheritActionPath,
+  installActionStateEnvironment,
+  type ActionStateEnvironment,
+} from './action-state'
 import { provideAppTarget } from './app'
 import { withComponentErrorScope } from './component-errors'
 import { runTransitionPhase, type ActiveTransition } from './builtins/transition-phase'
@@ -206,6 +210,7 @@ export const _$claimComponent = (
     onOwnerCleanup(binding.dispose)
     onOwnerCleanup(props.dispose)
     const owner = getCurrentOwner()!
+    inheritActionPath(owner, ['component', id])
     let mounted = false
     installClaimBoundary(owner, () => mounted && getCurrentOwner() !== owner)
     onOwnerCleanup(() => pendingUpdates.delete(owner))

@@ -1,3 +1,4 @@
+import { actionRowPath, inheritActionPath } from './action-state'
 import { dispatchComponentError } from './component-errors'
 import {
   createOwner,
@@ -249,11 +250,13 @@ export const _$claimList = <T>(
               existing.index.set(index)
             })
           } else {
-            const item = openRange(listContext, listMarker(identity))
+            const rowMarker = listMarker(identity)
+            const item = openRange(listContext, rowMarker)
             item.context.path = `${range.context.path}/${index}`
             let valueSignal!: ReturnType<typeof signal<T>>
             let indexSignal!: ReturnType<typeof signal<number>>
             const owner = own(parent, () => {
+              inheritActionPath(getCurrentOwner()!, actionRowPath(id, rowMarker, !!key))
               valueSignal = signal(value)
               indexSignal = signal(index)
               row(

@@ -61,3 +61,89 @@ it('restores progressive action state and claims it without resetting before int
     container.remove()
   }
 })
+
+function rowFixture(keyed = true, twin = false) {
+  const client = `import {useActionState} from '@rue-js/runtime/internal/reactive'
+    const action = Object.assign(async n => n + 1, {$$id:'rows#add'})
+    const Row = p => {
+      const [a, first, pending] = useActionState(action, 0)
+      const [b, second, busy] = useActionState(action, 0)
+      return <article><form action={first}><p>{p.id}:{a}</p></form><form action={second}><p>{p.id}:{b}</p></form></article>
+    }
+    export const View = p => <section>{p.ids.map(id => <Row ${keyed ? 'key={id}' : ''} id={id}/>)}</section>`
+  const server = compileNodePlan(
+    `import {createCompiledClientReference} from '@rue-js/runtime/server'
+     const Client = createCompiledClientReference('rows','View')
+     export {renderServerFrame} from '@rue-js/runtime/internal/ssr'
+     export {View as Rows} from './rows.js'
+     export const View = p => <main><Client ids={p.ids}/>${twin ? '<Client ids={p.ids}/>' : ''}</main>`,
+    'server',
+    false,
+    { './rows.js': client },
+  )
+  const browser = compileNodePlan(
+    client + `\nexport {hydrateServerFrame} from '@rue-js/runtime/internal/hydrate'`,
+    'hydrate',
+  )
+  return async (ids: (number | string)[], formState?: unknown) => {
+    const frame = await server.renderServerFrame(server.View, {
+      props: { ids },
+      resolve: () => server.Rows,
+      formState,
+    })
+    const host = document.createElement('div')
+    host.innerHTML = frame.html
+    const fields = (): { version: number; key: string; actionId: string; state: number }[] =>
+      Array.from(host.querySelectorAll('form'), form =>
+        JSON.parse(String(new FormData(form).get('$RUE_ACTION_STATE'))),
+      )
+    const submitted = fields()
+    const labels = () => Array.from(host.querySelectorAll('p'), p => p.textContent)
+    const displayed = labels()
+    const root = await browser.hydrateServerFrame(host, frame, () => browser.View)
+    try {
+      expect(fields()).toEqual(submitted)
+      expect(labels()).toEqual(displayed)
+      return { submitted, displayed }
+    } finally {
+      root.unmount()
+    }
+  }
+}
+
+it('restores only the submitted keyed row and hook after reorder, replacement and resubmission', async () => {
+  const render = rowFixture()
+  const { submitted } = await render(['a', 'b'])
+  expect(new Set(submitted.map(field => field.key)).size).toBe(4)
+  expect(submitted[0]).toMatchObject({ version: 1, actionId: 'rows#add', state: 0 })
+  const result = { ...submitted[0], state: 7 }
+  const moved = await render(['b', 'a'], result)
+  expect(moved.displayed).toEqual(['b:0', 'b:0', 'a:7', 'a:0'])
+  expect(moved.submitted).toEqual([submitted[2], submitted[3], result, submitted[1]])
+  expect((await render(['b'], result)).submitted).toEqual(submitted.slice(2))
+  expect((await render(['c', 'b'], result)).displayed).toEqual(['c:0', 'c:0', 'b:0', 'b:0'])
+  expect((await render(['a', 'b'], { ...moved.submitted[2], state: 8 })).displayed).toEqual([
+    'a:8',
+    'a:0',
+    'b:0',
+    'b:0',
+  ])
+  expect((await render(['a'], { ...result, actionId: 'other' })).displayed).toEqual(['a:0', 'a:0'])
+})
+
+it('separates scalar key types, client boundaries and unkeyed positions', async () => {
+  const paired = rowFixture(true, true)
+  const { submitted } = await paired([0, '0', 'a:/b'])
+  expect(new Set(submitted.map(field => field.key)).size).toBe(12)
+  const moved = await paired(['0', 0], { ...submitted[7], state: 7 })
+  expect(moved.submitted.map(field => field.state)).toEqual([0, 0, 0, 0, 0, 0, 0, 7])
+  const positional = rowFixture(false)
+  const initial = await positional(['a', 'b'])
+  expect((await positional(['b', 'a'], { ...initial.submitted[0], state: 7 })).displayed).toEqual([
+    'b:7',
+    'b:0',
+    'a:0',
+    'a:0',
+  ])
+  expect((await positional(['b'], { ...submitted[0], state: 7 })).displayed).toEqual(['b:0', 'b:0'])
+})
