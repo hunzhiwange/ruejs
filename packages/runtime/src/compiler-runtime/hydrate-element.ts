@@ -32,34 +32,61 @@ import {
   sync,
 } from './hydrate-range'
 
-const matchesSerializedSelect = (select: HTMLSelectElement, value: unknown): boolean => {
-  const options = Array.from(select.options)
-  if (!options.length) return false
-  const serialized = options.filter(option => option.hasAttribute('selected'))
-  if (Array.isArray(value)) {
-    const expected = new Set(value.map(String))
-    return (
-      serialized.length === expected.size && serialized.every(option => expected.has(option.value))
-    )
+const selectTargets = (options: HTMLOptionElement[], multiple: boolean, value: unknown) => {
+  const values = Array.isArray(value) ? value : value == null ? [] : [value]
+  if (multiple) {
+    const expected = new Set(values.map(String))
+    return options.map(option => expected.has(option.value))
   }
-  if (value == null) return false
-  return serialized.length === 1 && serialized[0].value === String(value)
+  const first =
+    values[0] == null ? -1 : options.findIndex(option => option.value === String(values[0]))
+  return options.map((_, index) => index === first)
 }
 
-const applySelectValue = (select: HTMLSelectElement, value: unknown): void => {
-  if (Array.isArray(value)) {
-    const selected = new Set(value.map(String))
-    for (const option of select.options) {
-      option.selected = selected.has(option.value)
+const syncSelect = (select: HTMLSelectElement, props: Props, previous: Props, initial: boolean) => {
+  const controlled = 'value' in props
+  const defaults = 'defaultValue' in props || 'defaultValue' in previous
+  let preserve = false
+  if (defaults || (initial && controlled)) {
+    const options = Array.from(select.options)
+    // Compare against SSR before defaultSelected changes the serialized selection.
+    const matches = (target: boolean[]) =>
+      options.every((option, index) => option.defaultSelected === target[index])
+    if (initial && controlled) {
+      const target = selectTargets(options, select.multiple, props.value)
+      preserve = (select.multiple || target.includes(true)) && matches(target)
     }
-    return
+    if (defaults) {
+      const target = selectTargets(options, select.multiple, props.defaultValue)
+      if (!matches(target)) {
+        // Changing a clean option's default can also move the live selection.
+        const current = options.map(option => option.selected)
+        const initialize =
+          initial &&
+          !controlled &&
+          props.defaultValue != null &&
+          (matches(current) ||
+            (!select.multiple &&
+              select.size <= 1 &&
+              !options.some(option => option.defaultSelected) &&
+              select.selectedIndex === options.findIndex(option => !option.matches(':disabled'))))
+        const live = initialize ? target : current
+        options.forEach((option, index) => {
+          if (option.defaultSelected !== target[index]) option.defaultSelected = target[index]
+        })
+        if (select.multiple) {
+          options.forEach((option, index) => {
+            if (option.selected !== live[index]) option.selected = live[index]
+          })
+        } else {
+          const index = live.indexOf(true)
+          if (select.selectedIndex !== index) select.selectedIndex = index
+        }
+      }
+    }
   }
-  if (value == null) {
-    for (const option of select.options) option.selected = false
-    select.selectedIndex = -1
-    return
-  }
-  select.value = String(value)
+  if (controlled) setFormControlValue(select, props.value, { preserve })
+  else if ('value' in previous) releaseClaimedControlValue(select)
 }
 
 const isRueOpenComment = (node: Node | null): node is Comment =>
@@ -343,15 +370,6 @@ const bindProps = (
       if (initial && node.localName === 'option' && key === 'selected' && !(key in props)) continue
       if (node.localName === 'select' && (key === 'value' || key === 'defaultValue')) {
         if (node.hasAttribute(key)) node.removeAttribute(key)
-        const select = node as HTMLSelectElement
-        if (
-          key === 'defaultValue' &&
-          initial &&
-          !('value' in props) &&
-          !matchesSerializedSelect(select, value)
-        ) {
-          applySelectValue(select, value)
-        }
         continue
       }
       const optionValue = key === 'value' && node.localName === 'option'
@@ -373,13 +391,7 @@ const bindProps = (
       }
     }
     if (node.localName === 'select' && (!selectReady || selectReady())) {
-      if ('value' in props) {
-        setFormControlValue(node, props.value, {
-          preserve: initial && matchesSerializedSelect(node as HTMLSelectElement, props.value),
-        })
-      } else if ('value' in previous) {
-        releaseClaimedControlValue(node)
-      }
+      syncSelect(node as HTMLSelectElement, props, previous, initial)
     }
     if (props.ref !== previousRef) {
       const target = props.ref
@@ -483,18 +495,7 @@ export const _$claimElement = (
       if (disposed) return
       const latest = runWithOwner(owner, () => snapshot.get())
       if (!latest) return
-      const select = node as HTMLSelectElement
-      if ('value' in latest) {
-        setFormControlValue(select, latest.value, {
-          preserve: matchesSerializedSelect(select, latest.value),
-        })
-      } else if (
-        !('value' in latest) &&
-        'defaultValue' in latest &&
-        !matchesSerializedSelect(select, latest.defaultValue)
-      ) {
-        applySelectValue(select, latest.defaultValue)
-      }
+      syncSelect(node as HTMLSelectElement, latest, props, true)
     })
   }
   sync(context, current)

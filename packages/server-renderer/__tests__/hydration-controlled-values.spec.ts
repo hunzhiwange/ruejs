@@ -119,3 +119,142 @@ it.each([false, true])(
     root.unmount()
   },
 )
+
+const selection = (select: HTMLSelectElement) =>
+  Array.from(select.options, option => [option.selected, option.defaultSelected])
+
+it('changes the select reset target without moving an edit and clears removed defaults', async () => {
+  const { host, hydrate } = await renderControl(
+    '<form><select {...props}><option>A</option><option>B</option><option>C</option></select></form>',
+    { defaultValue: 'A' },
+  )
+  const select = host.querySelector('select')!
+  const root = hydrate()
+  await root.ready
+  select.value = 'C'
+  root.updateProps({ defaultValue: 'B' })
+  await vi.waitFor(() =>
+    expect(selection(select)).toEqual([
+      [false, false],
+      [false, true],
+      [true, false],
+    ]),
+  )
+  select.form!.reset()
+  expect(select.value).toBe('B')
+  root.updateProps({})
+  await vi.waitFor(() =>
+    expect(selection(select)).toEqual([
+      [false, false],
+      [true, false],
+      [false, false],
+    ]),
+  )
+  select.form!.reset()
+  expect(select.value).toBe('A')
+  root.unmount()
+})
+
+it('preserves individual duplicate options across claim and multiple default changes', async () => {
+  const { host, hydrate } = await renderControl(
+    '<form><select multiple defaultValue={props.initial}><option>A</option><option>A</option><option>B</option><option>C</option></select></form>',
+    { initial: ['A'] },
+  )
+  const select = host.querySelector('select')!
+  select.options[0].selected = false
+  select.options[3].selected = true
+  const root = hydrate()
+  await root.ready
+  expect(selection(select)).toEqual([
+    [false, true],
+    [true, true],
+    [false, false],
+    [true, false],
+  ])
+  root.updateProps({ initial: ['B', 'C'] })
+  await vi.waitFor(() =>
+    expect(selection(select)).toEqual([
+      [false, false],
+      [true, false],
+      [false, true],
+      [true, true],
+    ]),
+  )
+  select.form!.reset()
+  expect(Array.from(select.selectedOptions, option => option.value)).toEqual(['B', 'C'])
+  root.unmount()
+})
+
+it('keeps controlled selection separate from its reset default starting at claim', async () => {
+  const { host, hydrate } = await renderControl(
+    '<form><select value={props.live} defaultValue={props.initial}><option>A</option><option>B</option><option>C</option></select></form>',
+    { live: 'C', initial: 'A' },
+  )
+  const select = host.querySelector('select')!
+  const root = hydrate()
+  await root.ready
+  expect(selection(select)).toEqual([
+    [false, true],
+    [false, false],
+    [true, false],
+  ])
+  root.updateProps({ live: 'A', initial: 'B' })
+  await vi.waitFor(() =>
+    expect(selection(select)).toEqual([
+      [true, false],
+      [false, true],
+      [false, false],
+    ]),
+  )
+  select.form!.reset()
+  expect(select.value).toBe('B')
+  root.unmount()
+})
+
+it.each([false, true])(
+  'waits for async options and respects disposal (unmount=%s)',
+  async unmount => {
+    const source = `
+    const Options = async props => {
+      await props.wait
+      return <optgroup><option>A</option><option>B</option><option>C</option></optgroup>
+    }
+    export const View = props => <form><select defaultValue={props.initial}><Options wait={props.wait}/></select></form>
+  `
+    const server = compileNodePlan(source, 'server')
+    const client = compileNodePlan(source, 'hydrate')
+    const host = document.createElement('div')
+    host.innerHTML = await server.renderToString(server.View, { props: { initial: 'A' } })
+    const select = host.querySelector('select')!
+    let resolve!: () => void
+    const wait = new Promise<void>(done => {
+      resolve = done
+    })
+    const root = client.hydrateRoot(host, client.View, { props: { initial: 'A', wait } })
+    select.value = 'C'
+    root.updateProps({ initial: 'B', wait })
+    await Promise.resolve()
+    expect(select.options[0].defaultSelected).toBe(true)
+    if (unmount) root.unmount()
+    resolve()
+    await root.ready
+    expect(select.value).toBe('C')
+    expect(select.options[1].defaultSelected).toBe(!unmount)
+    if (!unmount) {
+      select.form!.reset()
+      expect(select.value).toBe('B')
+      root.unmount()
+    }
+  },
+)
+
+it('clears the implicit first selection when no option matches a controlled value', async () => {
+  const { host, hydrate } = await renderControl(
+    '<select value={props.live}><option>A</option><option>B</option></select>',
+    { live: 'C' },
+  )
+  const root = hydrate()
+  await root.ready
+  expect(host.querySelector('select')!.selectedIndex).toBe(-1)
+  root.unmount()
+})
