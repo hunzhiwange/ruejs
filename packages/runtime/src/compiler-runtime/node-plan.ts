@@ -12,7 +12,10 @@ const booleans = new Set(
 )
 export const attributeName = (key: string) =>
   key === 'className' ? 'class' : key === 'htmlFor' ? 'for' : key
-export const booleanAttribute = (key: string) => booleans.has(key.toLowerCase())
+export const booleanAttribute = (key: string, value: unknown) => {
+  const name = key.toLowerCase()
+  return booleans.has(name) && !(name === 'hidden' && value === 'until-found')
+}
 export const ignoredProp = (key: string) =>
   key === 'key' ||
   key === 'ref' ||

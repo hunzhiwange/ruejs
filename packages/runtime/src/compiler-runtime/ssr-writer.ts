@@ -247,7 +247,7 @@ export const _$writeElement = async (
       continue
     const name = attributeName(key)
     if (!/^[^\s"'<>/=]+$/.test(name)) throw new Error(`Rue invalid attribute ${name} at node ${id}`)
-    if (booleanAttribute(name)) {
+    if (booleanAttribute(name, value)) {
       if (value) writer.chunks.push(` ${name}`)
       continue
     }

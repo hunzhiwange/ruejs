@@ -41,7 +41,7 @@ export const applyHydratedAttribute = (
     }
     return
   }
-  const isBoolean = booleanAttribute(name)
+  const isBoolean = booleanAttribute(name, value)
   const preserve =
     initial &&
     (key === 'value' || key === 'checked') &&
