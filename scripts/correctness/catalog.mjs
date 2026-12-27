@@ -59,3 +59,14 @@ export const catalog = {
     ['X', 1, 3],
   ]),
 }
+
+// Each file has a fixed role. Every listed title is mandatory, including
+// the complete default seed matrix even if required.json is edited.
+export const capabilities = {
+  'packages/runtime/__tests__/correctness-syntax.spec.ts': ['编译器等价语法', 23],
+  'packages/server-renderer/__tests__/correctness-render.spec.ts': ['多渲染模式', 2],
+  'packages/rue/__tests__/e2e/correctness-render.spec.ts': ['多渲染模式', 6],
+  'packages/runtime/__tests__/correctness-sequences.spec.ts': ['响应式随机操作', 7],
+  'packages/runtime/__tests__/correctness-lifecycle.spec.ts': ['生命周期与异常', 7],
+  'packages/rue/__tests__/e2e/correctness-history.spec.ts': ['跨包一致性', 8],
+}

@@ -1,0 +1,102 @@
+{
+  "history": {
+    "direction": "历史用例常规化",
+    "legacy": 51,
+    "audit": 368,
+    "projects": ["unit", "e2e", "rsc"]
+  },
+  "groups": [
+    {
+      "direction": "生命周期与异常",
+      "project": "unit",
+      "file": "packages/runtime/__tests__/correctness-lifecycle.spec.ts",
+      "fullNames": [
+        "lifecycle ordering L08-01 stale resolve after replacement success",
+        "lifecycle ordering L08-02 stale reject after replacement success",
+        "lifecycle ordering L08-03 stale reject after replacement failure",
+        "lifecycle ordering L08-04 stale resolve after replacement unmount",
+        "lifecycle ordering L08-05 stale reject after replacement unmount",
+        "L08-06 releases remaining resources after reentrant cleanup throws (sync)",
+        "L08-06 releases remaining resources after reentrant cleanup throws (frame)"
+      ]
+    },
+    {
+      "direction": "响应式随机操作",
+      "project": "unit",
+      "file": "packages/runtime/__tests__/correctness-sequences.spec.ts",
+      "fullNames": [
+        "reactive sequence sync seed 1227",
+        "reactive sequence sync seed 2601",
+        "reactive sequence sync seed 6006",
+        "reactive sequence frame seed 1227",
+        "reactive sequence frame seed 2601",
+        "reactive sequence frame seed 6006",
+        "replays the first mismatching commit from the reported static prefix"
+      ]
+    },
+    {
+      "direction": "编译器等价语法",
+      "project": "unit",
+      "file": "packages/runtime/__tests__/correctness-syntax.spec.ts",
+      "fullNames": [
+        "syntax push direct",
+        "syntax push captured constant",
+        "syntax push parenthesized",
+        "syntax push asserted",
+        "syntax push optional receiver",
+        "syntax push optional method",
+        "syntax push literal",
+        "syntax push asserted literal",
+        "syntax assign direct",
+        "syntax assign parenthesized",
+        "syntax assign asserted",
+        "syntax add direct",
+        "syntax add parenthesized",
+        "syntax add asserted",
+        "syntax null receiver",
+        "syntax null grouped callee",
+        "syntax shadowed state",
+        "syntax null optional method",
+        "syntax logical direct",
+        "syntax logical asserted",
+        "syntax custom direct",
+        "syntax custom optional",
+        "syntax reports the first stale DOM step"
+      ]
+    },
+    {
+      "direction": "多渲染模式",
+      "project": "unit",
+      "file": "packages/server-renderer/__tests__/correctness-render.spec.ts",
+      "fullNames": ["render-01-clean", "render-02-dirty"]
+    },
+    {
+      "direction": "跨包一致性",
+      "project": "e2e",
+      "file": "packages/rue/__tests__/e2e/correctness-history.spec.ts",
+      "fullNames": [
+        "reports the operation prefix and first divergent history field",
+        "X01–03 router query push then history.go(-2) with allow",
+        "X01–03 router query push then history.go(-2) with deny",
+        "X01–03 router query push then history.go(-2) with throw",
+        "X01–03 store query push then history.go(-2) with allow",
+        "X01–03 store query push then history.go(-2) with deny",
+        "X01–03 store query push then history.go(-2) with throw",
+        "preserves equal URLs at distinct positions, replaces unmatched routes and retires old subscriptions"
+      ]
+    },
+    {
+      "direction": "多渲染模式",
+      "project": "e2e",
+      "file": "packages/rue/__tests__/e2e/correctness-render.spec.ts",
+      "fullNames": [
+        "render-01-clean mount",
+        "render-02-dirty mount",
+        "render-03-writes mount",
+        "render-01-clean hydrate",
+        "render-02-dirty hydrate",
+        "render-03-writes hydrate"
+      ]
+    }
+  ]
+}

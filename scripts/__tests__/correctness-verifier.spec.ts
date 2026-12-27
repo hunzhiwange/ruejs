@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import required from '../correctness/required.json'
 import { catalog } from '../correctness/catalog.mjs'
 
 const file = 'scripts/__tests__/control-outcomes.spec.ts'
@@ -34,7 +35,25 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 function populate() {
-  for (const [name, keys] of Object.entries(catalog)) save('history/' + name, keys.map(entry))
+  save('required', required)
+  for (const [name, keys] of Object.entries(catalog)) {
+    if (name !== 'legacy1') save('history/' + name, keys.map(entry))
+  }
+  const rows = catalog.legacy1.map(entry)
+  rows[0].checks.push({
+    ...rows[0].checks[0],
+    project: 'rsc',
+    file: 'packages/rue-rsc/src/core/payload.test.ts',
+  })
+  const browser = required.groups.find(g => g.project === 'e2e')!
+  rows[0].checks.push({
+    ...target,
+    behavior: '浏览器',
+    project: 'e2e',
+    file: browser.file,
+    fullName: browser.fullNames[0],
+  })
+  save('history/legacy1', rows)
 }
 
 it('checks exact round membership even with unchanged counts', () => {
@@ -93,19 +112,72 @@ it('rejects duplicate sources and empty checks', () => {
 const pass = { fullName, status: 'passed' }
 const suite = { name: resolve(file), status: 'passed', assertionResults: [pass] }
 
+function suites(project: string) {
+  return required.groups
+    .filter(group => group.project === project)
+    .map(group => ({
+      ...suite,
+      name: resolve(group.file),
+      assertionResults: group.fullNames.map(fullName => ({ ...pass, fullName })),
+    }))
+}
+
+it('requires every seed and browser result even when unrelated titles replace them', () => {
+  populate()
+  for (const [project, missing] of [
+    ['unit', 'reactive sequence frame seed 2601'],
+    ['e2e', 'render-03-writes hydrate'],
+  ]) {
+    const testResults = suites(project)
+    if (project === 'unit') testResults.push(suite)
+    const report = () =>
+      cli('report', project, save('report', { startTime: Date.now(), success: true, testResults }))
+    expect(report().code).toBe(0)
+    const row = testResults.flatMap(s => s.assertionResults).find(t => t.fullName === missing)!
+    row.fullName = 'unrelated'
+    expect(report()).toMatchObject({ code: 1, output: expect.stringContaining(missing) })
+    row.fullName = missing
+    testResults[0].name = resolve('other', 'wrong-root.spec.ts')
+    expect(report().code).toBe(1)
+  }
+})
+
+it('rejects missing browser titles and wrong capability projects in the index', () => {
+  populate()
+  const data = structuredClone(required)
+  const browser = data.groups.find(g => g.project === 'e2e')!
+  browser.project = 'unit'
+  save('required', data)
+  expect(cli('index')).toMatchObject({ code: 1, output: expect.stringContaining(browser.file) })
+  browser.project = 'e2e'
+  browser.fullNames.pop()
+  save('required', data)
+  expect(cli('index')).toMatchObject({ code: 1, output: expect.stringContaining(browser.file) })
+})
+
+it('rejects a substituted default seed in the index', () => {
+  populate()
+  const data = structuredClone(required)
+  const group = data.groups.find(g => g.direction === '响应式随机操作')!
+  group.fullNames[0] = 'unrelated'
+  save('required', data)
+  expect(cli('index')).toMatchObject({ code: 1, output: expect.stringContaining('sync seed 1227') })
+})
+
 it('verifies only the requested project and counts shared targets once', () => {
   populate()
-  const rows = catalog.legacy1.map(entry)
-  rows[0].checks.push({
-    ...rows[0].checks[0],
-    project: 'rsc',
-    file: 'packages/rue-rsc/src/core/payload.test.ts',
+  const path = save('report', {
+    startTime: Date.now(),
+    success: true,
+    testResults: [suite, ...suites('unit')],
   })
-  save('history/legacy1', rows)
-  const path = save('report', { startTime: Date.now(), success: true, testResults: [suite] })
   expect(cli('report', 'unit', path)).toMatchObject({
     code: 0,
-    output: expect.stringContaining('419 来源，419 命中，1 测试'),
+    output: expect.stringContaining(
+      '419 来源，419 命中，' +
+        (1 + suites('unit').flatMap(s => s.assertionResults).length) +
+        ' 测试',
+    ),
   })
   expect(cli('report', 'rsc', path)).toMatchObject({
     code: 1,
@@ -126,13 +198,13 @@ it.each([
     ...['failed', 'skipped', 'pending', 'todo'].map(status => ({
       assertionResults: [{ fullName, status }],
     })),
-  ].map(patch => ({ testResults: [{ ...suite, ...patch }] })),
+  ].map(patch => ({ testResults: [{ ...suite, ...patch }, ...suites('unit')] })),
 ])('rejects invalid report %#', patch => {
   populate()
   const path = save('report', {
     startTime: Date.now(),
     success: true,
-    testResults: [suite],
+    testResults: [suite, ...suites('unit')],
     ...patch,
   })
   const result = cli('report', 'unit', path)
