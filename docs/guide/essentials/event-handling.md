@@ -53,6 +53,37 @@ const Greeter: FC = () => {
 
 方法处理器会自动接收触发它的原生 DOM 事件对象——在上面的示例中，我们能够通过 `event.target` 访问调度事件的元素。
 
+### 监听器中的 `this` {#listener-this}
+
+原生元素在普通挂载和水合后遵循相同的规则。直接传入普通函数时，调用期间的 `this` 和 `event.currentTarget` 都指向绑定监听器的元素。即使点击的是按钮里的图标，下面的 `this` 仍然是按钮。箭头函数沿用外层的 `this`，通过 `bind` 绑定的函数则保留已绑定的值。
+
+也可以传入带有 `handleEvent` 方法的对象。方法中的 `this` 指向该对象，可以用 `event.currentTarget` 访问元素。
+
+```jsx
+function showButton(event) {
+  console.log(this === event.currentTarget) // true
+}
+
+const counter = {
+  clicks: 0,
+  handleEvent(event) {
+    this.clicks++
+    console.log(event.currentTarget, this.clicks)
+  },
+}
+
+const Actions = () => (
+  <div>
+    <button onClick={showButton}>
+      <span>查看</span>
+    </button>
+    <button onClick={counter}>计数</button>
+  </div>
+)
+```
+
+这些规则只适用于原生元素。自定义组件如何调用回调由组件自身决定。
+
 另请参见：[为事件处理器添加类型](/guide/guide/typescript/composition-api#typing-event-handlers) <sup class="vt-badge ts" />
 
 ### 方法 vs 内联检测 {#method-vs-inline-detection}

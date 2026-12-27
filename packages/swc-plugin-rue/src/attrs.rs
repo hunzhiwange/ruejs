@@ -935,60 +935,7 @@ fn emit_compiled_event(
         push_expr_stmt(stmts, call_ident("onOwnerCleanup", vec![register]));
         return;
     }
-    let listener = vt.next_event_ident();
-    let event = ident("$event");
-    let current_handler = ident(&format!("{}_handler", listener.sym));
-    let invoke =
-        compiled_call(Expr::Ident(current_handler.clone()), vec![Expr::Ident(event.clone())]);
-    stmts.push(const_decl(
-        listener.clone(),
-        compiled_arrow(
-            vec![Pat::Ident(BindingIdent { id: event, type_ann: None })],
-            BlockStmtOrExpr::BlockStmt(BlockStmt {
-                span: DUMMY_SP,
-                ctxt: SyntaxContext::empty(),
-                stmts: vec![
-                    const_decl(current_handler.clone(), handler.clone()),
-                    Stmt::If(IfStmt {
-                        span: DUMMY_SP,
-                        test: Box::new(compiled_typeof_is(&current_handler, "function")),
-                        cons: Box::new(Stmt::Expr(ExprStmt {
-                            span: DUMMY_SP,
-                            expr: Box::new(invoke),
-                        })),
-                        alt: None,
-                    }),
-                ],
-            }),
-        ),
-    ));
-
-    let options = spec.capture.then(|| {
-        let options = ident(&format!("{}_options", listener.sym));
-        stmts.push(const_decl(options.clone(), capture_event_options()));
-        options
-    });
-
-    let listener_args = || {
-        let mut args = vec![string_expr(&spec.name), Expr::Ident(listener.clone())];
-        if let Some(options) = &options {
-            args.push(Expr::Ident(options.clone()));
-        }
-        args
-    };
-    push_expr_stmt(
-        stmts,
-        compiled_call_member(Expr::Ident(target.clone()), "addEventListener", listener_args()),
-    );
-    let remove =
-        compiled_call_member(Expr::Ident(target.clone()), "removeEventListener", listener_args());
-    push_expr_stmt(
-        stmts,
-        call_ident(
-            "onOwnerCleanup",
-            vec![compiled_arrow(vec![], BlockStmtOrExpr::Expr(Box::new(remove)))],
-        ),
-    );
+    emit_direct_event(stmts, target, handler, spec, vt.next_event_ident(), "onOwnerCleanup");
 }
 
 fn emit_vapor_event(
@@ -1000,30 +947,69 @@ fn emit_vapor_event(
 ) {
     let spec = compiled_event_spec(attr_name).expect("vapor event must have a static name");
     let listener = ident(&format!("{}_event_{}", target.sym, attr_index));
+    emit_direct_event(stmts, target, handler, spec, listener, "onScopeDispose");
+}
+
+fn emit_direct_event(
+    stmts: &mut Vec<Stmt>,
+    target: &Ident,
+    handler: &Expr,
+    spec: CompiledEventSpec,
+    listener: Ident,
+    cleanup: &str,
+) {
     let event = ident("$event");
-    let current_handler = ident(&format!("{}_handler", listener.sym));
-    let invoke =
-        compiled_call(Expr::Ident(current_handler.clone()), vec![Expr::Ident(event.clone())]);
+    let current = ident(&format!("{}_handler", listener.sym));
+    let method = ident(&format!("{}_method", listener.sym));
+    let invoke = |function: &Ident, receiver: &Ident| {
+        Stmt::Expr(ExprStmt {
+            span: DUMMY_SP,
+            expr: Box::new(compiled_call_member(
+                Expr::Ident(function.clone()),
+                "call",
+                vec![Expr::Ident(receiver.clone()), Expr::Ident(event.clone())],
+            )),
+        })
+    };
+    let object_branch = Stmt::Block(BlockStmt {
+        span: DUMMY_SP,
+        ctxt: SyntaxContext::empty(),
+        stmts: vec![
+            const_decl(
+                method.clone(),
+                compiled_member(Expr::Ident(current.clone()), "handleEvent"),
+            ),
+            Stmt::If(IfStmt {
+                span: DUMMY_SP,
+                test: Box::new(compiled_typeof_is(&method, "function")),
+                cons: Box::new(invoke(&method, &current)),
+                alt: None,
+            }),
+        ],
+    });
+    let body = BlockStmt {
+        span: DUMMY_SP,
+        ctxt: SyntaxContext::empty(),
+        stmts: vec![
+            const_decl(current.clone(), handler.clone()),
+            Stmt::If(IfStmt {
+                span: DUMMY_SP,
+                test: Box::new(compiled_typeof_is(&current, "function")),
+                cons: Box::new(invoke(&current, target)),
+                alt: Some(Box::new(Stmt::If(IfStmt {
+                    span: DUMMY_SP,
+                    test: Box::new(Expr::Ident(current)),
+                    cons: Box::new(object_branch),
+                    alt: None,
+                }))),
+            }),
+        ],
+    };
     stmts.push(const_decl(
         listener.clone(),
         compiled_arrow(
             vec![Pat::Ident(BindingIdent { id: event, type_ann: None })],
-            BlockStmtOrExpr::BlockStmt(BlockStmt {
-                span: DUMMY_SP,
-                ctxt: SyntaxContext::empty(),
-                stmts: vec![
-                    const_decl(current_handler.clone(), handler.clone()),
-                    Stmt::If(IfStmt {
-                        span: DUMMY_SP,
-                        test: Box::new(compiled_typeof_is(&current_handler, "function")),
-                        cons: Box::new(Stmt::Expr(ExprStmt {
-                            span: DUMMY_SP,
-                            expr: Box::new(invoke),
-                        })),
-                        alt: None,
-                    }),
-                ],
-            }),
+            BlockStmtOrExpr::BlockStmt(body),
         ),
     ));
 
@@ -1047,10 +1033,7 @@ fn emit_vapor_event(
         compiled_call_member(Expr::Ident(target.clone()), "removeEventListener", listener_args());
     push_expr_stmt(
         stmts,
-        call_ident(
-            "onScopeDispose",
-            vec![compiled_arrow(vec![], BlockStmtOrExpr::Expr(Box::new(remove)))],
-        ),
+        call_ident(cleanup, vec![compiled_arrow(vec![], BlockStmtOrExpr::Expr(Box::new(remove)))]),
     );
 }
 

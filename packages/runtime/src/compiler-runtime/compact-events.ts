@@ -5,7 +5,7 @@ const formControlEventTrackerHolder = globalThis as typeof globalThis & {
   [formControlEventTrackerKey]?: (event: Event) => void
 }
 
-type CompiledDelegatedHandler = (event: Event) => unknown
+type CompiledDelegatedHandler = ((event: Event) => unknown) | EventListenerObject
 type CompiledDelegatedHandlerRead = () => CompiledDelegatedHandler | null | undefined
 
 type DelegatedTarget = EventTarget & { parentNode?: Node | null }
@@ -37,9 +37,13 @@ const readHandler = (target: EventTarget, type: string): DelegatedRegistration |
 
 const invoke = (event: Event, target: EventTarget, read: CompiledDelegatedHandlerRead): void => {
   const handler = read()
-  if (typeof handler !== 'function') return
+  if (handler == null) return
+  const isFunction = typeof handler === 'function'
+  const callback = isFunction ? handler : handler.handleEvent
+  if (typeof callback !== 'function') return
+  const receiver = isFunction ? target : handler
   if (event.currentTarget === target) {
-    handler(event)
+    callback.call(receiver, event)
     return
   }
   const previous = Object.getOwnPropertyDescriptor(event, 'currentTarget')
@@ -49,7 +53,7 @@ const invoke = (event: Event, target: EventTarget, read: CompiledDelegatedHandle
     redefined = true
   } catch {}
   try {
-    handler(event)
+    callback.call(receiver, event)
   } finally {
     if (redefined) {
       if (previous) Object.defineProperty(event, 'currentTarget', previous)

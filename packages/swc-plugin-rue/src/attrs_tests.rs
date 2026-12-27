@@ -292,6 +292,21 @@ export const View = (props) => (
 }
 
 #[test]
+fn native_event_receivers_read_handler_and_method_once() {
+    let compiled = transform_module("export const View = () => <button onClick={read()} />;");
+    let mut stmts = Vec::new();
+    emit_attrs_for(&mut stmts, &ident("el"), &parse_jsx_opening("<button onClick={read()} />"));
+    for output in [compiled, emit_stmts(stmts)] {
+        let out = normalize(&output);
+        assert_eq!(out.matches("read()").count(), 1, "{output}");
+        assert_eq!(out.matches(".handleEvent").count(), 1, "{output}");
+        assert!(out.contains("_handler.call("), "{output}");
+        assert!(out.contains("_method.call("), "{output}");
+        assert_eq!(out.matches(", $event)").count(), 2, "{output}");
+    }
+}
+
+#[test]
 fn compiles_focus_and_blur_events_with_native_capture_semantics() {
     let output = transform_module(
         r#"
