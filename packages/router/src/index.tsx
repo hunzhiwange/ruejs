@@ -1301,7 +1301,12 @@ export const createRouter = (options: RouterOptions): Router => {
       dispatchAfterNavigation({ to, from, type, failure })
       if (!errors.length) return
       // 编程式导航保留原始导航错误，历史通知没有可供调用方接收的 Promise。
-      if (!programmatic || failure instanceof Error) {
+      if (!programmatic) {
+        // reportError 会把已捕获的观察者异常重新派发为页面未捕获错误。
+        for (const error of errors) console.error(error)
+        return
+      }
+      if (failure instanceof Error) {
         errors.forEach(reportNavigationError)
         return
       }

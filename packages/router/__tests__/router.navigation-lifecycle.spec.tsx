@@ -446,9 +446,11 @@ it('G14 delivers pop once even when the first observer throws', async () => {
   const { router, history } = createDeliveryRouter()
   await router.push('/a')
   const error = new Error('listener')
-  const report = vi.fn()
-  vi.stubGlobal('reportError', report)
+  const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const uncaught = vi.fn()
+  vi.stubGlobal('reportError', uncaught)
   onTestFinished(() => {
+    report.mockRestore()
     vi.unstubAllGlobals()
   })
   const calls: string[] = []
@@ -464,6 +466,7 @@ it('G14 delivers pop once even when the first observer throws', async () => {
   expect(first).toHaveBeenCalledOnce()
   expect(calls).toEqual(['first', 'last', 'after'])
   expect(report).toHaveBeenCalledExactlyOnceWith(error)
+  expect(uncaught).not.toHaveBeenCalled()
   expect([history.location(), router.currentPath.get()]).toEqual(['/', '/'])
 })
 
