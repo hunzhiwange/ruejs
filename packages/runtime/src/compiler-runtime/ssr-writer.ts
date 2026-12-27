@@ -75,6 +75,31 @@ const prefetch = async (owner: CompiledOwner) => {
   await Promise.all(pending.map(callback => runWithOwner(owner, callback)))
 }
 
+// Reserve a position at render time so concurrent branches can finish in any order.
+export class FrameEffects {
+  private entries?: Array<FrameEffects | (() => void)> = []
+
+  add(effect: () => void) {
+    this.entries?.push(effect)
+  }
+
+  fork() {
+    const branch = new FrameEffects()
+    this.entries?.push(branch)
+    return branch
+  }
+
+  finish(commit: boolean) {
+    const entries = this.entries
+    this.entries = undefined
+    if (!entries) return
+    for (const entry of entries) {
+      if (typeof entry !== 'function') entry.finish(commit)
+      else if (commit) entry()
+    }
+  }
+}
+
 export interface Writer {
   serverIsland?: (id: string, props: Props, fallback: string) => string | Promise<string>
   actionState?: ActionStateEnvironment
@@ -100,6 +125,7 @@ export interface Writer {
   svg?: boolean
   form?: { submitters: number; hasOverride?: boolean; fields?: Array<[string, string]> }
   select?: { value: unknown; multiple: boolean; matched: boolean }
+  frameEffects?: FrameEffects
   clientReference?: ClientReferenceWriter
 }
 export type ServerPlan = (writer: Writer) => void | Promise<void>
@@ -125,6 +151,7 @@ export interface RenderToStringOptions {
   props?: Props
   nonce?: string
   onError?: (error: unknown) => unknown
+  frameEffects?: FrameEffects
   clientReference?: ClientReferenceWriter
   appTarget?: object
   install?: () => void
@@ -537,6 +564,7 @@ export const renderToReadableStream = async (
             nonce: options.nonce,
             onError: options.onError,
           },
+          frameEffects: options.frameEffects,
           clientReference: options.clientReference,
           serverIsland: options.serverIsland,
           chunks: {

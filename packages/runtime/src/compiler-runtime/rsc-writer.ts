@@ -2,6 +2,7 @@ import { type ActionFormState, type ActionStateEnvironment } from './action-stat
 import { runWithOwner } from '../runtime-core/compiled'
 import {
   _$writeComponent,
+  FrameEffects,
   renderToReadableStream,
   type ServerComponent,
   type ServerPlan,
@@ -28,7 +29,7 @@ export async function renderServerFrameStream(
   },
 ): Promise<ServerFrameStream> {
   let nextId = 0
-  const finalizeFrame: Array<() => void> = []
+  const frameEffects = new FrameEffects()
   const createReferenceWriter =
     (references: ClientBoundary[]): ClientReferenceWriter =>
     async (writer, referenceKey, exportName, props) => {
@@ -41,7 +42,7 @@ export async function renderServerFrameStream(
         exportName,
         props: data,
       }
-      if (!writer.transient) references.push(boundary)
+      writer.frameEffects?.add(() => references.push(boundary))
       const target = await options.resolve(referenceKey, exportName)
       if (typeof target !== 'function')
         throw new Error(`Rue missing compiled server export ${referenceKey}#${exportName}`)
@@ -51,7 +52,6 @@ export async function renderServerFrameStream(
             if (written) throw new Error('Rue RSC server slot must have one compiled placement')
             written = true
             const childFrame: ServerFrame = { version: 1, html: '', references: [] }
-            boundary.children = childFrame
             const chunks: string[] = []
             const snapshot = targetWriter.stream?.snapshot
             const start = snapshot?.length ?? 0
@@ -67,7 +67,8 @@ export async function renderServerFrameStream(
             }
             await runWithOwner(targetWriter.owner, () => (children as ServerPlan)(slotWriter))
             const end = snapshot?.length ?? 0
-            finalizeFrame.push(() => {
+            targetWriter.frameEffects?.add(() => {
+              boundary.children = childFrame
               childFrame.html = snapshot ? snapshot.slice(start, end).join('') : chunks.join('')
             })
           }
@@ -81,7 +82,7 @@ export async function renderServerFrameStream(
       }
       await _$writeComponent({ ...writer, actionState }, `rsc:${id}`, target, () => data, slot)
       // Suspense may mount the first form after the shell has been written.
-      finalizeFrame.push(() => {
+      writer.frameEffects?.add(() => {
         if (states.length) {
           boundary.actionKeys = keys
           boundary.actionStates = states
@@ -93,14 +94,15 @@ export async function renderServerFrameStream(
     props: options.props,
     nonce: options.nonce,
     onError: options.onError,
+    frameEffects,
     clientReference: createReferenceWriter(frame.references),
   })
   const result = source.html.then(html => {
     frame.html = html
-    for (const finalize of finalizeFrame) finalize()
+    frameEffects.finish(true)
     return frame
   })
-  void result.catch(() => {})
+  void result.catch(() => frameEffects.finish(false))
   return { stream: source, frame: result }
 }
 

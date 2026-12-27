@@ -16,8 +16,9 @@ export const writeStreamingSuspense = async (
   const index = state.snapshot.length
   state.snapshot.push('')
   const content: string[] = []
+  const frameEffects = writer.frameEffects?.fork()
   const pending = Promise.resolve().then(() =>
-    children({ ...writer, chunks: content, stream: undefined }),
+    children({ ...writer, frameEffects, chunks: content, stream: undefined }),
   )
   void pending.catch(() => {})
   const boundary = String(state.nextId++)
@@ -33,6 +34,7 @@ export const writeStreamingSuspense = async (
       ...writer,
       stream: undefined,
       transient: true,
+      frameEffects: undefined,
       chunks: {
         push(...pieces) {
           emitFallback(pieces.join(''))
@@ -58,6 +60,7 @@ export const writeStreamingSuspense = async (
       }
     },
     error => {
+      frameEffects?.finish(false)
       if (state.cancelled) return
       const reported = state.onError?.(error)
       const digest = typeof reported === 'string' ? reported : ''
