@@ -422,6 +422,24 @@ const bindProps = (
     initial = false
   })
 }
+const mathNamespace = 'http://www.w3.org/1998/Math/MathML'
+const mathTextElements = new Set(['mi', 'mo', 'mn', 'ms', 'mtext'])
+
+function elementNamespace(parent: Element, tag: string) {
+  if (parent.namespaceURI === svgNamespace && parent.localName !== 'foreignObject') {
+    return svgNamespace
+  }
+  // MathML text integration points parse ordinary children using HTML rules.
+  if (
+    parent.namespaceURI === mathNamespace &&
+    (!mathTextElements.has(parent.localName) || tag === 'mglyph' || tag === 'malignmark')
+  ) {
+    return mathNamespace
+  }
+  if (tag === 'math') return mathNamespace
+  return tag === 'svg' ? svgNamespace : htmlNamespace
+}
+
 export const _$claimElement = (
   context: ClaimContext,
   id: string,
@@ -432,10 +450,7 @@ export const _$claimElement = (
   const current = scoped(context, id)
   claimMarker(current, `e:${id}`)
   const parent = current.parent as Element
-  const ns =
-    tag === 'svg' || (parent.namespaceURI === svgNamespace && parent.localName !== 'foreignObject')
-      ? svgNamespace
-      : htmlNamespace
+  const ns = elementNamespace(parent, tag)
   if (current.claim && tag === 'tr' && parent.localName === 'table') {
     const candidate = advanceSkipped(current)
     if (candidate && candidate !== current.end && isImplicitTbody(candidate)) {

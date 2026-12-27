@@ -514,3 +514,78 @@ describe('HTML template hydration', () => {
     handle.unmount()
   })
 })
+
+describe('MathML hydration', () => {
+  const mathNS = 'http://www.w3.org/1998/Math/MathML'
+  const htmlNS = 'http://www.w3.org/1999/xhtml'
+
+  it('reuses parsed nodes and creates new branches with the same namespaces', async () => {
+    const source = `
+      const Formula = props => <section>
+        <math><mrow><mi>{props.name}</mi><mi><mglyph /><i>x</i></mi><mtext><span>unit</span></mtext><mn>2</mn></mrow></math>
+        <p>after</p>
+        <svg><foreignObject><div><math><mi>x</mi></math></div></foreignObject><circle /></svg>
+        <template><math><mi>y</mi></math><b>end</b></template>
+      </section>
+      export const View = props => <main>
+        <Formula name={props.name} />
+        {props.more ? <Formula name="z" /> : null}
+      </main>
+    `
+    const server = compileNodePlan(source, 'server')
+    const browser = compileNodePlan(source, 'hydrate')
+    const props = { name: 'x', more: false }
+    const host = document.createElement('div')
+    host.innerHTML = await server.renderToString(server.View, { props })
+
+    function checkNamespaces(section: Element) {
+      const content = section.querySelector('template')!.content
+      const mathNodes = section.querySelectorAll('math, mrow, mi, mglyph, mtext, mn')
+      expect(mathNodes).toHaveLength(9)
+      for (const node of mathNodes) {
+        expect(node.namespaceURI).toBe(mathNS)
+      }
+      for (const tag of ['i', 'span', 'p', 'div', 'template']) {
+        expect(section.querySelector(tag)!.namespaceURI).toBe(htmlNS)
+      }
+      for (const tag of ['svg', 'foreignObject', 'circle']) {
+        expect(section.querySelector(tag)!.namespaceURI).toBe(SVG_NS)
+      }
+      expect(content.querySelector('math')!.namespaceURI).toBe(mathNS)
+      expect(content.querySelector('mi')!.namespaceURI).toBe(mathNS)
+      expect(content.querySelector('b')!.namespaceURI).toBe(htmlNS)
+    }
+    const original = host.querySelector('section')!
+    checkNamespaces(original)
+    const math = original.querySelector('math')!
+    const mi = math.querySelector('mi')!
+    const text = Array.from(mi.childNodes).find(node => node instanceof Text)!
+    expect(text.data).toBe('x')
+    const handle = browser.hydrateRoot(host, browser.View, { props })
+    await handle.ready
+    expect(host.querySelector('math')).toBe(math)
+    expect(host.querySelector('mi')).toBe(mi)
+    expect(mi.contains(text)).toBe(true)
+
+    handle.updateProps({ name: 'a', more: true })
+    await flush()
+    expect(host.querySelector('mi')).toBe(mi)
+    expect(mi.contains(text)).toBe(true)
+    expect(text.data).toBe('a')
+    checkNamespaces(original)
+    const added = host.querySelectorAll('section')[1]
+    checkNamespaces(added)
+    expect(added.querySelector('mi')!.textContent).toBe('z')
+    handle.unmount()
+  })
+
+  it('rejects a same-name HTML element inside MathML', async () => {
+    const source = 'export const View = () => <math><mi>x</mi></math>'
+    const server = compileNodePlan(source, 'server')
+    const browser = compileNodePlan(source, 'hydrate')
+    const host = document.createElement('div')
+    host.innerHTML = await server.renderToString(server.View)
+    host.querySelector('mi')!.replaceWith(document.createElement('mi'))
+    expect(() => browser.hydrateRoot(host, browser.View)).toThrow(`expected <mi> in ${mathNS}`)
+  })
+})
