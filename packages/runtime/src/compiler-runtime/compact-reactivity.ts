@@ -491,7 +491,13 @@ const isSignalLike = (value: unknown, atDepthLimit = false): value is { get(): u
   if (value instanceof Map || value instanceof WeakMap) return false
   try {
     if (!('get' in value)) return false
-    if (isPlainObject(value) && enumerableKeys(value).some(key => key !== 'get')) return false
+    if (
+      isPlainObject(value) &&
+      (dataProperty(value, '__rue_ref__') === true ||
+        typeof dataProperty(value, '__rue_signal_id__') !== 'number') &&
+      enumerableKeys(value).some(key => key !== 'get')
+    )
+      return false
     const getter = atDepthLimit ? dataProperty(value, 'get') : Reflect.get(value, 'get')
     return typeof getter === 'function' && getter.length === 0
   } catch {
@@ -742,6 +748,18 @@ const resolveSourceItem = (source: unknown): unknown => {
   return source
 }
 
+// Scope descendant path subscriptions to this watcher's source evaluation.
+const readDeepSource = <T>(read: () => T): T => {
+  const state = getSharedReactiveStorage().state
+  const previous = state.deepWatchEffectId
+  state.deepWatchEffectId = state.currentEffectId
+  try {
+    return read()
+  } finally {
+    state.deepWatchEffectId = previous
+  }
+}
+
 const watchSingle = <T>(
   read: () => T,
   callback: WatchCallback<T>,
@@ -751,32 +769,12 @@ const watchSingle = <T>(
   const depth = resolveDeepDepth(options?.deep) ?? 0
   if (!(depth > 0)) return runCompactWatch(read, callback, options ?? {}, { directSources })
   const snapshots: WatchSnapshots = new WeakMap()
-  return runCompactWatch(read, callback, options ?? {}, {
+  return runCompactWatch(() => readDeepSource(read), callback, options ?? {}, {
     directSources,
     snapshot: value => cloneDeepAndTrack(value, depth, snapshots),
     fallbackEquals: (previous, next) => deepEqual(previous, next, snapshots),
   })
 }
-
-export const watchFn = <T>(
-  read: () => T,
-  callback: WatchCallback<T>,
-  options?: WatchOptions<T> | null,
-): EffectHandle => watchSingle(read, callback, options)
-
-export const watchSignal = <T>(
-  source: CompiledSignalHandle<T>,
-  callback: WatchCallback<T>,
-  options?: WatchOptions<T> | null,
-): EffectHandle =>
-  runCompactWatch(() => source.get(), callback, options ?? {}, { directSources: [source] })
-
-export const watchPath = <T>(
-  source: Pick<import('../runtime-core/reactive-kernel/signal').SignalHandle<T>, 'getPath'>,
-  path: string | readonly PropertyKey[],
-  callback: WatchCallback<unknown>,
-  options?: WatchOptions<unknown> | null,
-): EffectHandle => runCompactWatch(() => source.getPath(path), callback, options ?? {})
 
 /** Public watch supporting getter, ref/signal/computed, reactive objects, and multi-source arrays. */
 export function watch<TSources extends readonly unknown[]>(
@@ -812,24 +810,30 @@ export function watch(
       resolvedOptions.deep !== false && source.some(item => isDirectObjectSource(item))
     const depth = resolveDeepDepth(resolvedOptions.deep) ?? (hasDirectObject ? Infinity : 0)
     const snapshots: WatchSnapshots | undefined = depth > 0 ? new WeakMap() : undefined
-    return runCompactWatch(() => source.map(resolveSourceItem), callback, resolvedOptions, {
-      directSources: source,
-      fallbackEquals: snapshots
-        ? (previous, next) => deepEqual(previous, next, snapshots)
-        : shallowArrayEqual,
-      snapshot: snapshots
-        ? values => cloneDeepAndTrack(values, depth + 1, snapshots)
-        : values => values.slice(),
-      initialOld: () => Array.from({ length: source.length }, () => undefined),
-    })
+    const read = () => source.map(resolveSourceItem)
+    return runCompactWatch(
+      snapshots ? () => readDeepSource(read) : read,
+      callback,
+      resolvedOptions,
+      {
+        directSources: source,
+        fallbackEquals: snapshots
+          ? (previous, next) => deepEqual(previous, next, snapshots)
+          : shallowArrayEqual,
+        snapshot: snapshots
+          ? values => cloneDeepAndTrack(values, depth + 1, snapshots)
+          : values => values.slice(),
+        initialOld: () => Array.from({ length: source.length }, () => undefined),
+      },
+    )
   }
 
   if (typeof source === 'function')
-    return watchFn(() => Reflect.apply(source, undefined, []), callback, options)
+    return watchSingle(() => Reflect.apply(source, undefined, []), callback, options)
   if (isSignalLike(source))
     return watchSingle(() => readSignalLike(source), callback, options, [source])
   if (isRef(source)) return watchSingle(() => source.value, callback, options, [source])
-  return watchFn(
+  return watchSingle(
     () => source,
     callback,
     typeof source === 'object' && source !== null && resolvedOptions.deep === undefined

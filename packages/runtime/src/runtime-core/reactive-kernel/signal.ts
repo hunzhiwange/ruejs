@@ -214,8 +214,17 @@ export abstract class PathSignalBase<T> extends SignalBase<T> {
   readTrackedPath(path: SignalPath, descendants = false, optional?: readonly boolean[]): unknown {
     let value: any = this.peek()
     const token = this.resolvePath(path) as PathNode
-    const tracking = !this.disposed && this.runtime.currentEffectId !== undefined
-    if (tracking) this.#subscribe(token, descendants)
+    const effectId = this.runtime.currentEffectId
+    const tracking = !this.disposed && effectId !== undefined
+    if (tracking) {
+      this.#subscribe(token, descendants)
+      if (
+        !descendants &&
+        token !== this.rootPath &&
+        this.kernel.state.deepWatchEffectId === effectId
+      )
+        this.#subscribe(token, true)
+    }
     let node = this.rootPath
     if (tracking) this.bind(node, value)
     for (let i = 0; i < token.path.length; i++) {

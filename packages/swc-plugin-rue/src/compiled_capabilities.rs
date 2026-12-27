@@ -176,10 +176,7 @@ const RUNTIME_CAPABILITIES: &[RuntimeCapability] = &[
     capability("getCurrentInstance", RuntimeImportEntry::Reactive, true),
     capability("getCurrentOwner", RuntimeImportEntry::Reactive, true),
     capability("toValue", RuntimeImportEntry::Reactive, false),
-    capability("watchFn", RuntimeImportEntry::Reactive, false),
     capability("watchEffect", RuntimeImportEntry::Reactive, true),
-    capability("watchSignal", RuntimeImportEntry::Reactive, false),
-    capability("watchPath", RuntimeImportEntry::Reactive, false),
     capability("createResource", RuntimeImportEntry::Reactive, false),
     capability("watch", RuntimeImportEntry::Reactive, false),
     capability("useState", RuntimeImportEntry::Reactive, false),
@@ -254,10 +251,7 @@ pub(crate) fn requires_component_context(helper: &str) -> bool {
         helper,
         "setCurrentInstance"
             | "withHookSlot"
-            | "watchFn"
-            | "watchSignal"
             | "watchDeepSignal"
-            | "watchPath"
             | "shallowRef"
             | "customRef"
             | "triggerRef"

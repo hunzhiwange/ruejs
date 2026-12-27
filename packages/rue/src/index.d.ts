@@ -189,20 +189,14 @@ export {
   withHookSlot,
   /** 解包函数、ref-like 或普通值为当前值。 */
   toValue,
-  /** 监听函数返回值变化。 */
-  watchFn,
   /** 立即运行并追踪依赖的 watch effect。 */
   watchEffect,
   /** 在响应式 flush 后运行并追踪依赖的 watch effect。 */
   watchPostEffect,
   /** 响应式变更时同步运行并追踪依赖的 watch effect。 */
   watchSyncEffect,
-  /** 监听单个 signal/ref 的值变化。 */
-  watchSignal,
   /** 深度监听 signal/ref 中对象结构的变化。 */
   watchDeepSignal,
-  /** 按对象路径监听响应式数据。 */
-  watchPath,
   /** 创建异步资源状态，封装 loading、error 和 data。 */
   createResource,
   /** 通用 watch API，支持 signal、函数和数组源。 */

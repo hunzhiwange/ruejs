@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { signal, watchPath, type SignalHandle } from '@rue-js/rue'
+import { signal, watch, type SignalHandle } from '@rue-js/rue'
 import { signal as rootSignal } from '../src/runtime-core/compiled'
 import * as runtime from '@rue-js/runtime'
 import * as reactive from '../src/compiler-runtime/entries/reactive'
@@ -12,7 +12,10 @@ it('watches a public signal across root replacement and stops on dispose', ({ on
   const state: SignalHandle<{ n: number }> = signal({ n: 1 })
   onTestFinished(() => state.dispose())
   const seen: unknown[] = []
-  const watcher = watchPath(state, ['n'], value => seen.push(value))
+  const watcher = watch(
+    () => state.getPath(['n']),
+    value => seen.push(value),
+  )
   onTestFinished(() => watcher.dispose())
   state.set({ n: 2 })
   expect(seen).toEqual([2])
@@ -28,7 +31,10 @@ it('tracks alias writes once and keeps dotted keys and untracked reads separate'
   const state = runtime.signal({ a: shared, b: shared, 'a.n': 7 })
   onTestFinished(() => state.dispose())
   const seen: unknown[] = []
-  const watcher = runtime.watchPath(state, 'b.n', value => seen.push(value))
+  const watcher = runtime.watch(
+    () => state.getPath('b.n'),
+    value => seen.push(value),
+  )
   onTestFinished(() => watcher.dispose())
   const read = vi.fn(() => [state.getPath(['a.n']), state.peekPath('a.n')])
   const effect = runtime.effect(read)
@@ -55,7 +61,10 @@ it('uses the path-aware signal at the compiled public import and keeps compiler 
   )
   onTestFinished(() => state.dispose())
   const seen: unknown[] = []
-  const watcher = reactive.watchPath(state, ['n'], n => seen.push(n))
+  const watcher = reactive.watch(
+    () => state.getPath(['n']),
+    n => seen.push(n),
+  )
   onTestFinished(() => watcher.dispose())
   state.set({ n: 2 })
   expect(state.get().n).toBe(2)

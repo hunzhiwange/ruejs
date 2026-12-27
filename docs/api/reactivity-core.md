@@ -148,11 +148,15 @@
 创建状态句柄，支持根值读写和显式路径读写。对象不会转换为代理。
 
 ```ts
-import { signal, computed, watchPath } from '@rue-js/rue'
+import { signal, computed, watch } from '@rue-js/rue'
 
 const state = signal({ user: { name: 'Rue' }, count: 0 })
 const name = computed(() => state.getPath('user.name'))
-const watcher = watchPath(state, ['user', 'name'], name => console.log(name), { flush: 'sync' })
+const watcher = watch(
+  () => state.getPath(['user', 'name']),
+  name => console.log(name),
+  { flush: 'sync' },
+)
 state.setPath('user.name', 'Signal')
 state.updatePath('count', value => Number(value) + 1)
 const snapshot = structuredClone(state.get())
@@ -318,7 +322,7 @@ state.dispose()
   直接侦听 ref 或将它列为多源数组的一项时，调用 [`triggerRef()`](/api/api/reactivity-advanced#triggerref) 会触发回调，即使值的引用相同。同一帧内的刷新按侦听器的调度规则合并。侦听 getter 时仍比较它的返回值；显式提供 `watch` 的 `equals` 时，由它决定是否调用回调。比较器读取的响应式值不会成为侦听源。
 
   第三个可选参数是一个 options 对象，支持以下选项：
-  - **`immediate`**：在侦听器创建时立即触发回调。第一次调用时旧值将为 `undefined`。
+  - **`immediate`**：在侦听器创建时立即触发回调。单源首次调用时旧值为 `undefined`，多源则为各项均为 `undefined` 的数组。
   - **`deep`**：如果源是对象，则强制深度遍历，以便在深度变更时触发回调。在版本中，这也可以是指示最大遍历深度的数字。请参阅 [深度侦听器](/guide/guide/essentials/watchers#deep-watchers)。
   - **`flush`**：调整回调的刷新时机。请参阅 [回调刷新时机](/guide/guide/essentials/watchers#callback-flush-timing) 和 [`watchEffect()`](/api/api/reactivity-core#watcheffect)。
   - **`once`**：只运行一次回调。侦听器在第一次回调运行后自动停止。
@@ -365,10 +369,13 @@ state.dispose()
   const x = ref(0)
   const record = { x, get: () => x.value * 2 }
   watch(record, () => console.log(x.value)) // 跟踪字段 x
-  watch(() => record.get(), doubled => console.log(doubled)) // 跟踪方法返回值
+  watch(
+    () => record.get(),
+    doubled => console.log(doubled),
+  ) // 跟踪方法返回值
   ```
 
-  路径侦听可在 getter 中调用 `getPath`，也可直接使用 `watchPath(state, path, callback)`。替换根值后，侦听器会读取新根上的同一路径。调用返回句柄的 `dispose()` 可停止侦听。普通对象的属性赋值不会触发通知，`deep` 也不能恢复已删除的代理行为。需要旧值比较时优先侦听标量路径；需要独立的历史对象时显式复制。
+  用 `watch(() => state.getPath(path), callback)` 侦听路径。替换根值后，侦听器会在新根上读取同一路径。侦听 signal、getter 或路径时，默认按值或引用比较。开启 `deep: true` 后，通过 signal 写入子路径也会触发比较，回调接收当前值与上次采样的快照。数字深度只复制指定层数，边界之外保留引用。直接修改普通对象不会触发通知。调用返回句柄的 `dispose()` 可停止侦听。
 
   `watch()` 与 [`watchEffect()`](#watcheffect) 共享刷新时机和调度选项：
 

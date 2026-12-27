@@ -17,9 +17,6 @@ export {
   unref,
   toValue,
   triggerRef,
-  watchFn,
-  watchSignal,
-  watchPath,
   watchEffect,
 } from '../compiler-runtime/compact-reactivity'
 // Public watch supports getter, ref/signal/computed, reactive objects, and multi-source arrays.

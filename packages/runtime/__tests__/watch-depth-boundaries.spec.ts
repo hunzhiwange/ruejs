@@ -1,22 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref, setReactiveScheduling, watch, watchFn } from '../../rue/src'
+import { ref, setReactiveScheduling, watch } from '../../rue/src'
 import { customRef } from '../src/runtime-core/reactive.browser'
 
 beforeEach(() => setReactiveScheduling('sync'))
 afterEach(() => setReactiveScheduling('frame'))
 
-const entries: Array<[string, typeof watchFn]> = [
-  ['watch', watch],
-  ['watchFn', watchFn],
-]
-
-describe.each(entries)('%s deep snapshots', (_, observe) => {
+describe('watch deep snapshots', () => {
   it('tracks nested refs and preserves enumerable symbol values', ({ onTestFinished }) => {
     const key = Symbol('count')
     const count = ref(1)
     const read = () => ({ [key]: count })
     const called = vi.fn()
-    const handle = observe(read, called, { deep: true })
+    const handle = watch(read, called, { deep: true })
     onTestFinished(() => {
       handle.dispose()
       count.dispose()
@@ -41,7 +36,7 @@ describe.each(entries)('%s deep snapshots', (_, observe) => {
     })
     const source = ref({ child: makeChild() })
     const called = vi.fn()
-    const handle = observe(() => source.value, called, { deep: 1 })
+    const handle = watch(() => source.value, called, { deep: 1 })
     onTestFinished(() => {
       handle.dispose()
       source.dispose()
@@ -63,7 +58,7 @@ describe.each(entries)('%s deep snapshots', (_, observe) => {
       },
       set() {},
     }))
-    const handle = observe(
+    const handle = watch(
       () => ({ loop }),
       () => {},
       { deep: true },
@@ -78,7 +73,7 @@ describe.each(entries)('%s deep snapshots', (_, observe) => {
   it('terminates a mutually recursive signal chain at finite depth', ({ onTestFinished }) => {
     const left = { get: vi.fn((): unknown => right) }
     const right = { get: vi.fn((): unknown => left) }
-    const handle = observe(
+    const handle = watch(
       () => ({ left }),
       () => {},
       { deep: 100 },
@@ -98,7 +93,7 @@ describe.each(entries)('%s deep snapshots', (_, observe) => {
     const map = new Map<object, Set<object>>()
     map.set(shared, new Set([shared, map]))
     const called = vi.fn()
-    const handle = observe(() => ({ map, shared, missing }), called, { deep: true })
+    const handle = watch(() => ({ map, shared, missing }), called, { deep: true })
     onTestFinished(() => {
       handle.dispose()
       value.dispose()

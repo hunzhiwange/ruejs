@@ -1255,9 +1255,6 @@ fn block_uses_compiled_branch_signal_snapshots(block: &BlockStmt, ret_idx: usize
                 name,
                 "watch"
                     | "watchEffect"
-                    | "watchSignal"
-                    | "watchFn"
-                    | "watchPath"
                     | "watchDeepSignal"
                     | "onMounted"
                     | "onUnmounted"

@@ -117,10 +117,10 @@ it('watches a path on the public signal returned by compiled code', () => {
   const record = vi.fn()
   mount(
     `
-    import { signal, watchPath } from '@rue-js/rue'
+    import { signal, watch } from '@rue-js/rue'
     export function View(p) {
       const state = signal({ name: 'first', other: 1 })
-      watchPath(state, ['name'], name => p.record(name))
+      watch(() => state.getPath(['name']), name => p.record(name))
       return <button onClick={() => { state.setPath('other', 2); state.setPath('name', 'second') }}>edit</button>
     }
   `,

@@ -208,14 +208,8 @@ export {
   getCurrentInstance,
   /** 解包函数、ref-like 或普通值为当前值。 */
   toValue,
-  /** 监听函数返回值变化。 */
-  watchFn,
   /** 立即运行并追踪依赖的 watch effect。 */
   watchEffect,
-  /** 监听单个 signal/ref 的值变化。 */
-  watchSignal,
-  /** 按对象路径监听响应式数据。 */
-  watchPath,
   /** 创建异步资源状态，封装 loading、error 和 data。 */
   createResource,
   /** 通用 watch API，支持 ref/signal、getter、响应式对象和多源数组（含 immediate/deep/flush 与清理回调）。 */

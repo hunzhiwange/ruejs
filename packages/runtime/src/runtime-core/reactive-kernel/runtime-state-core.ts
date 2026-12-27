@@ -25,6 +25,7 @@ export interface ReactiveRuntimeStateStorage {
   nextSignalId: number
   nextScopeId: number
   currentEffectId: number | undefined
+  deepWatchEffectId?: number
   activeEffectIds: number[]
   activeJobIds: number[]
   errorCaptureEffectIds: number[]

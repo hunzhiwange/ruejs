@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import {
   batch,
@@ -10,7 +10,6 @@ import {
   setReactiveScheduling,
   signal,
   watch as rueWatch,
-  watchFn as rueWatchFn,
   type WatchCallback,
   type WatchOptions,
 } from '../../rue/src/index'
@@ -22,6 +21,7 @@ import {
   customRef,
   watch as browserWatch,
 } from '../src/runtime-core/reactive.browser'
+import { signal as createRootSignal } from '../src/runtime-core/compiled'
 import * as reactiveEntry from '../src/compiler-runtime/entries/reactive'
 import { watch as runtimeWatch } from '../src/index'
 import { compileComponent } from './compiled-component-test-utils'
@@ -46,7 +46,12 @@ describe('BUG-HK-11: public watch full source & options support', () => {
     expect(rueWatch).toBe(runtimeWatch)
     expect(runtimeWatch).toBe(browserWatch)
     expect(browserWatch).toBe(reactiveEntry.watch)
-    expect(rueWatchFn).not.toBe(rueWatch)
+    const removedEntries = ['watchFn', 'watchSignal', 'watchPath'] as const
+    type PublicExport = keyof typeof import('@rue-js/rue') | keyof typeof import('@rue-js/runtime')
+    expectTypeOf<Extract<(typeof removedEntries)[number], PublicExport>>().toBeNever()
+    for (const removed of removedEntries) {
+      expect(reactiveEntry).not.toHaveProperty(removed)
+    }
   })
 
   it('watches ref, signal, computed, customRef, and getter sources', () => {
@@ -128,6 +133,64 @@ describe('BUG-HK-11: public watch full source & options support', () => {
       ['init:2', 'init:1'],
       ['next:2', 'init:2'],
     ])
+  })
+
+  it.for(['signal', 'getter', 'path'] as const)(
+    'uses the same depth and previous-value rules for a %s source',
+    (kind, { onTestFinished }) => {
+      const value = { count: 0, nested: { n: 0 } }
+      const root = signal(value)
+      const parent = signal({ value, sibling: 0 })
+      const state = kind === 'path' ? parent : root
+      const prefix = kind === 'path' ? ['value'] : []
+      const source =
+        kind === 'path'
+          ? () => parent.getPath('value')
+          : kind === 'getter'
+            ? () => root.get()
+            : root
+      const deep = vi.fn()
+      const limited = vi.fn()
+      const shallow = vi.fn()
+      const handles = [
+        rueWatch(source, deep, { deep: true, immediate: true, flush: 'sync' }),
+        rueWatch(source, limited, { deep: 1, flush: 'sync' }),
+        rueWatch(source, shallow, { deep: false, flush: 'sync' }),
+      ]
+      onTestFinished(() => {
+        handles.forEach(handle => handle.dispose())
+        parent.dispose()
+        root.dispose()
+      })
+
+      expect(deep).toHaveBeenCalledExactlyOnceWith(value, undefined, expect.any(Function))
+      parent.setPath('sibling', 1)
+      expect(deep).toHaveBeenCalledTimes(1)
+      state.setPath([...prefix, 'nested', 'n'], 1)
+      expect(limited).not.toHaveBeenCalled()
+      expect(deep.mock.calls[1]![1]).toEqual({ count: 0, nested: { n: 0 } })
+      state.setPath([...prefix, 'count'], 1)
+      expect(deep.mock.calls[2]![0]).toBe(value)
+      expect(deep.mock.calls[2]![1]).toEqual({ count: 0, nested: { n: 1 } })
+      expect(limited.mock.calls[0]![1].nested).toBe(value.nested)
+      expect(shallow).not.toHaveBeenCalled()
+    },
+  )
+
+  it('reads compact signal values in single and multi-source watches', ({ onTestFinished }) => {
+    const slot = createRootSignal(1)
+    const single = vi.fn()
+    const multi = vi.fn()
+    const a = rueWatch(slot, single, { flush: 'sync' })
+    const b = rueWatch([slot], multi, { flush: 'sync' })
+    onTestFinished(() => {
+      a.dispose()
+      b.dispose()
+      slot.dispose()
+    })
+    slot.set(2)
+    expect(single).toHaveBeenCalledExactlyOnceWith(2, 1, expect.any(Function))
+    expect(multi).toHaveBeenCalledExactlyOnceWith([2], [1], expect.any(Function))
   })
 
   it('tracks records with a get method alongside readable handles and Maps', () => {
