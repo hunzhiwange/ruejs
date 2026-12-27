@@ -373,7 +373,14 @@ export const parseAsInteger = createQueryParser<number>({
     const next = Number.parseInt(value, 10)
     return Number.isFinite(next) ? next : null
   },
-  serialize: value => (Number.isFinite(value) ? String(Math.trunc(value)) : null),
+  serialize: value => {
+    if (!Number.isFinite(value)) {
+      return null
+    }
+    const integer = Math.trunc(value)
+    // 从 1e21 起，Number 的字符串表示会使用解析器不接受的指数形式。
+    return Math.abs(integer) >= 1e21 ? BigInt(integer).toString() : String(integer)
+  },
 })
 
 /** 浮点数 query parser，接受能被 Number 正常解析的有限数字。 */

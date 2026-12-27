@@ -61,6 +61,56 @@ describe('store query sync plugin', () => {
     vi.restoreAllMocks()
   })
 
+  it('R6 T16 round-trips truncated finite numbers as decimal integers', () => {
+    for (const value of [
+      0,
+      42,
+      -42,
+      3.9,
+      -3.9,
+      1e20,
+      1e21,
+      -1e21,
+      Number.MAX_VALUE,
+      -Number.MAX_VALUE,
+    ]) {
+      const text = parseAsInteger.serialize(value)
+      expect(text).toMatch(/^-?\d+$/)
+      expect(parseAsInteger.parse(text ?? null)).toBe(Math.trunc(value))
+    }
+    for (const value of [NaN, Infinity, -Infinity]) {
+      expect(parseAsInteger.serialize(value)).toBeNull()
+    }
+    for (const text of [null, '', '1e21', '-1e+21', '3.9', '12px']) {
+      expect(parseAsInteger.parse(text)).toBeNull()
+    }
+  })
+
+  it('restores a large integer from the written URL without redundant writes', async () => {
+    resetUrl('/items?keep=1')
+    const root = createTestRoot()
+    root.use(createQuerySync({ stores: { filters: { page: parseAsInteger.withDefault(1) } } }))
+    const store = defineStore('filters', { state: () => ({ page: 1, local: 0 }) })(root)
+
+    store.page = -1e21
+    await flush()
+    expect(readSearch().get('page')).toBe('-1000000000000000000000')
+    const saved = window.location.href
+
+    store.page = 1
+    await flush()
+    expect(window.location.search).toBe('?keep=1')
+
+    resetUrl(saved)
+    const replace = vi.spyOn(window.history, 'replaceState')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    await flush()
+    expect(store.page).toBe(-1e21)
+    store.local++
+    await flush()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('hydrates configured fields from query params and omits defaults on writeback', async () => {
     resetUrl('/products?keep=1&q=rue&page=3')
 
