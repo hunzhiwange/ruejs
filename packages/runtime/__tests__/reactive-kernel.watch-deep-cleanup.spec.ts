@@ -10,7 +10,7 @@ import {
 } from '../src/runtime-core/reactive-kernel/watch'
 
 describe('watchDeepSignal snapshot isolation and watcher cleanup lifecycle', () => {
-  it('triggers watchDeepSignal with previous snapshot when source mutates in-place via setPath or mutatePath', () => {
+  it('triggers watchDeepSignal with previous snapshot across path writes and explicit invalidations', () => {
     const runtime = new ReactiveEffectRuntime()
     runtime.setScheduling('sync')
 
@@ -71,9 +71,7 @@ describe('watchDeepSignal snapshot isolation and watcher cleanup lifecycle', () 
     expect(calls[0]!.prevSnapshot?.user.name).toBe('A')
     expect(calls[0]!.prevSnapshot?.user.count).toBe(1)
 
-    source.mutatePath(['items'], value => {
-      ;(value as string[]).push('y')
-    })
+    source.setPath(['items', 1], 'y')
     expect(calls).toHaveLength(3)
     expect(calls[2]).toMatchObject({
       nextItems: ['x', 'y'],
@@ -81,27 +79,22 @@ describe('watchDeepSignal snapshot isolation and watcher cleanup lifecycle', () 
     })
 
     // In-place no-op mutation where resulting value equals previous snapshot must not trigger.
-    source.mutatePath(['user'], value => {
-      ;(value as { name: string }).name = 'B'
-    })
+    source.trigger()
     expect(calls).toHaveLength(3)
 
     // Deep mutations on Set, Map, Date and RegExp fields also trigger with cloned previous values.
-    source.mutatePath(['tags'], value => {
-      ;(value as Set<string>).add('t2')
-    })
+    source.peek().tags.add('t2')
+    source.trigger()
     expect(calls).toHaveLength(4)
     expect([...(calls[3]!.prevSnapshot?.tags ?? [])]).toEqual(['t1'])
 
-    source.mutatePath(['meta'], value => {
-      ;(value as Map<string, number>).set('k2', 2)
-    })
+    source.peek().meta.set('k2', 2)
+    source.trigger()
     expect(calls).toHaveLength(5)
     expect(calls[4]!.prevSnapshot?.meta.has('k2')).toBe(false)
 
-    source.mutatePath(['createdAt'], value => {
-      ;(value as Date).setTime(2000)
-    })
+    source.peek().createdAt.setTime(2000)
+    source.trigger()
     expect(calls).toHaveLength(6)
     expect(calls[5]!.prevSnapshot?.createdAt.getTime()).toBe(1000)
 
@@ -142,10 +135,8 @@ describe('watchDeepSignal snapshot isolation and watcher cleanup lifecycle', () 
     cyclicSignal.setPath(['label'], 'updated')
     expect(cyclicEvents).toEqual([{ next: 'updated', prev: 'init', selfPreserved: true }])
 
-    // No-op mutatePath on cyclic object does not falsely trigger.
-    cyclicSignal.mutatePath([], value => {
-      ;(value as CyclicNode).label = 'updated'
-    })
+    // Invalidating an unchanged cyclic object does not call the watcher.
+    cyclicSignal.trigger()
     expect(cyclicEvents).toHaveLength(1)
 
     cyclicHandle.dispose()

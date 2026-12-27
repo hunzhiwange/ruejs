@@ -339,13 +339,8 @@ describe('BUG-HK-11: public watch full source & options support', () => {
     disposals.push(() => hDeep.dispose())
 
     state.setPath(['user', 'name'], 'Bob')
-    state.mutatePath(['entries'], map => {
-      ;(map as Map<string, number>).set('b', 2)
-    })
-    // No-op mutation should not trigger
-    state.mutatePath(['user'], user => {
-      ;(user as { name: string }).name = 'Bob'
-    })
+    state.setPath('entries', new Map(state.peek().entries).set('b', 2))
+    state.trigger() // An unchanged snapshot should not trigger the callback.
 
     expect(deepEvents).toEqual([
       { nextName: 'Bob', prevName: 'Alice', mapVal: undefined },

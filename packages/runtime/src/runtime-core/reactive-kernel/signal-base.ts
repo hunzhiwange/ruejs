@@ -51,7 +51,7 @@ function notifyRoot<T>(
 
 /** Root signal operations shared by compiler handles and path-aware public handles. */
 export class SignalBase<T> {
-  declare private readonly _equals: EqualityComparator<T>
+  declare protected readonly _equals: EqualityComparator<T>
   declare protected _value: T
   declare protected disposed: boolean
   declare protected readonly kernel: ReactiveEffectRuntimeStorage

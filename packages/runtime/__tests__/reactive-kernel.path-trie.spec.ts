@@ -35,6 +35,27 @@ describe('Signal path Trie', () => {
     expect(hits).toEqual([2, 1, 2, 1, 2, 1])
     expect(signal.peekPath(['1'])).toBe(6)
   })
+  it('peeks at dynamic paths without retaining trie nodes', () => {
+    const runtime = setup()
+    const rows = Array.from({ length: 512 }, (_, i) => i)
+    const signal = createSignal(runtime, { rows })
+    for (const [i, value] of rows.entries()) {
+      expect(signal.peekPath(`rows.${i}`)).toBe(value)
+      expect(signal.peekPath(['rows', i])).toBe(value)
+      expect(signal.peekPath(['missing', i])).toBeUndefined()
+    }
+    expect(signal.pathNodeCount).toBe(0)
+    expect(signal.peekPath('')).toBe(signal.peek())
+
+    const token = signal.resolvePath('rows.0')
+    const count = signal.pathNodeCount
+    expect(signal.peekPath(token)).toBe(0)
+    expect(signal.peekPath('rows.0')).toBe(0)
+    expect(signal.peekPath('rows..1')).toBe(1)
+    expect(signal.pathNodeCount).toBe(count)
+    const other = createSignal(runtime, { rows })
+    expect(() => other.peekPath(token)).toThrow('Path token belongs to another signal')
+  })
   it('updates a 10000-item array in place and reuses static tokens', () => {
     const runtime = setup(),
       items = Array.from({ length: 10000 }, (_, count) => ({ count }))
@@ -70,9 +91,7 @@ describe('Signal path Trie', () => {
     })
     signal.setPath('a.b', 2)
     expect(hits).toEqual([1, 2, 2, 1])
-    signal.mutatePath('a', value => {
-      ;(value as { b: number }).b++
-    })
+    signal.setPath('a', { b: 3 })
     expect(hits).toEqual([2, 3, 3, 1])
   })
   it('releases registered graph nodes and permits token reuse after watcher disposal', () => {
@@ -99,10 +118,12 @@ describe('Signal path Trie', () => {
   })
 })
 
-describe.each([false, true])('path structure with custom equality = %s', custom => {
+describe.each(['default', 'Object.is', 'custom'])('path structure with %s equality', mode => {
+  const custom = mode === 'custom'
   const setupSignal = <T>(value: T) => {
     const runtime = setup()
-    const signal = createSignal(runtime, value, custom ? { equals: Object.is } : {})
+    const equals = custom ? (a: T, b: T) => Object.is(a, b) : Object.is
+    const signal = createSignal(runtime, value, mode === 'default' ? undefined : { equals })
     return { runtime, signal }
   }
 

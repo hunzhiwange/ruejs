@@ -26,7 +26,6 @@ interface KernelSignalHandle<T> extends KernelWritableSignal<T> {
   dispose(): void
   free(): void
   resolvePath(path: KernelSignalPath): import('../reactive-kernel/signal.js').SignalPathToken
-  mutatePath(path: KernelSignalPath, mutator: (currentAtPath: unknown) => void): void
   getPath(path: KernelSignalPath): unknown
   peekPath(path: KernelSignalPath): unknown
   setPath(path: KernelSignalPath, value: unknown): void

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest'
 import { signal, watch, type SignalHandle } from '@rue-js/rue'
 import { signal as rootSignal } from '../src/runtime-core/compiled'
 import * as runtime from '@rue-js/runtime'
@@ -8,9 +8,27 @@ import { mountCompiledFixture } from './compiled-component-test-utils'
 beforeEach(() => runtime.setReactiveScheduling('sync'))
 afterEach(() => runtime.setReactiveScheduling('frame'))
 
+it('keeps path tracking and notification methods internal to the kernel', () => {
+  type InternalPathMethod =
+    | 'resolvePath'
+    | 'readTrackedPath'
+    | 'trackPath'
+    | 'mutatePath'
+    | 'mutateObservedPath'
+    | 'notifyPathMutation'
+    | 'triggerPath'
+
+  expectTypeOf<Extract<InternalPathMethod, keyof SignalHandle<number>>>().toBeNever()
+  expectTypeOf<ReturnType<typeof signal<number>>>().toEqualTypeOf<SignalHandle<number>>()
+  expectTypeOf<ReturnType<typeof runtime.createSignal<number>>>().toEqualTypeOf<
+    SignalHandle<number>
+  >()
+})
+
 it('watches a public signal across root replacement and stops on dispose', ({ onTestFinished }) => {
   const state: SignalHandle<{ n: number }> = signal({ n: 1 })
   onTestFinished(() => state.dispose())
+  expect(state).not.toHaveProperty('mutatePath')
   const seen: unknown[] = []
   const watcher = watch(
     () => state.getPath(['n']),
@@ -24,29 +42,36 @@ it('watches a public signal across root replacement and stops on dispose', ({ on
   expect(seen).toEqual([2])
 })
 
-it('tracks alias writes once and keeps dotted keys and untracked reads separate', ({
-  onTestFinished,
-}) => {
-  const shared = { n: 1 }
-  const state = runtime.signal({ a: shared, b: shared, 'a.n': 7 })
-  onTestFinished(() => state.dispose())
-  const seen: unknown[] = []
-  const watcher = runtime.watch(
-    () => state.getPath('b.n'),
-    value => seen.push(value),
-  )
-  onTestFinished(() => watcher.dispose())
-  const read = vi.fn(() => [state.getPath(['a.n']), state.peekPath('a.n')])
-  const effect = runtime.effect(read)
-  onTestFinished(() => effect.dispose())
-  state.setPath('a.n', 2)
-  state.updatePath(['b', 'n'], n => Number(n) + 1)
-  expect(read).toHaveBeenCalledTimes(1)
-  state.setPath(['a.n'], 8)
-  expect(read).toHaveBeenCalledTimes(2)
-  expect(read).toHaveLastReturnedWith([8, 3])
-  expect(seen).toEqual([2, 3])
-})
+it.for(['default', 'Object.is'] as const)(
+  'preserves shared references and notifies alias watchers with %s equality',
+  (equality, { onTestFinished }) => {
+    const shared = { n: 1 }
+    const root = { a: shared, b: shared, 'a.n': 7 }
+    const state =
+      equality === 'default' ? runtime.signal(root) : runtime.signal(root, { equals: Object.is })
+    onTestFinished(() => state.dispose())
+    const seen: unknown[] = []
+    const watcher = runtime.watch(
+      () => state.getPath('b.n'),
+      value => seen.push(value),
+    )
+    onTestFinished(() => watcher.dispose())
+    const read = vi.fn(() => [state.getPath(['a.n']), state.peekPath('a.n')])
+    const effect = runtime.effect(read)
+    onTestFinished(() => effect.dispose())
+    state.setPath('a.n', 2)
+    expect(state.peek()).toBe(root)
+    expect(root.a).toBe(shared)
+    expect(root.b).toBe(shared)
+    expect(shared.n).toBe(2)
+    state.updatePath(['b', 'n'], n => Number(n) + 1)
+    expect(read).toHaveBeenCalledTimes(1)
+    state.setPath(['a.n'], 8)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(read).toHaveLastReturnedWith([8, 3])
+    expect(seen).toEqual([2, 3])
+  },
+)
 
 it('uses the path-aware signal at the compiled public import and keeps compiler slots compact', ({
   onTestFinished,
@@ -126,6 +151,42 @@ it.for(['root', 'path', 'compiler slot'] as const)(
     tracked.value++
     expect(writes).toBe(2)
     expect(seen).toEqual([0, 1])
+  },
+)
+
+it.for(['compare paths', 'refresh bindings'] as const)(
+  'isolates accessor reads when root writes %s',
+  (mode, { onTestFinished }) => {
+    const side = signal(1)
+    const tracked = signal(0)
+    const make = () => ({
+      get label() {
+        return side.get()
+      },
+    })
+    const state = signal(make(), mode === 'refresh bindings' ? { equals: () => true } : undefined)
+    const seen: unknown[] = []
+    const reader = runtime.effect(() => {
+      seen.push(state.getPath('label'))
+    })
+    let writes = 0
+    const writer = runtime.effect(() => {
+      writes++
+      state.set(make())
+      tracked.get()
+    })
+    onTestFinished(() => {
+      writer.dispose()
+      reader.dispose()
+      state.dispose()
+      tracked.dispose()
+      side.dispose()
+    })
+    side.set(2)
+    expect(writes).toBe(1)
+    expect(seen).toEqual([1, 2])
+    tracked.set(1)
+    expect(writes).toBe(2)
   },
 )
 

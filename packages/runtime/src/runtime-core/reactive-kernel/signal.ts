@@ -9,6 +9,8 @@ export interface SignalPathToken {
 }
 export type SignalPath = string | readonly PropertyKey[] | SignalPathToken
 
+const splitPath = (path: string): string[] => path.split('.').filter(Boolean)
+
 const normalizePathSegment = (key: PropertyKey): PropertyKey =>
   typeof key === 'number' ? String(key) : key
 
@@ -66,7 +68,8 @@ export abstract class PathSignalBase<T> extends SignalBase<T> {
   protected write(next: T): void {
     super.set(next)
     // A custom comparator can suppress notify even though set installed the new root.
-    if (this.options.equals && this.objects) this.refreshBindings(this.rootPath, this._value)
+    if (this._equals !== Object.is && this.objects)
+      this.runtime.untrack(() => this.refreshBindings(this.rootPath, this._value))
   }
   protected readCachedValue(): T {
     return this._value
@@ -125,7 +128,7 @@ export abstract class PathSignalBase<T> extends SignalBase<T> {
   constructor(
     protected readonly runtime: ReactiveEffectRuntime,
     initial: T,
-    protected readonly options: SignalOptions<T> = {},
+    options: SignalOptions<T> = {},
     node = runtime.graph.createDependencyNode(),
     id = runtime.allocateSignalId(),
   ) {
@@ -153,7 +156,7 @@ export abstract class PathSignalBase<T> extends SignalBase<T> {
     if (typeof path === 'string') {
       const cached = this.#stringPaths.get(path)
       if (cached) return cached
-      const resolved = this.resolvePath(path.split('.').filter(Boolean)) as PathNode
+      const resolved = this.resolvePath(splitPath(path)) as PathNode
       if (!this.disposed) this.#stringPaths.set(path, resolved)
       return resolved
     }
@@ -265,7 +268,12 @@ export abstract class PathSignalBase<T> extends SignalBase<T> {
 
   peekPath(path: SignalPath): unknown {
     this.beforeRead()
-    return getAtPath(this.readCachedValue(), this.resolvePath(path).path)
+    const root = this.readCachedValue()
+    if (typeof path === 'string') {
+      return getAtPath(root, this.#parsedPaths?.get(path)?.path ?? splitPath(path))
+    }
+    if (Array.isArray(path)) return getAtPath(root, path)
+    return getAtPath(root, this.resolvePath(path).path)
   }
 
   /** Notify a native compiler write without re-evaluating its captured reference. */
@@ -391,18 +399,18 @@ export abstract class PathSignalBase<T> extends SignalBase<T> {
       }
       return changedChain || !Object.is(previous, next)
     }
-    notifySignalDependencies(
-      this.kernel,
-      this.affectedNodes(this.#pathRoot, oldValue !== newValue ? compare : undefined),
-      {
-        key: 'value',
-        newValue,
-        oldValue,
-        path: [],
-        target: this,
-        type: 'set',
-      },
-    )
+    const nodes =
+      this.#pathRoot && oldValue !== newValue
+        ? this.runtime.untrack(() => this.affectedNodes(this.#pathRoot, compare))
+        : this.affectedNodes(this.#pathRoot)
+    notifySignalDependencies(this.kernel, nodes, {
+      key: 'value',
+      newValue,
+      oldValue,
+      path: [],
+      target: this,
+      type: 'set',
+    })
   }
   protected affectedNodes(
     changed = this.#pathRoot,
@@ -438,8 +446,8 @@ export class SignalHandle<T> extends PathSignalBase<T> {
       return
     }
     const root = this.peek()
-    const equals = this.options.equals
-    const copyPath = !!equals
+    const equals = this._equals
+    const copyPath = equals !== Object.is
     let extraTokens: PathNode[] | undefined
     let newContainers: PathNode[] | undefined
     const ancestors: unknown[] = []
@@ -530,15 +538,10 @@ export class SignalHandle<T> extends PathSignalBase<T> {
         }
         next = parent
       }
-    if (equals || !isObjectLike(root)) {
+    if (copyPath || !isObjectLike(root)) {
       let equal = false
       try {
-        if (equals) {
-          equal =
-            equals === Object.is
-              ? Object.is(root, next)
-              : this.runtime.untrack(() => equals(root, next as T))
-        }
+        if (copyPath) equal = this.runtime.untrack(() => equals(root, next as T))
       } catch {}
       if (this.objects && copyPath) {
         this.bind(token.parent!, container!)
@@ -554,24 +557,6 @@ export class SignalHandle<T> extends PathSignalBase<T> {
   updatePath(path: SignalPath, updater: (currentAtPath: unknown) => unknown): void {
     const token = this.resolvePath(path)
     this.setPath(token, updater(this.peekPath(token)))
-  }
-
-  mutatePath(path: SignalPath, mutator: (currentAtPath: unknown) => void): void {
-    const token = this.resolvePath(path) as PathNode
-    const ancestors: unknown[] = []
-    const value = getAtPath(this.readCachedValue(), token.path, 0, ancestors)
-    try {
-      mutator(value)
-    } finally {
-      this.notifyPath(
-        token,
-        value,
-        value,
-        [...(this.aliasPaths(value) ?? [])],
-        undefined,
-        ancestors,
-      )
-    }
   }
 
   /** Snapshot only observed paths, never the array or an ancestor container. */
