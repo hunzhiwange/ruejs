@@ -18,6 +18,7 @@ export interface ActionStateEnvironment {
   scope: string
   formState?: ActionFormState
   initial?: { states: unknown[]; positions: Map<string, number> }
+  effects?: { add(effect: () => void): void }
   collect?: { keys: string[]; states: unknown[] }
 }
 interface ActionContext {
@@ -60,10 +61,15 @@ export function inheritActionPath(
 ) {
   const parent = readActionContext(getOwnerParent(owner))
   // A new client boundary starts at its own setup, outside the transport wrapper.
-  if (environment && environment !== parent?.environment) {
+  // Suspense forks the effect queue but retains the boundary's collector and path.
+  const sameBoundary = environment?.collect && environment.collect === parent?.environment.collect
+  if (environment && environment !== parent?.environment && !sameBoundary) {
     installActionStateEnvironment(owner, environment)
   } else if (parent) {
-    installActionStateEnvironment(owner, parent.environment, [...parent.path, ...segments])
+    installActionStateEnvironment(owner, environment ?? parent.environment, [
+      ...parent.path,
+      ...segments,
+    ])
   }
 }
 
@@ -97,8 +103,13 @@ export function _$compiledUseActionState<S, P>(
     const state = _$compiledStateSignal(value),
       pending = _$compiledStateSignal(false)
     if (environment?.collect) {
-      environment.collect.keys.push(key)
-      environment.collect.states.push(value)
+      const { collect } = environment
+      const record = () => {
+        collect.keys.push(key)
+        collect.states.push(value)
+      }
+      if (environment.effects) environment.effects.add(record)
+      else record()
     }
     let disposed = false
     onOwnerCleanup(() => {

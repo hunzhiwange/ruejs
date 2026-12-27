@@ -77,8 +77,9 @@ export async function renderServerFrameStream(
       const states: unknown[] = []
       const actionState: ActionStateEnvironment = {
         scope: boundary.identity!,
-        collect: { keys, states },
-        formState: options.formState,
+        effects: writer.frameEffects,
+        collect: writer.transient ? undefined : { keys, states },
+        formState: writer.transient ? undefined : options.formState,
       }
       await _$writeComponent({ ...writer, actionState }, `rsc:${id}`, target, () => data, slot)
       // Suspense may mount the first form after the shell has been written.

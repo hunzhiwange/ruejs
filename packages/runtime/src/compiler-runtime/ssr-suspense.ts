@@ -17,8 +17,12 @@ export const writeStreamingSuspense = async (
   state.snapshot.push('')
   const content: string[] = []
   const frameEffects = writer.frameEffects?.fork()
+  const actionState =
+    writer.actionState && frameEffects
+      ? { ...writer.actionState, effects: frameEffects }
+      : writer.actionState
   const pending = Promise.resolve().then(() =>
-    children({ ...writer, frameEffects, chunks: content, stream: undefined }),
+    children({ ...writer, actionState, frameEffects, chunks: content, stream: undefined }),
   )
   void pending.catch(() => {})
   const boundary = String(state.nextId++)
@@ -34,6 +38,7 @@ export const writeStreamingSuspense = async (
       ...writer,
       stream: undefined,
       transient: true,
+      actionState: { scope: '' },
       frameEffects: undefined,
       chunks: {
         push(...pieces) {

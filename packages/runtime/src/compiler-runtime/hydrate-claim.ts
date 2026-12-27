@@ -371,7 +371,16 @@ export const _$claimSuspense = (
   const showFallback = () => {
     if (!content || disposed || !cycle || fallback) return
     moveContent(content, outer.start.ownerDocument.createDocumentFragment(), null)
-    fallback = runWithOwner(owner, () => mountContent(outer, props.fallback ?? (() => {}), false))
+    fallback = runWithOwner(owner, () =>
+      mountContent(
+        outer,
+        child => {
+          installActionStateEnvironment(getCurrentOwner()!, { scope: '' })
+          props.fallback?.(child)
+        },
+        false,
+      ),
+    )
     props.onFallback?.()
   }
   const scheduleFallback = () => {

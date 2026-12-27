@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { compileNodePlan } from '../../runtime/__tests__/node-plan-test-utils'
 
 const components = `
@@ -12,13 +12,26 @@ const components = `
     gate = new Promise(resolve => { release = resolve })
     return release
   }
-  export const Counter = () => {
+  export const Counter = (props) => {
     renders++
-    const [count, submit, pending] = useActionState(increment, 0)
+    const [count, submit, pending] = useActionState(increment, props.start ?? 0)
     return <form action={submit}><p>{count}</p></form>
   }
   const Slow = async () => { await gate; return <Counter/> }
   export const Deferred = () => <Suspense fallback={<i>waiting</i>}><Slow/></Suspense>
+  let broken = false
+  export function failOnServer() { broken = true }
+  const Retry = async () => { if (broken) throw new Error('retry'); await gate; return <Counter start="real"/> }
+  export const Recovery = () => <Suspense fallback={<Counter start="temporary"/>}><Retry/></Suspense>
+  const Fail = () => { throw new Error('discard') }
+  const LateFallback = async () => { await gate; return <Counter start="late"/> }
+  export const Mixed = () => <div>
+    <Suspense fallback={<Counter start="temporary"/>}><Slow/></Suspense>
+    <Suspense fallback={<i>failed</i>}><Counter start="discard"/><Fail/></Suspense>
+    <Suspense fallback={<i>wait</i>}><Counter start="second"/></Suspense>
+    <Counter start="last"/>
+  </div>
+  export const Early = () => <Suspense fallback={<LateFallback/>}><Counter start="real"/></Suspense>
   export const Layout = props => <section>{props.children}</section>
 `
 
@@ -30,6 +43,9 @@ function page(view: string) {
     export * from './components.js'
     const Deferred = createCompiledClientReference('counter', 'Deferred')
     const Counter = createCompiledClientReference('counter', 'Counter')
+    const Recovery = createCompiledClientReference('counter', 'Recovery')
+    const Mixed = createCompiledClientReference('counter', 'Mixed')
+    const Early = createCompiledClientReference('counter', 'Early')
     const Layout = createCompiledClientReference('counter', 'Layout')
     export const View = () => ${view}
   `,
@@ -128,4 +144,96 @@ it('rejects the frame when a later boundary cannot resolve', async () => {
     },
   })
   await expect(frame).rejects.toThrow('missing component')
+})
+
+it('commits only successful forms in slot order when siblings finish first', async () => {
+  const { server, resolve } = page('<Layout><Mixed/></Layout>')
+  const release = server.hold()
+  const errors: Error[] = []
+  const { stream, frame } = await server.renderServerFrameStream(server.View, {
+    resolve,
+    onError: (error: Error) => {
+      errors.push(error)
+    },
+  })
+  await stream.shellReady
+  expect(server.renders).toBe(4)
+  release()
+  const result = await frame
+  expect(errors.map(e => e.message)).toEqual(['discard'])
+  const slot = result.references[0].children
+  expect(slot.references).toHaveLength(1)
+  const [boundary] = slot.references
+  const host = document.createElement('main')
+  host.innerHTML = slot.html
+  const fields = Array.from(
+    host.querySelectorAll<HTMLInputElement>('[name="$RUE_ACTION_STATE"]'),
+    el => JSON.parse(el.value),
+  )
+  expect(fields.map(f => f.state)).toEqual([0, 'second', 'last'])
+  expect(boundary.actionStates).toEqual([0, 'second', 'last'])
+  expect(boundary.actionKeys).toEqual(fields.map(f => f.key))
+  expect(new Set(boundary.actionKeys).size).toBe(3)
+  expect(host.querySelector('i')?.textContent).toBe('failed')
+})
+
+it('ignores a late fallback even when its own form key is submitted', async () => {
+  const { server, resolve } = page('<Early/>')
+  const render = async (formState?: unknown) => {
+    const before = server.renders
+    const release = server.hold()
+    const { stream, frame } = await server.renderServerFrameStream(server.View, {
+      resolve,
+      formState,
+    })
+    await vi.waitFor(() => expect(server.renders).toBe(before + 1))
+    release()
+    return { html: await new Response(stream).text(), result: await frame }
+  }
+  const initial = await render()
+  const { html, result } = await render(submission(initial.html))
+  expect(html).toContain('>late<')
+  expect(result.html).not.toContain('>late<')
+  expect(result.references[0].actionStates).toEqual(['real'])
+  expect(result.references[0].actionKeys).toEqual([submission(result.html).key])
+})
+
+it('disposes the temporary form when hydration retries a failed boundary', async () => {
+  const { server, resolve } = page('<Recovery/>')
+  server.failOnServer()
+  const result = await server.renderServerFrame(server.View, { resolve })
+  expect(result.references[0]).not.toHaveProperty('actionKeys')
+  expect(result.references[0]).not.toHaveProperty('actionStates')
+  const client = compileNodePlan(
+    components + "export { hydrateServerFrame } from '@rue-js/runtime/internal/hydrate'",
+    'hydrate',
+  )
+  const host = document.createElement('main')
+  host.innerHTML = result.html
+  expect(host.querySelector('p')?.textContent).toBe('temporary')
+  const release = client.hold()
+  const hydration = client.hydrateServerFrame(host, result, () => client.Recovery)
+  await vi.waitFor(() => expect(client.renders).toBe(1))
+  const fallback = host.querySelector('form')!
+  expect(fallback.textContent).toBe('temporary')
+  release()
+  const root = await hydration
+  try {
+    expect(host.contains(fallback)).toBe(false)
+    expect(host.querySelector('p')?.textContent).toBe('real')
+  } finally {
+    root.unmount()
+  }
+  expect(host.childNodes).toHaveLength(0)
+})
+
+it('rejects cancellation after a sibling has recorded a form', async () => {
+  const { server, resolve } = page('<Mixed/>')
+  const release = server.hold()
+  const { stream, frame } = await server.renderServerFrameStream(server.View, { resolve })
+  await stream.shellReady
+  expect(server.renders).toBe(4)
+  await stream.cancel('cancel mixed')
+  release()
+  await expect(frame).rejects.toBe('cancel mixed')
 })
