@@ -1,0 +1,548 @@
+[
+  {
+    "source": "r5:main:W01",
+    "title": "a failed streamed boundary retains its visible fallback in the static snapshot",
+    "checks": [
+      {
+        "behavior": "流式边界失败后保留可见回退",
+        "assertion": "首屏出现 waiting，拒绝后静态快照仍显示 waiting，与已输出内容相同且只有一个恢复标记。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/streaming-writer.spec.ts",
+        "fullName": "settles a streamed Suspense boundary on failure"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W02",
+    "title": "successful streamed content replaces the fallback in the static snapshot",
+    "checks": [
+      {
+        "behavior": "成功内容替换流式回退",
+        "assertion": "首屏只见 waiting，完成后快照文本只有 done，无恢复脚本或悬挂标记。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/streaming-writer.spec.ts",
+        "fullName": "settles a streamed Suspense boundary on success"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W03",
+    "title": "a client reference inside a failed Suspense subtree is absent from the committed frame",
+    "checks": [
+      {
+        "behavior": "失败子树的客户端引用不进入提交帧",
+        "assertion": "引用与标记只对应 other，帧 HTML 不含 lost。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-suspense-references.spec.ts",
+        "fullName": "drops rejected references in Rejected and hydrates the surviving button"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W04",
+    "title": "fallback-only references are excluded after a successful stream",
+    "checks": [
+      {
+        "behavior": "成功流排除仅供回退的引用",
+        "assertion": "交错完成后子帧引用和标记仅有 inside、last，HTML 不含 temporary。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-suspense-references.spec.ts",
+        "fullName": "discards a completed slot on late failure and preserves sibling frame order"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W05",
+    "title": "a frame with a failed client reference can still hydrate its successful sibling",
+    "checks": [
+      {
+        "behavior": "失败引用不阻止兄弟组件认领",
+        "assertion": "同一失败帧中点击水合前取得的按钮，文字更新为 other:1。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-suspense-references.spec.ts",
+        "fullName": "drops rejected references in Rejected and hydrates the surviving button"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W06",
+    "title": "progressive action metadata keeps up with the latest successful state",
+    "checks": [
+      {
+        "behavior": "渐进式提交字段跟随成功状态",
+        "assertion": "核对表单隐藏字段和动作元数据，成功后状态为 1，失败不覆盖，卸载后迟到的结果也不替换 3。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/form-action.spec.ts",
+        "fullName": "keeps native form fields in sync with successful queued actions only"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W07",
+    "title": "consecutive submissions accumulate the interactive action state",
+    "checks": [
+      {
+        "behavior": "连续交互提交累积状态",
+        "assertion": "从服务端恢复的 1 开始，连续两次提交后页面依次显示 2、3。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/action-state.spec.ts",
+        "fullName": "restores progressive action state and claims it without resetting before interactive submissions"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W08",
+    "title": "server and hydration use the same action slot for siblings with async setup",
+    "checks": [
+      {
+        "behavior": "异步兄弟按键恢复各自状态",
+        "assertion": "客户端第二项先完成，帧键与隐藏字段配对，水合前后仍按 first、second 显示。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/action-state.spec.ts",
+        "fullName": "pairs sibling keys with server values (delay mode first)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W09",
+    "title": "a streamed fallback does not allocate a permanent action slot",
+    "checks": [
+      {
+        "behavior": "临时表单不占永久动作槽",
+        "assertion": "即使提交回退表单的键，流中出现的 late 也不进最终 HTML，帧仅保留 real 和对应键。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-deferred-action-state.spec.ts",
+        "fullName": "ignores a late fallback even when its own form key is submitted"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W10",
+    "title": "a cancelled stream never reports a late component rejection through onError",
+    "checks": [
+      {
+        "behavior": "取消后不再报告迟到的拒绝",
+        "assertion": "取消后再拒绝组件，完成与快照承诺保留原取消原因，onError 调用为零。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/streaming-writer.spec.ts",
+        "fullName": "settles a streamed Suspense boundary on cancel"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W11",
+    "title": "synchronous siblings keep their distinct action state",
+    "checks": [
+      {
+        "behavior": "同步兄弟保持独立动作状态",
+        "assertion": "两个表单键互异，帧值及认领前后标签均为 first、second。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/action-state.spec.ts",
+        "fullName": "pairs sibling keys with server values (delay mode sync)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W12",
+    "title": "hydrating the committed component never displays the discarded fallback state",
+    "checks": [
+      {
+        "behavior": "认领成功分支不会恢复临时表单值",
+        "assertion": "流包含 temporary，最终帧只有 real，解析后和水合完成后均只显示 real。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r5-server.spec.ts",
+        "fullName": "claims the committed action without reading the streamed fallback state"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W13",
+    "title": "a restored action mounted after the shell is in the final frame",
+    "checks": [
+      {
+        "behavior": "首屏后挂载的表单写入最终帧",
+        "assertion": "首屏只有等待提示且没有表单，释放异步组件后最终帧动作值为 [7]，与直接渲染一致。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-deferred-action-state.spec.ts",
+        "fullName": "streams the fallback before collecting the restored state and hydrating the form"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W14",
+    "title": "hydrating a deferred form retains its restored server result",
+    "checks": [
+      {
+        "behavior": "延迟表单水合保留已恢复结果",
+        "assertion": "复用延迟提交场景，分别断言最终 HTML 解析和认领后的段落均显示 7。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-deferred-action-state.spec.ts",
+        "fullName": "streams the fallback before collecting the restored state and hydrating the form"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W15",
+    "title": "a restored synchronous form retains its result",
+    "checks": [
+      {
+        "behavior": "同步表单保留服务端恢复结果",
+        "assertion": "提交字段恢复为 1，解析显示 1，认领后首次加一得到 2。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/action-state.spec.ts",
+        "fullName": "restores progressive action state and claims it without resetting before interactive submissions"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W16",
+    "title": "keyed forms retain the submitted row across a reorder",
+    "checks": [
+      {
+        "behavior": "按键换序后命中提交行",
+        "assertion": "a、b 换成 b、a 后仅 a 的第一个动作恢复 7，隐藏字段随行移动。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/action-state.spec.ts",
+        "fullName": "restores only the submitted keyed row and hook after reorder, replacement and resubmission"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W17",
+    "title": "removing a submitted row does not assign its state to its sibling",
+    "checks": [
+      {
+        "behavior": "删除提交行后兄弟不继承状态",
+        "assertion": "只保留 b 时两个字段等于原来的 b 字段，替换 a 后新行与 b 均显示 0。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/action-state.spec.ts",
+        "fullName": "restores only the submitted keyed row and hook after reorder, replacement and resubmission"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:W18",
+    "title": "unchanged order restores the intended row",
+    "checks": [
+      {
+        "behavior": "原顺序恢复到指定行和动作",
+        "assertion": "换回 a、b 顺序再次提交后仅 a 的首个动作显示 8，另外三个均为 0。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/action-state.spec.ts",
+        "fullName": "restores only the submitted keyed row and hook after reorder, replacement and resubmission"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q01",
+    "title": "an optional prop absent at hydration is rendered when added",
+    "checks": [
+      {
+        "behavior": "认领时缺省的可选属性可新增",
+        "assertion": "异步子组件从 empty 变为 one，原按钮的 title 同时出现。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round5-frame-integration.spec.ts",
+        "fullName": "retains edits and local state while replacing async child props and listeners (Q01/Q02/Q04/Q05/Q07/Q08/Q13/Q14)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q02",
+    "title": "deleting then reintroducing a prop reactivates the same binding",
+    "checks": [
+      {
+        "behavior": "删除属性再添加可重新激活绑定",
+        "assertion": "同一按钮的 title 从 one 变为缺省后再变为 two，子组件也重新显示 two。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round5-frame-integration.spec.ts",
+        "fullName": "retains edits and local state while replacing async child props and listeners (Q01/Q02/Q04/Q05/Q07/Q08/Q13/Q14)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q03",
+    "title": "explicitly undefined is updatable",
+    "checks": [
+      {
+        "behavior": "显式传入 undefined 后仍可更新",
+        "assertion": "初始 label 键存在但显示 empty，更新后原段落显示 ready。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r5-server.spec.ts",
+        "fullName": "updates an explicitly undefined prop after claim"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q04",
+    "title": "own key enumeration observes the addition of a new prop during hydration",
+    "checks": [
+      {
+        "behavior": "枚举自有键能发现新增属性",
+        "assertion": "子组件 Object.keys 的输出从空串变为 label。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round5-frame-integration.spec.ts",
+        "fullName": "retains edits and local state while replacing async child props and listeners (Q01/Q02/Q04/Q05/Q07/Q08/Q13/Q14)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q05",
+    "title": "membership observes property removal",
+    "checks": [
+      {
+        "behavior": "成员判断跟随属性移除",
+        "assertion": "移除 label 后子组件的 in 判断由 true 变回 false。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round5-frame-integration.spec.ts",
+        "fullName": "retains edits and local state while replacing async child props and listeners (Q01/Q02/Q04/Q05/Q07/Q08/Q13/Q14)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q06",
+    "title": "native spread sees keys even when all previous values are unchanged",
+    "checks": [
+      {
+        "behavior": "原有值不变时展开绑定发现新增键",
+        "assertion": "同一按钮保持 title 为 fixed，新增 disabled 后属性由无变有。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r5-server.spec.ts",
+        "fullName": "adds a native spread key while retaining every previous value"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q07",
+    "title": "spread props arriving on a hydrated child are not lost",
+    "checks": [
+      {
+        "behavior": "已认领子组件接收展开传入的属性",
+        "assertion": "帧更新通过展开对象传给异步子组件，文本包含 one:label:true 和 two:label:true。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round5-frame-integration.spec.ts",
+        "fullName": "retains edits and local state while replacing async child props and listeners (Q01/Q02/Q04/Q05/Q07/Q08/Q13/Q14)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q08",
+    "title": "existing props remain reactive across ordinary replacement",
+    "checks": [
+      {
+        "behavior": "替换已有属性仍触发更新",
+        "assertion": "标题依赖从 first 替换为 next，原节点 title 变为 next，更新只读取一次。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-property-lifecycle.spec.ts",
+        "fullName": "reads title once per render and tracks its dependency after claim"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q09",
+    "title": "a removed SVG xlink href no longer resolves in the XLink namespace",
+    "checks": [
+      {
+        "behavior": "删除 SVG 的 XLink 引用",
+        "assertion": "认领后按 XLink 命名空间读到 #icon，置空后在同一 use 上读到 null。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r5-server.spec.ts",
+        "fullName": "removes the claimed SVG reference from the XLink namespace"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q10",
+    "title": "updating a textarea default changes reset value without losing a live edit",
+    "checks": [
+      {
+        "behavior": "多行文本更新默认值不丢编辑",
+        "assertion": "默认文本改成 B 后实时值仍为 edited，重置后两者均为 B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/input-default-properties.spec.ts",
+        "fullName": "updates and removes textarea reset text (edited=true)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q11",
+    "title": "a hydrated HTML title mirrors subsequent text changes",
+    "checks": [
+      {
+        "behavior": "HTML 标题认领后同步文本变化",
+        "assertion": "原 title 元素文本从 before 变为 after，节点未替换。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r5-server.spec.ts",
+        "fullName": "updates the text of the claimed HTML title"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q12",
+    "title": "hydration of MathML uses the namespace assigned by the browser",
+    "checks": [
+      {
+        "behavior": "按浏览器解析的 MathML 命名空间认领",
+        "assertion": "核对原节点复用和 math、mi 的命名空间，新增分支也保持对应命名空间。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "MathML hydration reuses parsed nodes and creates new branches with the same namespaces"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q13",
+    "title": "a hydrated element may start listening after props introduce a handler",
+    "checks": [
+      {
+        "behavior": "更新属性后开始监听原节点",
+        "assertion": "原按钮从无处理器变为可点击，首次点击计数变为 1。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round5-frame-integration.spec.ts",
+        "fullName": "retains edits and local state while replacing async child props and listeners (Q01/Q02/Q04/Q05/Q07/Q08/Q13/Q14)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q14",
+    "title": "a listener removed and added again can interact with the same node",
+    "checks": [
+      {
+        "behavior": "同一节点移除并重装监听器",
+        "assertion": "移除后点击计数仍为 1，重新绑定后原按钮点击计数变为 2。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round5-frame-integration.spec.ts",
+        "fullName": "retains edits and local state while replacing async child props and listeners (Q01/Q02/Q04/Q05/Q07/Q08/Q13/Q14)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q15",
+    "title": "updating an input default changes reset value without losing a live edit",
+    "checks": [
+      {
+        "behavior": "单行输入框更新默认值保留编辑",
+        "assertion": "新默认值 next 不覆盖 edited，表单重置后实时值为 next。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/input-default-properties.spec.ts",
+        "fullName": "claims input defaults and retains dirty state (edited=true)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q16",
+    "title": "reset follows a changed select default without replacing a live edit",
+    "checks": [
+      {
+        "behavior": "选择框保留当前选择并更新重置目标",
+        "assertion": "手选 C 后默认项变为 B，核对每项的选中和默认状态，重置后选择 B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-controlled-values.spec.ts",
+        "fullName": "changes the select reset target without moving an edit and clears removed defaults"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q17",
+    "title": "controlled textarea and reset default are distinct immediately after claim",
+    "checks": [
+      {
+        "behavior": "多行文本认领即分离受控值和默认值",
+        "assertion": "认领后实时值 B、默认值 A，重置后均为 A。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/input-default-properties.spec.ts",
+        "fullName": "claims independent textarea values (default first=true)"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q18",
+    "title": "controlled input and reset default are distinct immediately after claim",
+    "checks": [
+      {
+        "behavior": "单行输入框认领即分离受控值和默认值",
+        "assertion": "认领后实时值为 live，未再更新即重置得到 reset。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/input-default-properties.spec.ts",
+        "fullName": "serializes controlled initial state once and claims separate reset defaults"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q19",
+    "title": "removing an explicit list item ordinal restores native numbering",
+    "checks": [
+      {
+        "behavior": "撤销列表项编号恢复原生排序",
+        "assertion": "显式编号 5 置空后原 li 的 value 属性缺失，设为 0 再移除也不残留。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-property-lifecycle.spec.ts",
+        "fullName": "preserves native numbering and indeterminate progress with value={props.attrs.value}"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q20",
+    "title": "removing the value from a hydrated progress makes it indeterminate",
+    "checks": [
+      {
+        "behavior": "撤销进度值恢复不确定状态",
+        "assertion": "原 progress 失去 value 后 position 为 -1，区别于显式零。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-property-lifecycle.spec.ts",
+        "fullName": "preserves native numbering and indeterminate progress with value={props.attrs.value}"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q21",
+    "title": "hidden until-found survives hydration",
+    "checks": [
+      {
+        "behavior": "隐藏枚举值跨水合保留",
+        "assertion": "同一按钮解析与认领后 hidden 均为 until-found，布尔切换后也能恢复枚举值。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hidden-until-found.spec.ts",
+        "fullName": "preserves hidden until-found through parsing, hydration and spread updates"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q22",
+    "title": "toggling the muted prop changes the live media property",
+    "checks": [
+      {
+        "behavior": "切换静音同步媒体实时属性",
+        "assertion": "对原音视频节点逐次核对 muted、defaultMuted 和属性存在性，区分用户操作与绑定变化。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-media-muted.spec.ts",
+        "fullName": "syncs live media mute only when the binding changes with muted={props.attrs.muted}"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q23",
+    "title": "an aria false token stays present when hidden changes",
+    "checks": [
+      {
+        "behavior": "隐藏状态改变不移除 ARIA 假值",
+        "assertion": "在 hidden 设为真、假、枚举值及移除时，aria-hidden 始终为字符串 false。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hidden-until-found.spec.ts",
+        "fullName": "preserves hidden until-found through parsing, hydration and spread updates"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:Q24",
+    "title": "a missing value on a list item during initial claim preserves the server ordinal",
+    "checks": [
+      {
+        "behavior": "初次认领缺省编号保持原生语义",
+        "assertion": "解析后与认领后原 li 的 value 属性均为 null，没有写入零。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-property-lifecycle.spec.ts",
+        "fullName": "preserves native numbering and indeterminate progress with value={props.attrs.value}"
+      }
+    ]
+  }
+]
