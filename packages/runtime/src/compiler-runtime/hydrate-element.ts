@@ -188,7 +188,10 @@ const bindProps = (
   let initial = true
   let preserveValue = false
   let preserveChecked = false
-  const events = new Map<string, { name: string; listener: EventListener; capture: boolean }>()
+  const events = new Map<
+    string,
+    { name: string; listener: EventListener; capture: boolean; current: Props[string] }
+  >()
   const owner = getCurrentOwner()!
   let previousHTML: string | undefined
   let previousRef: unknown
@@ -300,28 +303,44 @@ const bindProps = (
         if (previous[key] === value) continue
         const { name: event, capture } = parseEventProp(key)
         const old = events.get(key)
-        if (old) node.removeEventListener(old.name, old.listener, old.capture)
-        events.delete(key)
+        if (old) {
+          // Re-registering would move this listener behind later native listeners.
+          if (value && old.name === event && old.capture === capture) {
+            old.current = value
+            continue
+          }
+          node.removeEventListener(old.name, old.listener, old.capture)
+          events.delete(key)
+        }
         if (value) {
-          const listener: EventListener = event =>
-            withComponentErrorScope(() => {
-              try {
-                const result = runWithOwner(owner, () =>
-                  typeof value === 'function' ? value.call(node, event) : value.handleEvent(event),
-                )
-                if (result && typeof result.then === 'function') {
-                  void Promise.resolve(result).catch(error =>
-                    withComponentErrorScope(() => {
-                      if (!captureClaimError(error, owner)) throw error
-                    }),
+          const entry = {
+            name: event,
+            capture,
+            current: value,
+            listener(event: Event) {
+              const handler = entry.current
+              withComponentErrorScope(() => {
+                try {
+                  const result = runWithOwner(owner, () =>
+                    typeof handler === 'function'
+                      ? handler.call(node, event)
+                      : handler.handleEvent(event),
                   )
+                  if (result && typeof result.then === 'function') {
+                    void Promise.resolve(result).catch(error =>
+                      withComponentErrorScope(() => {
+                        if (!captureClaimError(error, owner)) throw error
+                      }),
+                    )
+                  }
+                } catch (error) {
+                  if (!captureClaimError(error, owner)) throw error
                 }
-              } catch (error) {
-                if (!captureClaimError(error, owner)) throw error
-              }
-            })
-          node.addEventListener(event, listener, capture)
-          events.set(key, { name: event, listener, capture })
+              })
+            },
+          }
+          node.addEventListener(event, entry.listener, capture)
+          events.set(key, entry)
         }
         continue
       }
