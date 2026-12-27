@@ -42,3 +42,25 @@ export const View = p => <ul>{p.rows.map(x => (p.test(x)
         assert!(!output.contains("writeRange") && !output.contains("claimRange"), "{output}");
     }
 }
+
+#[test]
+fn retained_plan_reads_selected_locals_without_repeating_setup() {
+    let source = r#"
+export const View = p => <ul>{p.rows.map(x => {
+  const {label} = x;
+  if (!label) return <li key={x.id}/>;
+  const text = p.derive(label);
+  return <li key={p.pick(x.id)} title={text} onClick={()=>p.hit(label)}>{text}</li>;
+})}</ul>"#;
+    let (program, cm) = utils::parse(source, "rows.tsx");
+    let server = utils::emit(apply_server(program.clone()), cm.clone());
+    let client = utils::emit(apply_hydrate(program), cm);
+    assert!(!server.contains(".capture("), "{server}");
+    assert_eq!(client.matches(".capture(").count(), 1, "{client}");
+    assert_eq!(client.matches(".get(").count(), 3, "{client}");
+    for output in [server, client] {
+        for call in ["derive", "pick"] {
+            assert_eq!(output.matches(&format!("\"{call}\"")).count(), 1, "{output}");
+        }
+    }
+}

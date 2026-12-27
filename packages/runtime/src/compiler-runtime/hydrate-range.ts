@@ -1,6 +1,7 @@
 import { actionRowPath, inheritActionPath } from './action-state'
 import { dispatchComponentError } from './component-errors'
 import {
+  batch,
   createOwner,
   disposeOwner,
   renderEffect as effect,
@@ -207,37 +208,66 @@ export const _$claimRange = (
 }
 // Validate keys against the current snapshot before touching the DOM. Switch
 // retained readers to signals without keeping the original source array alive.
+type RowBindings = {
+  capture(values: unknown[], plan: ClaimPlan): ClaimPlan
+  get(index: number): unknown
+  mutable(read: () => unknown, write: (value: unknown) => void): { value: unknown }
+}
+type ClaimRow<T> = ListRow<T, ClaimPlan, [RowBindings]>
+const mutableBinding: RowBindings['mutable'] = (read, write) => ({
+  get value() {
+    return read()
+  },
+  set value(value) {
+    write(value)
+  },
+})
 type RowInputs<T> = {
+  locals: ReturnType<typeof signal<unknown>>[]
   value: ReturnType<typeof signal<T>>
   index: ReturnType<typeof signal<number>>
   items: ReturnType<typeof signal<readonly T[]>>
 }
-function prepareRow<T>(row: ListRow<T, ClaimPlan>, value: T, index: number, items: readonly T[]) {
+function prepareRow<T>(row: ClaimRow<T>, value: T, index: number, items: readonly T[]) {
   let input: { value: T; index: number; items: readonly T[] } | { live: RowInputs<T> } = {
     value,
     index,
     items,
   }
+  let locals: unknown[] = []
   const result = row(
     () => ('live' in input ? input.live.value.get() : input.value),
     () => ('live' in input ? input.live.index.get() : input.index),
     () => ('live' in input ? input.live.items.get() : input.items),
+    {
+      mutable: mutableBinding,
+      capture(values, plan) {
+        locals = values
+        return plan
+      },
+      get(index) {
+        return 'live' in input ? input.live.locals[index].get() : locals[index]
+      },
+    },
   )
   if (!result.length) return null
   const keyed = result.length === 3
   return {
     value,
     index,
+    locals,
     keyed,
     branch: result[1],
     identity: listMarker(result, index),
     claim(context: ClaimContext) {
       if ('live' in input) throw new Error('Rue list row already claimed')
       const live = {
+        locals: locals.map(value => signal(value)),
         value: signal(input.value),
         index: signal(input.index),
         items: signal(input.items),
       }
+      locals = []
       input = { live }
       result[0](context)
       return live
@@ -249,7 +279,7 @@ export const _$claimList = <T>(
   context: ClaimContext,
   id: string,
   read: () => readonly T[],
-  row: ListRow<T, ClaimPlan>,
+  row: ClaimRow<T>,
 ) => {
   const range = openRange(context, id)
   const parent = getCurrentOwner()
@@ -286,7 +316,7 @@ export const _$claimList = <T>(
         claim: initial && context.claim,
       }
       try {
-        for (const [identity, { value, index, keyed, branch, claim }] of rows) {
+        for (const [identity, { value, index, locals, keyed, branch, claim }] of rows) {
           let entry = entries.get(identity)
           if (entry && entry.branch === branch) {
             const existing = entry
@@ -294,6 +324,7 @@ export const _$claimList = <T>(
               existing.value.set(value)
               existing.index.set(index)
               existing.items.set(values)
+              locals.forEach((value, i) => existing.locals[i].set(value))
             })
           } else {
             const item = openRange(listContext, identity)
@@ -317,7 +348,10 @@ export const _$claimList = <T>(
         }
         throw error
       }
-      for (const update of updates) update()
+      // A retained reader can depend on both direct arguments and derived locals.
+      batch(() => {
+        for (const update of updates) update()
+      })
       for (const [key, entry] of entries)
         if (next.get(key) !== entry) {
           disposeOwner(entry.owner)

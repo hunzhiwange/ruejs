@@ -59,8 +59,9 @@ export const listMarker = (row: VisibleRow<unknown>, index: number): string => {
 }
 
 // Empty rows reserve no identity. Tuple length keeps explicit undefined distinct from position.
-export type ListRow<T, Plan> = (
+export type ListRow<T, Plan, Extra extends unknown[] = []> = (
   read: () => T,
   index: () => number,
   items: () => readonly T[],
+  ...extra: Extra
 ) => [] | VisibleRow<Plan>
