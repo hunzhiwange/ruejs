@@ -113,10 +113,10 @@ export const scheduleNavigationPageLoad = (
       if (announcer) {
         announcer.textContent = getAnnouncementText(detail.to)
       }
-      if (manageFocus) {
+      if (manageFocus && isCurrent()) {
         focusPageMain()
       }
-      dispatchNavigationEvent('rue:page-load', detail)
+      if (isCurrent()) dispatchNavigationEvent('rue:page-load', detail)
     })
     .catch(() => {})
 }

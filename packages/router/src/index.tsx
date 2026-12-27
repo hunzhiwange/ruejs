@@ -1254,6 +1254,7 @@ export const createRouter = (options: RouterOptions): Router => {
   const scrollManager = createRouterScrollManager(initialRouteState.href, options.scrollBehavior)
   const runViewTransition = createRouterViewTransitionRunner(options.viewTransitions)
   let committedHistoryHref = initialRouteState.href
+  let committedRequestId = 0
 
   const trackReadyPromise = (promise: Promise<unknown>) => {
     const settled = promise.then(
@@ -1513,7 +1514,9 @@ export const createRouter = (options: RouterOptions): Router => {
       }
       // 状态提交集中在这里，保证 currentPath/route 和 afterEach 的顺序稳定。
       const savedPosition = scrollManager.commit()
-      const isCurrent = () => !disposed && route.get() === nextRoute
+      // 未匹配页面共用 null，只有新的提交才能使上一页的延迟任务失效。
+      committedRequestId = requestId
+      const isCurrent = () => !disposed && committedRequestId === requestId
       batch(() => {
         committedHistoryHref = href
         currentPath.set(path)
@@ -1767,29 +1770,17 @@ export const createRouter = (options: RouterOptions): Router => {
         if (resolution.kind === 'error') {
           finishNavigation(resolution.route, from, navigationType, resolution.error)
 
-          if (!from || isStaleNavigation(requestId)) {
-            return
-          }
-
           rollbackHistory(committedHistoryHref, requestId, delta)
           return
         }
 
         if (resolution.kind === 'abort') {
-          if (!from) {
-            return
-          }
-
           const failure = createNavigationFailure(
             NavigationFailureType.aborted,
             resolution.route,
             from,
           )
           finishNavigation(resolution.route, from, navigationType, failure)
-
-          if (isStaleNavigation(requestId)) {
-            return
-          }
 
           rollbackHistory(committedHistoryHref, requestId, delta)
           return
@@ -1822,9 +1813,7 @@ export const createRouter = (options: RouterOptions): Router => {
         }
         const navError = toNavigationError(error)
         finishNavigation(lifecycleTarget, from, navigationType, navError)
-        if (from && !isStaleNavigation(requestId)) {
-          rollbackHistory(committedHistoryHref, requestId, delta)
-        }
+        rollbackHistory(committedHistoryHref, requestId, delta)
       }
     })()
 

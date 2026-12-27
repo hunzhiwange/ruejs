@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { onTestFinished, afterEach, describe, expect, it, vi } from 'vitest'
 import { type FC, setReactiveScheduling, watchEffect, nextTick, useApp } from '@rue-js/rue'
 
 import {
   NavigationFailureType,
+  type NavigationLifecycleDetail,
   RouterView,
   createMemoryHistory,
   createRouter,
@@ -254,4 +255,143 @@ describe('router navigation lifecycle', () => {
       'after:/slow:cancelled',
     ])
   })
+})
+
+// 六轮审计 G07–G12
+it.each([
+  ['G07', '/missing', 'abort'],
+  ['G08', '/missing', 'throw'],
+  ['G09', '/a', 'abort'],
+  ['G10', '/missing', 'allow'],
+])('%s back from %s when guards %s', async (_id, from, mode) => {
+  const history = createMemoryHistory('/')
+  const router = createRouter({
+    history,
+    routes: ['/', '/a'].map(path => ({ path, component: () => null })),
+  })
+  onTestFinished(() => router.dispose())
+  await router.push(from)
+  const previous = router.route.get()
+  if (from === '/missing') expect(previous).toBeNull()
+  const ends: NavigationLifecycleDetail[] = []
+  listen('rue:after-navigation', event => ends.push(event.detail))
+  const error = new Error('guard failed')
+  router.beforeEach(() => {
+    if (mode === 'throw') throw error
+    return mode === 'allow'
+  })
+  router.back()
+  await router.isReady()
+  const path = mode === 'allow' ? '/' : from
+  expect([history.location(), router.currentPath.get()]).toEqual([path, path])
+  if (mode === 'allow') expect(router.route.get()?.path).toBe('/')
+  else expect(router.route.get()).toBe(previous)
+  expect(ends).toHaveLength(1)
+  expect(ends[0]).toMatchObject({ type: 'pop', to: { path: '/' }, from: previous })
+  if (mode === 'throw') {
+    expect(ends[0].failure).toBe(error)
+  } else if (mode === 'abort') {
+    expect(ends[0].failure).toMatchObject({ type: NavigationFailureType.aborted })
+  } else {
+    expect(ends[0].failure).toBeUndefined()
+  }
+})
+
+it.each([
+  ['G11', '/missing-one', '/missing-two'],
+  ['G12', '/a', '/b'],
+])('%s only loads the last committed page from %s to %s', async (id, first, last) => {
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  onTestFinished(() => {
+    scroll.mockRestore()
+  })
+  let release!: () => void
+  const pending = new Promise<void>(resolve => {
+    release = resolve
+  })
+  const router = createRouter({
+    history: createMemoryHistory('/'),
+    routes: ['/', '/a', '/b'].map(path => ({ path, component: () => null })),
+    scrollBehavior: async () => {
+      const top = router.currentPath.get() === first ? 1 : 2
+      await pending
+      return { left: 0, top }
+    },
+  })
+  onTestFinished(() => router.dispose())
+  const loads: NavigationLifecycleDetail[] = []
+  listen('rue:page-load', event => loads.push(event.detail))
+  await router.push(first)
+  await nextTick()
+  await router.push(last)
+  release()
+  document.title = last
+  router.beforeEach(() => false)
+  await expect(router.push('/')).resolves.toMatchObject({ type: NavigationFailureType.aborted })
+  await nextTick()
+  await vi.runAllTimersAsync()
+  expect(router.currentPath.get()).toBe(last)
+  expect(scroll).toHaveBeenCalledTimes(1)
+  expect(scroll).toHaveBeenCalledWith({ left: 0, top: 2 })
+  expect(document.querySelector('[data-rue-route-announcer]')?.textContent).toBe(last)
+  expect(loads.map(({ to, from }) => [to?.path, from?.path])).toEqual([
+    id === 'G11' ? [undefined, undefined] : [last, first],
+  ])
+})
+
+it('restores an unmatched entry when a pop redirect fails to load', async () => {
+  const history = createMemoryHistory('/')
+  const error = new Error('load failed')
+  const router = createRouter({
+    history,
+    routes: [
+      { path: '/', component: () => null },
+      {
+        path: '/lazy',
+        component: useAsyncRouteComponent(async () => {
+          throw error
+        }),
+      },
+    ],
+  })
+  onTestFinished(() => router.dispose())
+  await router.push('/missing')
+  router.beforeEach(to => (to?.path === '/' ? '/lazy' : true))
+  const ends: NavigationLifecycleDetail[] = []
+  listen('rue:after-navigation', event => ends.push(event.detail))
+  router.back()
+  await router.isReady()
+  expect([history.location(), router.currentPath.get(), router.route.get()]).toEqual([
+    '/missing',
+    '/missing',
+    null,
+  ])
+  expect(ends).toHaveLength(1)
+  expect(ends[0].failure).toBe(error)
+})
+
+it('skips page-load when focusing main commits another page', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const router = createRouter({
+    history: createMemoryHistory('/'),
+    routes: [{ path: '/', component: () => null }],
+    scrollBehavior: () => false,
+  })
+  onTestFinished(() => router.dispose())
+  const main = document.createElement('main')
+  document.body.append(main)
+  main.addEventListener('focus', () => void router.push('/second'), { once: true })
+  const loads: string[] = []
+  listen('rue:page-load', () => loads.push(router.currentPath.get()))
+  await router.push('/first')
+  await nextTick()
+  await vi.runAllTimersAsync()
+  expect(loads).toEqual(['/second'])
 })
