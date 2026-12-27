@@ -231,3 +231,17 @@ export const View = ({items}) => <nav>{items.map(item => {
         assert!(!output.contains("items.map"), "{output}");
     }
 }
+
+#[test]
+fn round7_parameter_factories_and_rest_have_one_binding_per_component() {
+    let source = "export const View=({seed, value:item=make(seed), ...rest})=><p>{item === ({item}).item}{rest === ({rest}).rest}</p>";
+    let (program, cm) = utils::parse(source, "parameter-bindings.tsx");
+    for output in [
+        utils::emit(apply_server(program.clone()), cm.clone()),
+        utils::emit(swc_plugin_rue::apply_hydrate(program), cm),
+    ] {
+        assert_eq!(output.matches("make(").count(), 1, "{output}");
+        assert_eq!(output.matches("_$compiledOmitProps(").count(), 1, "{output}");
+        assert!(output.contains("make(_$compiledPropsGet(_$planProps, \"seed\"))"), "{output}");
+    }
+}

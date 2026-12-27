@@ -1,6 +1,6 @@
 mod list;
 
-use swc_core::common::{DUMMY_SP, SyntaxContext};
+use swc_core::common::{DUMMY_SP, SyntaxContext, util::take::Take};
 use swc_core::ecma::ast::*;
 use swc_core::ecma::visit::{Visit, VisitMut, VisitMutWith, VisitWith};
 
@@ -17,9 +17,9 @@ pub(crate) struct ServerTransform {
 }
 
 impl ServerTransform {
-    fn register_slot_props(&mut self, pattern: &mut Pat) -> PlanPropReads {
+    fn register_slot_props(&mut self, pattern: &mut Pat, setup: &mut Vec<Stmt>) -> PlanPropReads {
         let names = named_slot_props(pattern);
-        let reads = plan_prop_reads(pattern);
+        let reads = plan_prop_reads(pattern, setup, &names, &mut self.slot_props);
         // Destructured and renamed props now read from the generated parameter.
         if let Pat::Ident(binding) = pattern {
             let id = binding.id.to_id();
@@ -481,8 +481,29 @@ impl VisitMut for PlanPropReads {
         }
     }
 }
-fn plan_prop_reads(pattern: &mut Pat) -> PlanPropReads {
-    let mut reads = std::collections::HashMap::new();
+// Bind once before setup. A non-tracking peek preserves parameter order without
+// subscribing the parent render to every input of this component.
+fn bind_plan_value(setup: &mut Vec<Stmt>, binding: &Ident, value: Expr) -> Ident {
+    let slot = Ident::new(format!("_$plan_{}", binding.sym).into(), DUMMY_SP, binding.ctxt);
+    let getter = Expr::Arrow(ArrowExpr {
+        body: Box::new(BlockStmtOrExpr::Expr(Box::new(value))),
+        ..Default::default()
+    });
+    setup.push(crate::emit::const_decl(slot.clone(), call_ident("computed", vec![getter])));
+    setup.push(Stmt::Expr(ExprStmt {
+        span: DUMMY_SP,
+        expr: Box::new(crate::emit::call_member(slot.clone(), "peek", vec![])),
+    }));
+    slot
+}
+
+fn plan_prop_reads(
+    pattern: &mut Pat,
+    setup: &mut Vec<Stmt>,
+    named_slots: &[String],
+    slots: &mut std::collections::HashSet<(Id, String)>,
+) -> PlanPropReads {
+    let mut reads = PlanPropReads(std::collections::HashMap::new());
     if let Pat::Object(object) = pattern {
         let props = crate::emit::ident("_$planProps");
         let excluded: Vec<String> = object
@@ -503,10 +524,12 @@ fn plan_prop_reads(pattern: &mut Pat) -> PlanPropReads {
                 let Pat::Ident(binding) = rest.arg.as_ref() else {
                     panic!("Rue SSR/claim requires an identifier for rest props");
                 };
-                reads.insert(
-                    binding.id.to_id(),
-                    crate::compiled_component::omitted_props_expr(props.clone(), &excluded),
-                );
+                let omitted =
+                    crate::compiled_component::omitted_props_expr(props.clone(), &excluded);
+                let slot = bind_plan_value(setup, &binding.id, omitted);
+                reads
+                    .0
+                    .insert(binding.id.to_id(), Expr::Member(crate::emit::member(slot, "value")));
                 continue;
             }
             let (binding, key, default) = match property {
@@ -538,26 +561,22 @@ fn plan_prop_reads(pattern: &mut Pat) -> PlanPropReads {
                     expr: Box::new(string_expr(&key)),
                 }),
             });
-            let value = if let Some(default) = default {
-                Expr::Cond(CondExpr {
-                    span: DUMMY_SP,
-                    test: Box::new(Expr::Bin(BinExpr {
-                        span: DUMMY_SP,
-                        op: BinaryOp::EqEqEq,
-                        left: Box::new(read.clone()),
-                        right: Box::new(Expr::Ident(crate::emit::ident("undefined"))),
-                    })),
-                    cons: default,
-                    alt: Box::new(read),
-                })
+            let value = if let Some(mut default) = default {
+                default.visit_mut_with(&mut reads);
+                let slot =
+                    bind_plan_value(setup, &binding, crate::pre::with_default_expr(read, *default));
+                if key == "children" || named_slots.contains(&key) {
+                    slots.insert((slot.to_id(), "value".into()));
+                }
+                Expr::Member(crate::emit::member(slot, "value"))
             } else {
                 read
             };
-            reads.insert(binding.to_id(), value);
+            reads.0.insert(binding.to_id(), value);
         }
         *pattern = Pat::Ident(BindingIdent { id: props, type_ann: object.type_ann.clone() });
     }
-    PlanPropReads(reads)
+    reads
 }
 
 struct EmptyPlanReturns(Expr);
@@ -635,18 +654,35 @@ impl VisitMut for ServerTransform {
         for param in &arrow.params {
             self.hide_slot_bindings(param);
         }
+        let mut setup = Vec::new();
         let mut prop_reads = PlanPropReads(std::collections::HashMap::new());
         if component {
             if let Some(pattern) = arrow.params.first_mut() {
-                prop_reads = self.register_slot_props(pattern);
+                prop_reads = self.register_slot_props(pattern, &mut setup);
                 arrow.body.visit_mut_with(&mut prop_reads);
             }
             if let BlockStmtOrExpr::BlockStmt(body) = arrow.body.as_mut() {
                 body.visit_mut_with(&mut EmptyPlanReturns(self.plan(vec![])));
             }
         }
+        setup.visit_mut_with(self);
         arrow.visit_mut_children_with(self);
         arrow.body.visit_mut_with(&mut prop_reads);
+        // Insert after lowering so generated declarations do not shadow slot sources.
+        if !setup.is_empty() {
+            match arrow.body.as_mut() {
+                BlockStmtOrExpr::BlockStmt(block) => {
+                    block.stmts.splice(..0, setup);
+                }
+                BlockStmtOrExpr::Expr(expr) => {
+                    setup.push(Stmt::Return(ReturnStmt { span: DUMMY_SP, arg: Some(expr.take()) }));
+                    *arrow.body = BlockStmtOrExpr::BlockStmt(BlockStmt {
+                        stmts: setup,
+                        ..Default::default()
+                    });
+                }
+            }
+        }
         self.slot_props = previous_slots;
     }
     fn visit_mut_function(&mut self, function: &mut Function) {
@@ -654,19 +690,24 @@ impl VisitMut for ServerTransform {
         for param in function.params.iter().map(|p| &p.pat) {
             self.hide_slot_bindings(param);
         }
+        let mut setup = Vec::new();
         let mut prop_reads = PlanPropReads(std::collections::HashMap::new());
         if let Some(body) = &mut function.body
             && (self.component_spans.contains(&function.span)
                 || crate::pre::has_component_render_return_in_block(body))
         {
             if let Some(parameter) = function.params.first_mut() {
-                prop_reads = self.register_slot_props(&mut parameter.pat);
+                prop_reads = self.register_slot_props(&mut parameter.pat, &mut setup);
                 body.visit_mut_with(&mut prop_reads);
             }
             body.visit_mut_with(&mut EmptyPlanReturns(self.plan(vec![])));
         }
+        setup.visit_mut_with(self);
         function.visit_mut_children_with(self);
         function.body.visit_mut_with(&mut prop_reads);
+        if let Some(body) = &mut function.body {
+            body.stmts.splice(..0, setup);
+        }
         self.slot_props = previous_slots;
     }
     fn visit_mut_expr(&mut self, expression: &mut Expr) {
