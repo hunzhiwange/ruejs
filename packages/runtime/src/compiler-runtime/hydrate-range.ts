@@ -11,7 +11,7 @@ import {
   untrack,
   type CompiledOwner,
 } from '../runtime-core/compiled'
-import { listMarker, marker } from './node-plan'
+import { type ListRow, listMarker, marker } from './node-plan'
 
 export type Props = Record<string, any>
 export type ClaimPlan = (context: ClaimContext) => void
@@ -205,35 +205,69 @@ export const _$claimRange = (
     if (owner) disposeOwner(owner)
   })
 }
+// Validate keys against the current snapshot before touching the DOM. Switch
+// retained readers to signals without keeping the original source array alive.
+type RowInputs<T> = {
+  value: ReturnType<typeof signal<T>>
+  index: ReturnType<typeof signal<number>>
+  items: ReturnType<typeof signal<readonly T[]>>
+}
+function prepareRow<T>(row: ListRow<T, ClaimPlan>, value: T, index: number, items: readonly T[]) {
+  let input: { value: T; index: number; items: readonly T[] } | { live: RowInputs<T> } = {
+    value,
+    index,
+    items,
+  }
+  const result = row(
+    () => ('live' in input ? input.live.value.get() : input.value),
+    () => ('live' in input ? input.live.index.get() : input.index),
+    () => ('live' in input ? input.live.items.get() : input.items),
+  )
+  const keyed = result.length === 2
+  return {
+    value,
+    index,
+    keyed,
+    identity: keyed ? result[1] : index,
+    claim(context: ClaimContext) {
+      if ('live' in input) throw new Error('Rue list row already claimed')
+      const live = {
+        value: signal(input.value),
+        index: signal(input.index),
+        items: signal(input.items),
+      }
+      input = { live }
+      result[0](context)
+      return live
+    },
+  }
+}
+
 export const _$claimList = <T>(
   context: ClaimContext,
   id: string,
   read: () => readonly T[],
-  row: (read: () => T, index: () => number, items: () => readonly T[]) => ClaimPlan,
-  key: ((value: T, index: number, items: readonly T[]) => unknown) | null,
+  row: ListRow<T, ClaimPlan>,
 ) => {
   const range = openRange(context, id)
   const parent = getCurrentOwner()
-  type Entry = {
+  type Entry = RowInputs<T> & {
     range: Range
     owner: CompiledOwner
-    value: ReturnType<typeof signal<T>>
-    items: ReturnType<typeof signal<readonly T[]>>
-    index: ReturnType<typeof signal<number>>
   }
   let entries = new Map<unknown, Entry>()
   let initial = true
   effect(() => {
     const values = read()
-    const rows = new Map<unknown, { value: T; index: number }>()
+    const rows = new Map<unknown, ReturnType<typeof prepareRow<T>>>()
     const length = values.length
     for (let index = 0; index < length; index++) {
       if (!(index in values)) continue
-      const value = values[index]
-      const identity = key ? key(value, index, values) : index
+      const prepared = prepareRow(row, values[index], index, values)
+      const { identity } = prepared
       if (rows.has(identity))
         throw new Error(`Rue duplicate list key at ${range.context.path}/${index}`)
-      rows.set(identity, { value, index })
+      rows.set(identity, prepared)
     }
     untrack(() => {
       const next = new Map<unknown, Entry>()
@@ -248,7 +282,7 @@ export const _$claimList = <T>(
         claim: initial && context.claim,
       }
       try {
-        for (const [identity, { value, index }] of rows) {
+        for (const [identity, { value, index, keyed, claim }] of rows) {
           let entry = entries.get(identity)
           if (entry) {
             const existing = entry
@@ -261,22 +295,13 @@ export const _$claimList = <T>(
             const rowMarker = listMarker(identity)
             const item = openRange(listContext, rowMarker)
             item.context.path = `${range.context.path}/${index}`
-            let valueSignal!: ReturnType<typeof signal<T>>
-            let items!: Entry['items']
-            let indexSignal!: ReturnType<typeof signal<number>>
+            let inputs!: ReturnType<typeof claim>
             const owner = own(parent, () => {
-              inheritActionPath(getCurrentOwner()!, actionRowPath(id, rowMarker, !!key))
-              valueSignal = signal(value)
-              indexSignal = signal(index)
-              items = signal(values)
-              row(
-                () => valueSignal.get(),
-                () => indexSignal.get(),
-                () => items.get(),
-              )(item.context)
+              inheritActionPath(getCurrentOwner()!, actionRowPath(id, rowMarker, keyed))
+              inputs = claim(item.context)
               finish(item.context)
             })
-            entry = { range: item, owner, value: valueSignal, index: indexSignal, items }
+            entry = { range: item, owner, ...inputs }
             created.push(entry)
           }
           next.set(identity, entry)

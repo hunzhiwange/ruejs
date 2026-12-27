@@ -54,3 +54,10 @@ export const listMarker = (key: unknown): string => {
     throw new TypeError('Rue SSR list keys must be serializable scalars')
   return `row:${typeof key}:${encodeURIComponent(String(key)).replace(/-/g, '%2D')}`
 }
+
+// Tuple length distinguishes an explicit undefined key from an unkeyed row.
+export type ListRow<T, Plan> = (
+  read: () => T,
+  index: () => number,
+  items: () => readonly T[],
+) => [plan: Plan] | [plan: Plan, key: unknown]

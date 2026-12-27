@@ -22,6 +22,7 @@ import {
   escapeAttribute,
   escapeText,
   ignoredProp,
+  type ListRow,
   listMarker,
   marker,
   rawHTML,
@@ -333,8 +334,7 @@ export const _$writeList = async <T>(
   writer: Writer,
   id: string,
   read: () => readonly T[],
-  row: (read: () => T, index: () => number, items: () => readonly T[]) => ServerPlan,
-  key: ((value: T, index: number, items: readonly T[]) => unknown) | null,
+  row: ListRow<T, ServerPlan>,
 ) =>
   range(writer, id, async writer => {
     const values = runWithOwner(writer.owner, read)!
@@ -343,7 +343,15 @@ export const _$writeList = async <T>(
     for (let index = 0; index < length; index++) {
       if (!(index in values)) continue
       const value = values[index]
-      const identity = key ? runWithOwner(writer.owner, () => key(value, index, values)) : index
+      const result = runWithOwner(writer.owner, () =>
+        row(
+          () => value,
+          () => index,
+          () => values,
+        ),
+      )!
+      const keyed = result.length === 2
+      const identity = keyed ? result[1] : index
       if (keys.has(identity)) throw new Error(`Rue duplicate list key at node ${id}/${index}`)
       keys.add(identity)
       const marker = listMarker(identity)
@@ -351,18 +359,10 @@ export const _$writeList = async <T>(
       const rowWriter = writer.actionState
         ? {
             ...writer,
-            actionRows: [...(writer.actionRows ?? []), ...actionRowPath(id, marker, !!key)],
+            actionRows: [...(writer.actionRows ?? []), ...actionRowPath(id, marker, keyed)],
           }
         : writer
-      await range(
-        rowWriter,
-        marker,
-        row(
-          () => value,
-          () => index,
-          () => values,
-        ),
-      )
+      await range(rowWriter, marker, result[0])
     }
   })
 export const _$writeComponent = async (
