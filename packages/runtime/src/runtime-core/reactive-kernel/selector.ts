@@ -29,6 +29,14 @@ const runDirectSelectorSubscriber = (subscriber: DirectSelectorSubscriber): void
   }
 }
 
+const notifySubscriber = <S>(run: (subscriber: S) => void, subscriber: S, errors: unknown[]) => {
+  try {
+    run(subscriber)
+  } catch (error) {
+    errors.push(error)
+  }
+}
+
 /** Key-filtered callbacks share selector invalidation without allocating per-row effects. */
 export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) => R) => {
   const subscribers = new Map<T, Map<DirectSelectorSubscriber, () => void>>()
@@ -98,16 +106,17 @@ export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) =
     bindings: Bindings,
     first: Binding | Binding[] | undefined,
     second: Binding | Binding[] | undefined,
+    errors: unknown[],
   ) => {
     if (!Array.isArray(first) && !Array.isArray(second)) {
       const ranFirst = first && isCurrent(bindings, first)
-      if (ranFirst) runKeyedSubscriber(first.callback)
+      if (ranFirst) notifySubscriber(runKeyedSubscriber, first.callback, errors)
       if (
         second &&
         (!ranFirst || first.callback !== second.callback) &&
         isCurrent(bindings, second)
       ) {
-        runKeyedSubscriber(second.callback)
+        notifySubscriber(runKeyedSubscriber, second.callback, errors)
       }
       return
     }
@@ -117,7 +126,7 @@ export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) =
       for (const binding of Array.isArray(group) ? group : [group]) {
         if (seen.has(binding.callback) || !isCurrent(bindings, binding)) continue
         seen.add(binding.callback)
-        runKeyedSubscriber(binding.callback)
+        notifySubscriber(runKeyedSubscriber, binding.callback, errors)
       }
     }
   }
@@ -148,9 +157,14 @@ export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) =
       const nextKeyed = snapshot(keyedSubscribers, next)
       const previousUnique = snapshot(uniqueKeyedSubscribers, previous)
       const nextUnique = snapshot(uniqueKeyedSubscribers, next)
-      for (const subscriber of pending) runDirectSelectorSubscriber(subscriber)
-      runPending(keyedSubscribers, previousKeyed, nextKeyed)
-      runPending(uniqueKeyedSubscribers, previousUnique, nextUnique)
+      const errors: unknown[] = []
+      for (const subscriber of pending) {
+        notifySubscriber(runDirectSelectorSubscriber, subscriber, errors)
+      }
+      runPending(keyedSubscribers, previousKeyed, nextKeyed, errors)
+      runPending(uniqueKeyedSubscribers, previousUnique, nextUnique, errors)
+      if (errors.length === 1) throw errors[0]
+      if (errors.length > 1) throw new AggregateError(errors, 'selector notification')
     },
     dispose(): void {
       for (const entries of subscribers.values()) {

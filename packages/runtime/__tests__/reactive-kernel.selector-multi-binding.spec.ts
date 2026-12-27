@@ -289,3 +289,89 @@ it('keeps a replacement alive after an in-flight registry clear and stale batch 
   sub.notify(2, 1)
   expect(runs).toBe(3)
 })
+
+it.each(['subscribeKey', 'subscribeKeyUnique'] as const)(
+  '%s finishes a key switch before rethrowing the original error',
+  kind => {
+    const sub = createSelectorSubscriptions<number>(untrack)
+    const calls: number[] = []
+    const failure = new Error('old row')
+    let armed = false
+    sub[kind](1, () => {
+      calls.push(1)
+      if (armed) throw failure
+    })
+    sub[kind](2, () => calls.push(2))
+
+    armed = true
+    let caught: unknown
+    try {
+      sub.notify(1, 2)
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBe(failure)
+    expect(calls).toEqual([1, 2, 1, 2])
+    expect(sub.track(1)).toBe(false)
+
+    armed = false
+    sub.notify(2, 1)
+    expect(calls).toEqual([1, 2, 1, 2, 2, 1])
+  },
+)
+
+it('collects selector failures in dispatch order and skips bindings removed mid-update', () => {
+  const sub = createSelectorSubscriptions<number>(untrack)
+  const calls: string[] = []
+  const direct = new Error('direct')
+  const keyed = new Error('keyed')
+  const unique = new Error('unique')
+  let armed = false
+  sub.subscribe(() => {
+    sub.track(1)
+    calls.push('direct')
+    if (armed) throw direct
+  })
+  sub.subscribe(() => {
+    sub.track(2)
+    calls.push('second')
+  })
+  const shared = () => {
+    calls.push('shared')
+    if (armed) {
+      remove()
+      throw keyed
+    }
+  }
+  sub.subscribeKey(1, shared)
+  const remove = sub.subscribeKey(1, () => calls.push('removed'))
+  sub.subscribeKey(1, () => calls.push('sibling'))
+  sub.subscribeKey(2, shared)
+  sub.subscribeKeyUnique(1, () => {
+    calls.push('unique')
+    if (armed) throw unique
+  })
+  sub.subscribeKeyUnique(2, () => calls.push('next'))
+
+  calls.length = 0
+  armed = true
+  let caught: unknown
+  try {
+    sub.notify(1, 2)
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeInstanceOf(AggregateError)
+  const errors = (caught as AggregateError).errors
+  expect(errors).toHaveLength(3)
+  expect(errors[0]).toBe(direct)
+  expect(errors[1]).toBe(keyed)
+  expect(errors[2]).toBe(unique)
+  expect(calls).toEqual(['direct', 'second', 'shared', 'sibling', 'unique', 'next'])
+  expect(sub.track(1)).toBe(false)
+
+  calls.length = 0
+  armed = false
+  sub.notify(2, 1)
+  expect(calls).toEqual(['second', 'direct', 'shared', 'sibling', 'next', 'unique'])
+})
