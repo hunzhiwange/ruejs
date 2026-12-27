@@ -40,19 +40,14 @@ export type ReadonlyCompactRef<T> = Omit<CompactRef<T>, 'value' | 'set' | 'updat
   readonly __isReadonly__: true
 }
 export type CompactComputed<T> = ComputedHandle<T> & { readonly __rue_ref__: true }
-type ComputedPathWrite = 'setPath' | 'updatePath' | 'mutatePath' | 'mutateObservedPath'
-type RejectedPathWrites<T> = {
-  [K in ComputedPathWrite]: (...args: Parameters<ComputedHandle<T>[K]>) => never
-}
 export type ReadonlyCompactComputed<T> = Omit<
   ComputedHandle<T>,
-  'value' | 'set' | 'update' | '__isReadonly__' | '__rue_ref__' | ComputedPathWrite
-> &
-  RejectedPathWrites<T> & {
-    readonly value: T
-    readonly __isReadonly__: true
-    readonly __rue_ref__: true
-  }
+  'value' | 'set' | 'update' | '__isReadonly__' | '__rue_ref__'
+> & {
+  readonly value: T
+  readonly __isReadonly__: true
+  readonly __rue_ref__: true
+}
 
 export interface WritableComputedOptions<T> {
   readonly get: ComputedGetter<T>
@@ -777,7 +772,7 @@ export const watchSignal = <T>(
   runCompactWatch(() => source.get(), callback, options ?? {}, { directSources: [source] })
 
 export const watchPath = <T>(
-  source: import('../runtime-core/reactive-kernel/signal').SignalHandle<T>,
+  source: Pick<import('../runtime-core/reactive-kernel/signal').SignalHandle<T>, 'getPath'>,
   path: string | readonly PropertyKey[],
   callback: WatchCallback<unknown>,
   options?: WatchOptions<unknown> | null,

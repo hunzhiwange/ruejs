@@ -74,6 +74,8 @@
 
 接受一个 [getter 函数](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/get#description)，返回一个 getter 返回值的只读响应式 [ref](#ref) 对象。它也可以接受一个带有 `get` 和 `set` 函数的对象来创建一个可写的 ref 对象。
 
+计算属性可以用 `getPath` 订阅字段，用 `peekPath` 读取字段。更新可写计算属性中的字段时，通过 setter 提交完整的新值，例如 `profile.update(prev => ({ ...prev, name: 'Rue' }))`。
+
 - **类型**
 
   ```ts

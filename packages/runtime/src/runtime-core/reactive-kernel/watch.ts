@@ -333,14 +333,14 @@ export const watchEffect = (
 
 export const watchSignal = <T>(
   runtime: ReactiveEffectRuntime,
-  source: SignalHandle<T>,
+  source: Pick<SignalHandle<T>, 'get'>,
   handler: WatchHandler<T>,
   options?: WatchOptions<T> | null,
 ): EffectHandle => createWatcher(runtime, () => source.get(), handler, options ?? {})
 
 export const watchDeepSignal = <T>(
   runtime: ReactiveEffectRuntime,
-  source: SignalHandle<T>,
+  source: Pick<SignalHandle<T>, 'get'>,
   handler: WatchHandler<T>,
   options?: WatchOptions<T> | null,
 ): EffectHandle =>
@@ -348,7 +348,7 @@ export const watchDeepSignal = <T>(
 
 export const watchPath = <T>(
   runtime: ReactiveEffectRuntime,
-  source: SignalHandle<T>,
+  source: Pick<SignalHandle<T>, 'getPath'>,
   path: SignalPath,
   handler: WatchHandler<unknown>,
   options?: WatchOptions<unknown> | null,

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest'
 import {
   computed,
   customRef,
@@ -12,26 +12,22 @@ import {
 beforeEach(() => setReactiveScheduling('sync'))
 afterEach(() => setReactiveScheduling('frame'))
 
-it('rejects readonly path writes before invoking any user callback', ({ onTestFinished }) => {
-  const derived = computed(() => ({ n: 1 }))
-  onTestFinished(() => derived.dispose())
-  const mutate = vi.fn(() => {
-    derived.value.n = 2
-  })
-  expect(derived.get().n).toBe(1)
-  for (const write of [
-    () => derived.setPath('n', 2),
-    () => derived.updatePath('n', mutate),
-    () => derived.mutatePath([], mutate),
-    () => derived.mutateObservedPath([], mutate),
-  ]) {
-    expect(write).toThrow('computed value is readonly')
-    expect(derived.peek().n).toBe(1)
+it('exposes path reads and omits deep writes on both computed variants', ({ onTestFinished }) => {
+  const readonly = computed(() => ({ n: 1 }))
+  const writable = computed({ get: () => ({ n: 1 }), set: vi.fn() })
+  const removed = ['setPath', 'updatePath', 'mutatePath', 'mutateObservedPath'] as const
+  type Removed = (typeof removed)[number]
+  expectTypeOf<Extract<Removed, keyof typeof readonly | keyof typeof writable>>().toBeNever()
+  for (const handle of [readonly, writable]) {
+    onTestFinished(() => handle.dispose())
+    expect(handle.getPath('n')).toBe(1)
+    for (const method of removed) {
+      expect(method in handle).toBe(false)
+    }
   }
-  expect(mutate).not.toHaveBeenCalled()
 })
 
-it('passes writable path replacements to the setter with a fresh root', ({ onTestFinished }) => {
+it('passes whole-value updates through the writable setter', ({ onTestFinished }) => {
   const previous = { n: 1 }
   const source = ref(previous)
   const set = vi.fn((next: typeof previous) => {
@@ -42,7 +38,7 @@ it('passes writable path replacements to the setter with a fresh root', ({ onTes
     derived.dispose()
     source.dispose()
   })
-  derived.updatePath('n', n => Number(n) + 1)
+  derived.update(current => ({ n: current.n + 1 }))
   expect(set).toHaveBeenCalledExactlyOnceWith({ n: 2 })
   expect(previous.n).toBe(1)
   expect(derived.value.n).toBe(2)
@@ -80,7 +76,7 @@ it('gates path subscriptions, recovers from errors, and keeps peek untracked', (
   expect(() => derived.peekPath('n')).toThrow('invalid')
   expect(seen).not.toHaveBeenCalled()
   source.value = { n: 2 }
-  expect(seen).toHaveBeenCalledExactlyOnceWith(2, 1)
+  expect(seen).toHaveBeenCalledExactlyOnceWith(2, 1, expect.any(Function))
   watcher.dispose()
   source.value = { n: 3 }
   expect(seen).toHaveBeenCalledTimes(1)
@@ -123,7 +119,7 @@ it('updates from the custom getter and leaves notification to the factory', ({
   expect(set).toHaveBeenCalledExactlyOnceWith(2)
   expect(seen).not.toHaveBeenCalled()
   notify()
-  expect(seen).toHaveBeenCalledExactlyOnceWith(2, 1)
+  expect(seen).toHaveBeenCalledExactlyOnceWith(2, 1, expect.any(Function))
   expect(update).toHaveBeenCalledTimes(1)
 })
 

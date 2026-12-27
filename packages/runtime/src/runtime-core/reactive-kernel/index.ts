@@ -166,7 +166,7 @@ export const createReactiveKernel = (
       watchOptions?: WatchOptions<unknown> | null,
     ): EffectHandle => watch(runtime, source, handler, watchOptions),
     watchDeepSignal: <T>(
-      source: SignalHandle<T>,
+      source: Pick<SignalHandle<T>, 'get'>,
       handler: WatchHandler<T>,
       watchOptions?: WatchOptions<T> | null,
     ): EffectHandle => watchDeepSignal(runtime, source, handler, watchOptions),
@@ -178,13 +178,13 @@ export const createReactiveKernel = (
       watchOptions?: WatchOptions<T> | null,
     ): EffectHandle => watchFn(runtime, getter, handler, watchOptions),
     watchPath: <T>(
-      source: SignalHandle<T>,
+      source: Pick<SignalHandle<T>, 'getPath'>,
       path: SignalPath,
       handler: WatchHandler<unknown>,
       watchOptions?: WatchOptions<unknown> | null,
     ): EffectHandle => watchPath(runtime, source, path, handler, watchOptions),
     watchSignal: <T>(
-      source: SignalHandle<T>,
+      source: Pick<SignalHandle<T>, 'get'>,
       handler: WatchHandler<T>,
       watchOptions?: WatchOptions<T> | null,
     ): EffectHandle => watchSignal(runtime, source, handler, watchOptions),

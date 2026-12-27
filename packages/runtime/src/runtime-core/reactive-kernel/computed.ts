@@ -1,6 +1,6 @@
 import type { ReactiveRuntimeServices as ReactiveEffectRuntime } from './runtime-services.js'
 import { type ComputedEffectBinding, type EffectHandle } from './effect.js'
-import { getAtPath, SignalHandle, type SignalPath, type SignalPathToken } from './signal.js'
+import { getAtPath, PathSignalBase, type SignalPath, type SignalPathToken } from './signal.js'
 import { scalarBridge } from './signal-base.js'
 
 const throwReadonlyComputedError = (): never => {
@@ -29,7 +29,7 @@ const normalizeComputed = <T>(input: ComputedInput<T>): ComputedOptions<T> =>
  * prevents downstream effects from running for equal derived results. Writes
  * delegate only when a setter exists; readonly writes retain the public error.
  */
-export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffectBinding {
+export class ComputedHandle<T> extends PathSignalBase<T> implements ComputedEffectBinding {
   readonly #effect: EffectHandle
   readonly #getter: ComputedGetter<T>
   readonly #setter: ComputedSetter<T> | undefined
@@ -43,21 +43,6 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
     super(runtime, undefined as T, {}, node)
     this.#getter = options.get
     this.#setter = options.set
-    if (!options.set) {
-      for (const method of [
-        'set',
-        'update',
-        'setPath',
-        'updatePath',
-        'mutatePath',
-        'mutateObservedPath',
-      ]) {
-        Object.defineProperty(this, method, {
-          configurable: true,
-          value: throwReadonlyComputedError,
-        })
-      }
-    }
     this.#effect = runtime.createComputedEffect(node, this.#getter, this)
   }
 
@@ -114,16 +99,13 @@ export class ComputedHandle<T> extends SignalHandle<T> implements ComputedEffect
   }
 
   override set(next: T): void {
-    if (this.#setter !== undefined) this.#setter(next)
-    else super.set(next)
-  }
-
-  override setPath(path: SignalPath, value: unknown): void {
-    this.writePath(path, value, this.#setter)
+    if (!this.#setter) return throwReadonlyComputedError()
+    this.#setter(next)
   }
 
   override update(updater: (current: T) => T): void {
-    this.set(updater(this.peek()))
+    if (!this.#setter) return throwReadonlyComputedError()
+    this.#setter(updater(this.peek()))
   }
 
   override dispose(): void {
