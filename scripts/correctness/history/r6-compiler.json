@@ -1,0 +1,386 @@
+[
+  {
+    "source": "r6:main:K01",
+    "checks": [
+      {
+        "behavior": "挂载后直接调用 push",
+        "assertion": "方法读取和参数求值依次各一次，push 返回 2，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K01 s.items.push(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K02",
+    "checks": [
+      {
+        "behavior": "挂载后用字符串下标调用 push",
+        "assertion": "方法读取和参数求值依次各一次，push 返回 2，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K02 s.items['push'](arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K03",
+    "checks": [
+      {
+        "behavior": "挂载后对数组使用可选链调用 push",
+        "assertion": "方法读取和参数求值依次各一次，push 返回 2，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K03 s.items?.push(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K04",
+    "checks": [
+      {
+        "behavior": "挂载后对 push 方法使用可选调用",
+        "assertion": "方法读取和参数求值依次各一次，push 返回 2，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K04 s.items.push?.(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K05",
+    "checks": [
+      {
+        "behavior": "挂载后用括号包住 push 方法后调用",
+        "assertion": "方法读取和参数求值依次各一次，push 返回 2，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K05 (s.items.push)(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K06",
+    "checks": [
+      {
+        "behavior": "挂载后闭包捕获局部常量 method = \"push\" 并按下标调用",
+        "assertion": "方法读取和参数求值依次各一次，push 返回 2，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K06 s.items[method](arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K07",
+    "checks": [
+      {
+        "behavior": "挂载后对数组作非空断言后调用 push",
+        "assertion": "方法读取和参数求值依次各一次，push 返回 2，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K07 s.items!.push(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K08",
+    "checks": [
+      {
+        "behavior": "挂载后通过可选链和字符串下标调用 push",
+        "assertion": "方法读取和参数求值依次各一次，push 返回 2，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K08 s.items?.['push'](arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K09",
+    "checks": [
+      {
+        "behavior": "挂载后从状态根开始可选链调用 push",
+        "assertion": "方法读取和参数求值依次各一次，push 返回 2，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K09 s?.items.push(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K10",
+    "checks": [
+      {
+        "behavior": "挂载后用 splice 在索引 1 插入元素",
+        "assertion": "方法读取和参数求值依次各一次，splice 返回空数组，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K10 s.items.splice(1, 0, arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K11",
+    "checks": [
+      {
+        "behavior": "挂载后直接赋值嵌套属性",
+        "assertion": "内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K11 s.record.n = 2"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K12",
+    "checks": [
+      {
+        "behavior": "挂载后给括号包裹的属性赋值",
+        "assertion": "内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K12 (s.record.n) = 2"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K13",
+    "checks": [
+      {
+        "behavior": "挂载后给括号包裹的属性累加",
+        "assertion": "内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K13 (s.record.n) += 1"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K14",
+    "checks": [
+      {
+        "behavior": "挂载后对括号包裹的属性后置自增",
+        "assertion": "内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K14 (s.record.n)++"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K15",
+    "checks": [
+      {
+        "behavior": "挂载后对 record 作非空断言后给属性赋值",
+        "assertion": "内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K15 s.record!.n = 2"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K16",
+    "checks": [
+      {
+        "behavior": "挂载后对 record 作类型断言后给属性赋值",
+        "assertion": "内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K16 (s.record as {n:number}).n = 2"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K17",
+    "checks": [
+      {
+        "behavior": "挂载后给整体带类型断言的属性赋值",
+        "assertion": "内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K17 (s.record.n as number) = 2"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K18",
+    "checks": [
+      {
+        "behavior": "挂载后真值触发逻辑与赋值",
+        "assertion": "内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K18 s.record.n &&= 2"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K19",
+    "checks": [
+      {
+        "behavior": "挂载后非空值使空值合并赋值短路",
+        "assertion": "内存和 DOM 文本均保持 1:2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K19 s.record.n ??= 2"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K20",
+    "checks": [
+      {
+        "behavior": "挂载后将另一路径后置自增前的值赋给目标",
+        "assertion": "内存和 DOM 文本均从 1:2 变为 2:3，目标取得旧值 2，来源递增到 3。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K20 s.record.n = s.other.n++"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K21",
+    "checks": [
+      {
+        "behavior": "水合后直接调用 push",
+        "assertion": "认领服务端原段落节点，方法读取和参数求值依次各一次，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K21 s.items.push(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K22",
+    "checks": [
+      {
+        "behavior": "水合后对数组使用可选链调用 push",
+        "assertion": "认领服务端原段落节点，方法读取和参数求值依次各一次，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K22 s.items?.push(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K23",
+    "checks": [
+      {
+        "behavior": "水合后对 push 方法使用可选调用",
+        "assertion": "认领服务端原段落节点，方法读取和参数求值依次各一次，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K23 s.items.push?.(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K24",
+    "checks": [
+      {
+        "behavior": "水合后用括号包住 push 方法后调用",
+        "assertion": "认领服务端原段落节点，方法读取和参数求值依次各一次，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K24 (s.items.push)(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K25",
+    "checks": [
+      {
+        "behavior": "水合后闭包捕获局部常量 method = \"push\" 并按下标调用",
+        "assertion": "认领服务端原段落节点，方法读取和参数求值依次各一次，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K25 s.items[method](arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K26",
+    "checks": [
+      {
+        "behavior": "水合后从状态根开始可选链调用 push",
+        "assertion": "认领服务端原段落节点，方法读取和参数求值依次各一次，内存和 DOM 文本均从 A 变为 A,B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K26 s?.items.push(arg())"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K27",
+    "checks": [
+      {
+        "behavior": "水合后给括号包裹的属性赋值",
+        "assertion": "认领服务端原段落节点，内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K27 (s.record.n) = 2"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K28",
+    "checks": [
+      {
+        "behavior": "水合后给括号包裹的属性累加",
+        "assertion": "认领服务端原段落节点，内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K28 (s.record.n) += 1"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K29",
+    "checks": [
+      {
+        "behavior": "水合后对括号包裹的属性后置自增",
+        "assertion": "认领服务端原段落节点，内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K29 (s.record.n)++"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K30",
+    "checks": [
+      {
+        "behavior": "水合后给整体带类型断言的属性赋值",
+        "assertion": "认领服务端原段落节点，内存和 DOM 文本均从 1:2 变为 2:2，另一属性保持 2。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round6-state-write-parity.spec.ts",
+        "fullName": "round 6 hydrated state writes K30 (s.record.n as number) = 2"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K31",
+    "checks": [
+      {
+        "behavior": "挂载后数组为 null 时可选链短路",
+        "assertion": "调用返回 undefined，参数调用记录为空，DOM 文本保持 0。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K31 skips arguments for a null receiver"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:K32",
+    "checks": [
+      {
+        "behavior": "括号包裹普通对象的自定义 push 方法时保留接收者",
+        "assertion": "调用返回 R，轨迹依次为 get、arg、R1，证明只读取一次方法、只求值一次参数且 this 指向原对象，DOM 文本仍为 R。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledStatePath.codegen.spec.tsx",
+        "fullName": "round 6 mounted state writes K32 preserves the receiver and evaluates a custom method and argument once"
+      }
+    ]
+  }
+]
