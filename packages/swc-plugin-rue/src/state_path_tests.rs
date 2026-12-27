@@ -114,6 +114,9 @@ fn state_path_rejects_escapes_with_source_positions() {
         "const { rows } = state; [rows[0]] = [1]",
         "[state] = [{}]",
         "state.rows[method](1)",
+        "state.rows?.[method](1)",
+        "const { rows } = state; rows?.push(1)",
+        "(state.rows[method])(1)",
     ] {
         let output = transform_module(&format!(
             "import {{ useState }} from '@rue-js/rue'; export function View() {{ const [state] = useState({{ rows: [] }}); const change = () => {{ {operation}; }}; return <p onClick={{change}}>{{state.rows.length}}</p>; }}"
@@ -381,4 +384,63 @@ export function View() {
     assert!(output.contains("?.(first())"), "{output}");
     assert!(output.contains("?.(second())"), "{output}");
     assert!(output.contains(" in _$compiledReadPath("), "{output}");
+}
+
+#[test]
+fn optional_and_wrapped_array_mutators_capture_before_arguments() {
+    // Round 6 K01–K05, K07–K10, K21–K24, K26, K31–K32.
+    let src = r#"
+import {useState} from '@rue-js/rue';
+export function View() {
+ const [s] = useState({items:[], absent:null, tool:{push(x){return this.name+x}}});
+ const change = () => {
+   s.items.push(1);
+   s.items['push'](2);
+   s.items?.push(3);
+   s.items.push?.(4);
+   (s.items.push)(5);
+   s.items!.push(7);
+   s.items?.['push'](8);
+   s?.items.push(9);
+   s.items.splice(1,0,10);
+   s.absent?.[key()]?.push?.(next());
+   (s.absent?.push)(after());
+   (s?.items).push?.(methodArg());
+   return (s.tool.push)(value());
+ };
+ const local = (s) => s.items?.push(11);
+ const other = (obj) => (obj.push)(12);
+ const read = () => s.items.slice(13);
+ return <p onClick={change}>{s.items.length}{local}{other}{read}</p>;
+}"#;
+    for transform in [crate::apply_compiled, crate::apply_server, crate::apply_hydrate] {
+        let output = transform_with(src, transform);
+        assert_reparses(&output);
+        assert_eq!(output.matches("_$compiledStateRoot(").count(), 13, "{output}");
+        assert_eq!(output.matches("_$compiledStateMutator(").count(), 13, "{output}");
+        assert!(!output.contains("state-escape"), "{output}");
+        for fragment in [
+            r#""push")(1)"#,
+            r#""push")(2)"#,
+            r#""push", true)?.(3)"#,
+            r#""push", void 0, true)?.(4)"#,
+            r#""push")(5)"#,
+            r#""push")(7)"#,
+            r#""push", true)?.(8)"#,
+            r#"true)?.("items"), "push", false)?.(9)"#,
+            r#""splice")(1, 0, 10)"#,
+            r#"true)?.(key()), "push", true, true)?.(next())"#,
+            r#""push", true)(after())"#,
+            r#"true)?.("items"), "push", void 0, true)?.(methodArg())"#,
+            r#"("tool"), "push")(value())"#,
+            "s.items?.push(11)",
+            "(obj.push)(12)",
+            ".slice(13)",
+        ] {
+            assert!(output.contains(fragment), "{fragment}: {output}");
+        }
+        for effect in ["key()", "next()", "after()", "methodArg()", "value()"] {
+            assert_eq!(output.matches(effect).count(), 1, "{output}");
+        }
+    }
 }

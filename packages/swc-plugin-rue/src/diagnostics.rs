@@ -372,26 +372,22 @@ impl Visit for StateEscapes {
         unary.visit_children_with(self);
     }
     fn visit_opt_call(&mut self, call: &OptCall) {
-        let member = match call.callee.as_ref() {
-            Expr::Member(member) => Some(member),
-            Expr::OptChain(chain) => match chain.base.as_ref() {
-                OptChainBase::Member(member) => Some(member),
-                _ => None,
-            },
-            _ => None,
-        };
-        if let Some(member) = member
+        if let Some((member, _)) = crate::state_path::member_access(&call.callee)
             && self.tracked(&member.obj)
-            && !matches!(&member.prop, MemberProp::Ident(id) if matches!(id.sym.as_ref(), "toString" | "valueOf" | "toLocaleString"))
         {
-            self.reject(call.span, "optional state method call");
+            if crate::state_path::array_mutator_name(&member.prop).is_some() {
+                self.alias_write(&member.obj);
+            } else if !matches!(&member.prop, MemberProp::Ident(id) if matches!(id.sym.as_ref(), "toString" | "valueOf" | "toLocaleString"))
+            {
+                self.reject(call.span, "optional state method call");
+            }
         }
         call.visit_children_with(self);
     }
     fn visit_call_expr(&mut self, call: &CallExpr) {
         let mut dangerous_object = false;
         if let Callee::Expr(callee) = &call.callee {
-            if let Expr::Member(member) = callee.as_ref() {
+            if let Some((member, _)) = crate::state_path::member_access(callee) {
                 let keys_read = call.args.len() == 1
                     && call.args[0].spread.is_none()
                     && matches!(&member.prop, MemberProp::Ident(method) if method.sym == "keys");

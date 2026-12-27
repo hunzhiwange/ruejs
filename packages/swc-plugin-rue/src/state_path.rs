@@ -159,8 +159,19 @@ pub(crate) fn hoist(module: &mut Module) {
 #[derive(Clone, Copy, PartialEq)]
 enum ReferenceUse {
     Write,
-    DeleteParent,
+    Receiver,
     DeleteTarget,
+}
+
+pub(crate) fn member_access(expr: &Expr) -> Option<(&MemberExpr, Option<bool>)> {
+    match crate::utils::unwrap_expr(expr) {
+        Expr::Member(member) => Some((member, None)),
+        Expr::OptChain(chain) => match chain.base.as_ref() {
+            OptChainBase::Member(member) => Some((member, Some(chain.optional))),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 // Build each reference before evaluating the next key, just like a JS MemberExpression.
@@ -169,22 +180,19 @@ fn reference(
     resolve: &impl Fn(&str) -> Option<Ident>,
     usage: ReferenceUse,
 ) -> Option<Expr> {
-    let (member, optional) = match crate::utils::unwrap_expr(expr) {
-        Expr::Ident(id) if usage != ReferenceUse::DeleteTarget => {
-            return Some(crate::emit::call_ident(
-                "_$compiledStateRoot",
-                vec![Expr::Ident(resolve(id.sym.as_ref())?)],
-            ));
-        }
-        Expr::Member(member) => (member, None),
-        Expr::OptChain(chain) if usage != ReferenceUse::Write => {
-            let OptChainBase::Member(member) = chain.base.as_ref() else { return None };
-            (member, Some(chain.optional))
-        }
-        _ => return None,
-    };
-    let parent_usage =
-        if usage == ReferenceUse::Write { usage } else { ReferenceUse::DeleteParent };
+    if let Expr::Ident(id) = crate::utils::unwrap_expr(expr)
+        && usage != ReferenceUse::DeleteTarget
+    {
+        return Some(crate::emit::call_ident(
+            "_$compiledStateRoot",
+            vec![Expr::Ident(resolve(id.sym.as_ref())?)],
+        ));
+    }
+    let (member, optional) = member_access(expr)?;
+    if usage == ReferenceUse::Write && optional.is_some() {
+        return None;
+    }
+    let parent_usage = if usage == ReferenceUse::Write { usage } else { ReferenceUse::Receiver };
     let parent = reference(&member.obj, resolve, parent_usage)?;
     let key = match &member.prop {
         MemberProp::Ident(id) => crate::emit::string_expr(id.sym.as_ref()),
@@ -282,6 +290,27 @@ pub(crate) fn array_mutator_name(prop: &MemberProp) -> Option<&str> {
     .then_some(name)
 }
 
+fn capture_mutator(
+    callee: &Expr,
+    optional_method: bool,
+    resolve: &impl Fn(&str) -> Option<Ident>,
+) -> Option<Box<Expr>> {
+    let (member, optional_receiver) = member_access(callee)?;
+    let method = array_mutator_name(&member.prop)?;
+    let target = reference(&member.obj, resolve, ReferenceUse::Receiver)?;
+    let mut args = vec![target, crate::emit::string_expr(method)];
+    // false continues an earlier chain; undefined starts a fresh member access.
+    if let Some(value) = optional_receiver {
+        args.push(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value })));
+    } else if optional_method {
+        args.push(*Expr::undefined(DUMMY_SP));
+    }
+    if optional_method {
+        args.push(Expr::Lit(Lit::Bool(Bool { span: DUMMY_SP, value: true })));
+    }
+    Some(Box::new(crate::emit::call_ident("_$compiledStateMutator", args)))
+}
+
 pub(crate) fn lower_write(expr: &Expr, resolve: impl Fn(&str) -> Option<Ident>) -> Option<Expr> {
     match expr {
         Expr::Assign(assign) => {
@@ -302,15 +331,23 @@ pub(crate) fn lower_write(expr: &Expr, resolve: impl Fn(&str) -> Option<Ident>) 
         }
         Expr::Call(call) => {
             let Callee::Expr(callee) = &call.callee else { return None };
-            let Expr::Member(member) = callee.as_ref() else { return None };
-            let method = array_mutator_name(&member.prop)?;
-            let target = reference(&member.obj, &resolve, ReferenceUse::Write)?;
+            // Parentheses can end a chain. Keep this call unconditional so
+            // its arguments still run before a missing callee throws.
+            let captured = capture_mutator(callee, false, &resolve)?;
             let mut call = call.clone();
-            call.callee = Callee::Expr(Box::new(crate::emit::call_ident(
-                "_$compiledStateMutator",
-                vec![target, crate::emit::string_expr(method)],
-            )));
+            call.callee = Callee::Expr(captured);
             Some(Expr::Call(call))
+        }
+        Expr::OptChain(chain) => {
+            let OptChainBase::Call(call) = chain.base.as_ref() else { return None };
+            let captured = capture_mutator(&call.callee, chain.optional, &resolve)?;
+            let mut call = call.clone();
+            call.callee = captured;
+            Some(Expr::OptChain(OptChainExpr {
+                span: chain.span,
+                optional: true,
+                base: Box::new(OptChainBase::Call(call)),
+            }))
         }
         _ => None,
     }
