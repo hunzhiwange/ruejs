@@ -558,3 +558,144 @@ describe('@rue-js/store round 2 regressions', () => {
     expect(new URLSearchParams(window.location.search).get('q')).toBe('override')
   })
 })
+
+describe('Store round 6', () => {
+  it('T01 T02 reuses the ready instance and releases its only effect', () => {
+    setReactiveScheduling('sync')
+    const root = createTestRoot()
+    const source = ref(0)
+    const seen: number[] = []
+    const cleanup = vi.fn()
+    const setup = vi.fn(() => {
+      onScopeDispose(cleanup)
+      watchEffect(() => {
+        seen.push(source.value)
+      })
+      return { source }
+    })
+    const use = defineStore('demo', setup)
+    let calls = 0
+    let nested: unknown
+    root.use(() => {
+      if (++calls === 1) {
+        nested = use()
+        use().$patch({ source: 1 })
+      }
+    })
+    const outer = use(root)
+    expect(nested).toBe(outer)
+    expect(use(root)).toBe(outer)
+    expect(setup).toHaveBeenCalledTimes(1)
+    expect(calls).toBe(1)
+    outer.$dispose()
+    source.value = 2
+    expect(source.value).toBe(2)
+    expect(seen).toEqual([0, 1])
+    expect(cleanup).toHaveBeenCalledTimes(1)
+    source.dispose()
+  })
+
+  it('T03 keeps nested stores independent and rejects setup cycles only in the same root', () => {
+    const root = createTestRoot()
+    const other = createTestRoot()
+    const child = defineStore('child', {})
+    const same = defineStore('parent', {})
+    const parent = defineStore('parent', () => {
+      expect(() => same()).toThrow(/circular.*parent/i)
+      return { n: 1 }
+    })
+    let nested: unknown
+    root.use(({ id }) => {
+      if (id === 'parent') nested = child()
+    })
+    const store = parent(root)
+    expect(child(root)).toBe(nested)
+    expect(same(root)).toBe(store)
+    expect(same(other)).not.toBe(store)
+    store.$dispose()
+    expect(child(root)).toBe(nested)
+  })
+
+  it('T04 delivers new plugins once in registration order during creation and backfill', () => {
+    const root = createTestRoot()
+    const seen: string[] = []
+    root.use(({ id }) => {
+      if (id === 'a')
+        root.use(({ id }) => {
+          seen.push(id)
+        })
+    })
+    root.use(({ id }) => {
+      seen.push('first-' + id)
+    })
+    defineStore('a', {})(root)
+    defineStore('b', {})(root)
+    expect(seen).toEqual(['first-a', 'a', 'first-b', 'b'])
+    seen.length = 0
+    root.use(({ id }) => {
+      if (id === 'a')
+        root.use(({ id }) => {
+          seen.push('last-' + id)
+        })
+      seen.push(id)
+    })
+    for (const id of ['a', 'b'])
+      expect(seen.filter(x => x.endsWith(id))).toEqual([id, 'last-' + id])
+  })
+
+  it.each([true, false])('T18 T19 rolls back plugin failure with reentry=%s', reenter => {
+    const root = createTestRoot()
+    const use = defineStore('retry', { state: () => ({ n: 0 }) })
+    const failure = Error('plugin failed')
+    const cleanup = Error('cleanup failed')
+    let attempts = 0
+    root.use(({ store }) => {
+      if (++attempts !== 1) return
+      const target = reenter ? use() : store
+      target.n = 7
+      onScopeDispose(() => {
+        throw cleanup
+      })
+      throw failure
+    })
+    expect(() => use(root)).toThrow(expect.objectContaining({ errors: [failure, cleanup] }))
+    expect(root._s.size).toBe(0)
+    expect(use(root).n).toBe(0)
+    expect(attempts).toBe(2)
+  })
+
+  it('detaches a failed store before its cleanup creates a replacement', () => {
+    const root = createTestRoot()
+    const use = defineStore('replace', { state: () => ({ n: 0 }) })
+    let calls = 0
+    let replacement: unknown
+    root.use(({ store }) => {
+      if (++calls !== 1) return
+      store.n = 7
+      onScopeDispose(() => {
+        replacement = use(root)
+      })
+      throw Error('plugin failed')
+    })
+    expect(() => use(root)).toThrow('plugin failed')
+    expect(use(root)).toBe(replacement)
+    expect(use(root).n).toBe(0)
+    expect(calls).toBe(2)
+  })
+
+  it('keeps a replacement created during plugin disposal', () => {
+    const root = createTestRoot()
+    const use = defineStore('replace', {})
+    let calls = 0
+    let replacement: unknown
+    root.use(({ store }) => {
+      if (++calls === 1) {
+        store.$dispose()
+        replacement = use(root)
+      }
+    })
+    expect(() => use(root)).toThrow('disposed during initialization')
+    expect(use(root)).toBe(replacement)
+    expect(calls).toBe(2)
+  })
+})

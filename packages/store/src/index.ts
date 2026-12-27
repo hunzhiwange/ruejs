@@ -216,6 +216,8 @@ type QueryStoreBinding = {
 
 // 按 Rue 渲染容器及 SSR 渲染上下文隔离 store root，保证多应用与并发 SSR 不会互相串用状态。
 const storeOwners = new WeakMap<StoreRoot, ReturnType<typeof createOwner>>()
+const pendingSetups = new WeakMap<StoreRoot, Set<string>>()
+const pluginProgress = new WeakMap<StoreInstance, { next: number; running: boolean }>()
 const instanceOwners = new WeakMap<StoreInstance, ReturnType<typeof createOwner>>()
 const __storeRootByContainer = new WeakMap<object, StoreRoot>()
 // 显式 root 调用栈：在 setup、action、getter 与插件执行期间优先解析当前 store 所属 root。
@@ -1153,6 +1155,20 @@ const applyStorePlugin = (
   })
 }
 
+// 插件可在执行中继续注册插件。由当前循环在扩展字段安装后按登记顺序补齐。
+const installStorePlugins = (root: StoreRoot, store: StoreInstance, id: string) => {
+  const progress = pluginProgress.get(store)
+  if (!progress || progress.running) return
+  progress.running = true
+  try {
+    while (progress.next < root._p.length && root._s.get(id) === store) {
+      applyStorePlugin(root, store, id, root._p[progress.next++]!)
+    }
+  } finally {
+    progress.running = false
+  }
+}
+
 /** 把 store root 绑定到当前 Rue 渲染容器与 StoreRootContext；非 SSR 独立调用时设为活动 root。 */
 export const attachStoreRoot = (root: StoreRoot) => {
   const container = getCurrentAppTarget()
@@ -1226,7 +1242,7 @@ export const createStore = (): StoreRoot => {
       plugins.push(plugin)
       // 后注册的插件也要补装到已创建的 store，保持 root.use 的顺序语义。
       Array.from(stores.entries()).forEach(([id, store]) => {
-        applyStorePlugin(root, store, id, plugin)
+        installStorePlugins(root, store, id)
       })
       return root
     },
@@ -1258,6 +1274,7 @@ export const createStore = (): StoreRoot => {
   runWithOwner(owner, () => {
     provideContext(StoreRootContext, () => root)
   })
+  pendingSetups.set(root, new Set())
   storeOwners.set(root, owner)
   return root
 }
@@ -1595,11 +1612,6 @@ const createStoreInstance = (
   onScopeDispose(() => {
     if (!disposed) detach()
   })
-  root._p.forEach(plugin => {
-    // store 创建完成后安装 root 上已有的全部插件。
-    applyStorePlugin(root, store, id, plugin)
-  })
-
   return store
 }
 
@@ -1654,17 +1666,28 @@ export function defineStore<TStore extends StoreInstance = StoreInstance>(
       return existing as TStore
     }
 
+    const pending = pendingSetups.get(targetRoot)!
+    if (pending.has(id)) throw new Error(`Circular store setup for "${id}"`)
     const storeOwner = createOwner()
     adoptOwner(storeOwner, rootOwner)
-    let store: StoreInstance
+    let store: StoreInstance | undefined
+    pending.add(id)
     try {
       store = withStoreRoot(targetRoot, () =>
         runWithOwner(storeOwner, () => createStoreInstance(targetRoot, storeOwner, id, input)),
       )!
-      if (!instanceOwners.has(store) || !storeOwners.has(targetRoot)) {
-        throw new Error('Store disposed during initialization')
-      }
+      pending.delete(id)
+      if (!storeOwners.has(targetRoot)) throw new Error('Store disposed during initialization')
+
+      // 字段和销毁钩子已就绪，插件重入时可复用当前实例。
+      targetRoot._s.set(id, store)
+      pluginProgress.set(store, { next: 0, running: false })
+      installStorePlugins(targetRoot, store, id)
+      if (targetRoot._s.get(id) !== store) throw new Error('Store disposed during initialization')
+      return store as TStore
     } catch (error) {
+      pending.delete(id)
+      if (store && targetRoot._s.get(id) === store) targetRoot._s.delete(id)
       try {
         disposeOwner(storeOwner)
       } catch (cleanupError) {
@@ -1672,8 +1695,6 @@ export function defineStore<TStore extends StoreInstance = StoreInstance>(
       }
       throw error
     }
-    targetRoot._s.set(id, store)
-    return store as TStore
   }
 
   Object.defineProperty(useDefinedStore, '$id', {
