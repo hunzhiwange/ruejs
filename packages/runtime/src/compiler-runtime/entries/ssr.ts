@@ -5,6 +5,7 @@ export {
   _$writeElement,
   _$writeText,
   _$writeRange,
+  _$writeFragment,
   _$writeList,
   _$writeComponent,
   _$writeSlot,

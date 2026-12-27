@@ -4,6 +4,7 @@ export {
   _$claimElement,
   _$claimText,
   _$claimRange,
+  _$claimFragment,
   _$claimList,
   _$claimComponent,
   _$claimSlot,

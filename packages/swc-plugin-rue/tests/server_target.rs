@@ -245,3 +245,23 @@ fn round7_parameter_factories_and_rest_have_one_binding_per_component() {
         assert!(output.contains("make(_$compiledPropsGet(_$planProps, \"seed\"))"), "{output}");
     }
 }
+
+#[test]
+fn only_referenced_rue_fragments_get_paired_ranges() {
+    let source = r#"
+import { Fragment as Group, Template } from '@rue-js/rue'
+const Fragment = p => <div/>
+export const Page = p => <><Group/><Template ref={p.ignore}/><Group ref={p.target()}><b/></Group><Fragment ref={p.other}/></>
+"#;
+    let (program, cm) = utils::parse(source, "group.tsx");
+    let server = utils::emit(apply_server(program.clone()), cm.clone());
+    let client = utils::emit(swc_plugin_rue::apply_hydrate(program), cm);
+    assert!(!server.contains("target"));
+    assert!(client.contains("target"), "{client}");
+    for (output, prefix) in [(server, "_$write"), (client, "_$claim")] {
+        assert_eq!(output.matches(&format!("{prefix}Fragment(")).count(), 1, "{output}");
+        assert_eq!(output.matches(&format!("{prefix}Component(")).count(), 1, "{output}");
+        assert!(!output.contains("ignore"));
+        utils::parse(&output, "group-output.tsx");
+    }
+}

@@ -319,6 +319,20 @@ impl ServerTransform {
         if (name == "Fragment" || name == "Template")
             && matches!(&element.opening.name, JSXElementName::Ident(i) if self.builtins.contains_key(&i.to_id()))
         {
+            if name == "Fragment"
+                && let Some(attr) = element.opening.attrs.into_iter().rev().find_map(|attr| match attr {
+                    JSXAttrOrSpread::JSXAttr(attr) if matches!(&attr.name, JSXAttrName::Ident(i) if i.sym == *"ref") => Some(attr),
+                    _ => None,
+                })
+            {
+                let mut args = vec![Self::context(), self.id(), self.plan(element.children)];
+                if self.hydrate {
+                    let value = self.lower_attr_value(attr.value);
+                    args.push(self.getter(value));
+                }
+                stmts.push(self.instruction("Fragment", args));
+                return;
+            }
             stmts.extend(self.instructions(element.children));
             return;
         }

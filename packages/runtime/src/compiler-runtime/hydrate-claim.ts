@@ -1,3 +1,5 @@
+import { bindFragmentRef, type FragmentRef } from './fragment-ref'
+import { commitFragment } from './fragment-updates'
 import {
   inheritActionPath,
   installActionStateEnvironment,
@@ -194,6 +196,46 @@ const trackClaimPlan = (
   trackClaimWork(context, Promise.race([work, cancelled]))
 }
 
+export const _$claimFragment = (
+  context: ClaimContext,
+  id: string,
+  children: ClaimPlan,
+  read: () => FragmentRef | null | undefined,
+) => {
+  const range = openRange(context, id)
+  children(range.context)
+  finish(range.context)
+
+  const parent = getCurrentOwner()!
+  let binding: CompiledOwner | undefined
+  let disposed = false
+  onOwnerCleanup(() => {
+    disposed = true
+    if (binding) disposeOwner(binding)
+  })
+  // A later sibling can still fail its claim. Publish only after the root succeeds.
+  const publish = () => {
+    if (disposed) return
+    let previous: FragmentRef | null | undefined
+    runWithOwner(parent, () =>
+      effect(() => {
+        const ref = read()
+        if (ref === previous) return
+        untrack(() => {
+          if (binding) disposeOwner(binding)
+          binding =
+            ref == null
+              ? undefined
+              : own(parent, () => bindFragmentRef(ref, range.start, range.end))
+          previous = ref
+        })
+      }),
+    )
+  }
+  if (context.root.committed) publish()
+  else context.root.after.push(publish)
+}
+
 export const _$claimComponent = (
   context: ClaimContext,
   id: string,
@@ -233,6 +275,7 @@ export const _$claimComponent = (
           range.context.parent = range.start.parentNode!
           own(owner, () => plan(range.context))
           finish(range.context)
+          commitFragment(range.end)
         } catch (error) {
           capture(error)
         }
@@ -271,6 +314,7 @@ export const _$claimSlot = (
         finish(child)
       }),
     )
+    if (!initial) commitFragment(range.end)
     previous = plan
     initial = false
   })

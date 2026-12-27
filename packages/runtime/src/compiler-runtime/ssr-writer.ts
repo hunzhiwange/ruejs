@@ -167,6 +167,7 @@ const range = async (writer: Writer, id: string, plan: ServerPlan) => {
   await plan({ ...writer, path: `${writer.path ?? ''}/${id}` })
   comment(writer, `b:${id}`, true)
 }
+export { range as _$writeFragment }
 export const _$writeElement = async (
   writer: Writer,
   id: string,

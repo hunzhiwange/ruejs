@@ -1,3 +1,4 @@
+import { commitFragment } from './fragment-updates'
 import { actionRowPath, inheritActionPath } from './action-state'
 import { dispatchComponentError } from './component-errors'
 import {
@@ -200,6 +201,7 @@ export const _$claimRange = (
         finish(child)
       }),
     )
+    if (previous !== undefined) commitFragment(range.end)
     previous = value
   })
   onOwnerCleanup(() => {
@@ -378,6 +380,7 @@ export const _$claimList = <T>(
         }
       }
       entries = next
+      if (!initial) commitFragment(range.end)
       initial = false
     })
   })
