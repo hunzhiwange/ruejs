@@ -6,6 +6,10 @@ use swc_core::ecma::codegen::{Emitter, text_writer::JsWriter};
 use swc_ecma_parser::{Parser, StringInput, Syntax, TsSyntax};
 
 fn transform_module(src: &str) -> String {
+    transform_with(src, crate::apply_compiled)
+}
+
+fn transform_with(src: &str, transform: fn(Program) -> Program) -> String {
     let cm = Arc::new(SourceMap::default());
     let fm = cm.new_source_file(
         FileName::Custom("compiled-component-regions-test.tsx".into()).into(),
@@ -17,7 +21,7 @@ fn transform_module(src: &str) -> String {
         None,
     );
     let program = Program::Module(parser.parse_module().expect("parse module"));
-    let program = crate::run_full_transform_with_options(program, true, true, None);
+    let program = transform(program);
     let mut buf = Vec::new();
     let mut emitter = Emitter {
         cfg: Default::default(),
@@ -253,6 +257,55 @@ fn assert_reparses(output: &str) {
     let mut parser = Parser::new(Syntax::Es(Default::default()), StringInput::from(&*file), None);
     parser.parse_module().expect(output);
     assert!(parser.take_errors().is_empty(), "{output}");
+}
+
+#[test]
+fn wrapped_member_assignments_preserve_references_and_evaluation() {
+    // Round 6 K11–K20, K27–K30
+    let src = r#"
+import {useState} from '@rue-js/rue';
+export function View() {
+ const [s] = useState({record:{n:1}, other:{n:2}});
+ const change = () => {
+   s.record.n = 2;
+   (s.record.n) = 2;
+   (s.record.n) += 1;
+   (s.record.n)++;
+   s.record!.n = 2;
+   (s.record as {n:number}).n = 2;
+   (s.record.n as number) = 2;
+   (s.record.n) &&= rhs();
+   (s.record.n) ??= fallback();
+   return ((s.record[key()] as number) = s.other.n++);
+ };
+ const shadow = (s) => { (s.record.n) = 3; };
+ return <p onClick={change}>{s.record.n}{shadow}</p>;
+}"#;
+    for transform in [crate::apply_compiled, crate::apply_server, crate::apply_hydrate] {
+        let output = transform_with(src, transform);
+        assert_eq!(output.matches(r#"("n").value = 2"#).count(), 5, "{output}");
+        assert!(output.contains(r#"("n").value += 1"#), "{output}");
+        assert!(output.contains(r#"("n").value++"#), "{output}");
+        assert!(output.contains(r#"("n").value &&= rhs()"#), "{output}");
+        assert!(output.contains(r#"("n").value ??= fallback()"#), "{output}");
+        assert!(output.contains("(key()).value = _$compiledStateMember("), "{output}");
+        assert_eq!(output.matches("key()").count(), 1, "{output}");
+        assert_eq!(output.matches(r#"("other"))("n").value++"#).count(), 1, "{output}");
+        assert!(output.contains("(s.record.n) = 3"), "{output}");
+        assert_reparses(&output);
+    }
+}
+
+#[test]
+fn wrapped_optional_chain_is_not_a_member_write_target() {
+    let cm = SourceMap::default();
+    let file = cm.new_source_file(FileName::Anon.into(), "(s.record?.n as number)".to_owned());
+    let mut parser =
+        Parser::new(Syntax::Typescript(Default::default()), StringInput::from(&*file), None);
+    let expr = parser.parse_expr().expect("parse optional chain");
+    assert!(
+        crate::state_path::member_write_target(&expr, &|_| Some(crate::emit::ident("s"))).is_none()
+    );
 }
 
 #[test]

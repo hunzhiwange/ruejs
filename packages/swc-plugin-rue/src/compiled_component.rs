@@ -2364,6 +2364,10 @@ impl ReactStateUsageRewriter<'_> {
         self.scope_stack.pop();
     }
 
+    fn resolve_state(&self, name: &str) -> Option<Ident> {
+        if self.is_shadowed(name) { None } else { self.bindings.get(name).cloned() }
+    }
+
     fn read_path(&self, expr: &Expr, descendants: bool) -> Option<Expr> {
         crate::state_path::lower_read(
             expr,
@@ -2372,9 +2376,7 @@ impl ReactStateUsageRewriter<'_> {
                 let (depth, key) = self.literal_keys.get(&id.to_id())?;
                 (*depth == self.scope_stack.len()).then(|| key.clone())
             },
-            |name| {
-                if self.is_shadowed(name) { None } else { self.bindings.get(name).cloned() }
-            },
+            |name| self.resolve_state(name),
         )
     }
 
@@ -2439,9 +2441,8 @@ impl VisitMut for ReactStateUsageRewriter<'_> {
         // SWC represents member targets in destructuring and loop heads as
         // expression patterns. Keys and defaults remain ordinary expressions.
         if let Pat::Expr(expr) = pat
-            && let Some(target) = crate::state_path::member_write_target(expr, &|name| {
-                if self.is_shadowed(name) { None } else { self.bindings.get(name).cloned() }
-            })
+            && let Some(target) =
+                crate::state_path::member_write_target(expr, &|name| self.resolve_state(name))
         {
             **expr = Expr::Member(target);
         }
@@ -2491,9 +2492,7 @@ impl VisitMut for ReactStateUsageRewriter<'_> {
         self.suspend_path = saved;
     }
     fn visit_mut_expr(&mut self, expr: &mut Expr) {
-        if let Some(write) = crate::state_path::lower_write(expr, |name| {
-            if self.is_shadowed(name) { None } else { self.bindings.get(name).cloned() }
-        }) {
+        if let Some(write) = crate::state_path::lower_write(expr, |name| self.resolve_state(name)) {
             *expr = write;
             expr.visit_mut_children_with(self);
             return;

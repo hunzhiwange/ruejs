@@ -285,20 +285,16 @@ pub(crate) fn array_mutator_name(prop: &MemberProp) -> Option<&str> {
 pub(crate) fn lower_write(expr: &Expr, resolve: impl Fn(&str) -> Option<Ident>) -> Option<Expr> {
     match expr {
         Expr::Assign(assign) => {
-            let AssignTarget::Simple(SimpleAssignTarget::Member(member)) = &assign.left else {
-                return None;
-            };
-            let target = reference(&Expr::Member(member.clone()), &resolve, ReferenceUse::Write)?;
+            let left: Box<Expr> = assign.left.as_simple()?.clone().into();
+            let target = member_write_target(&left, &resolve)?;
             let mut assign = assign.clone();
-            assign.left = AssignTarget::Simple(SimpleAssignTarget::Member(reference_value(target)));
+            assign.left = AssignTarget::Simple(SimpleAssignTarget::Member(target));
             Some(Expr::Assign(assign))
         }
-        Expr::Update(update)
-            if matches!(crate::utils::unwrap_expr(&update.arg), Expr::Member(_)) =>
-        {
-            let target = reference(&update.arg, &resolve, ReferenceUse::Write)?;
+        Expr::Update(update) => {
+            let target = member_write_target(&update.arg, &resolve)?;
             let mut update = update.clone();
-            update.arg = Box::new(Expr::Member(reference_value(target)));
+            update.arg = Box::new(Expr::Member(target));
             Some(Expr::Update(update))
         }
         Expr::Unary(unary) if unary.op == UnaryOp::Delete => {
