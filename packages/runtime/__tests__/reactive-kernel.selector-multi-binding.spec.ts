@@ -197,3 +197,95 @@ describe('selector subscribeKeyUnique multi-binding retention and notification',
     expect(siblingRuns).toBe(2)
   })
 })
+
+describe.each(['subscribeKey', 'subscribeKeyUnique'] as const)('%s registration lifetime', kind => {
+  it('ignores repeated cleanup after replacing the last binding', () => {
+    const sub = createSelectorSubscriptions<number>(untrack)
+    let runs = 0
+    const off = sub[kind](1, () => {})
+    off()
+    sub[kind](1, () => runs++)
+    off()
+    sub.notify(1, 2)
+    expect(runs).toBe(2)
+  })
+
+  it('skips a removed next key and defers same-key replacements until the next notification', () => {
+    const sub = createSelectorSubscriptions<number>(untrack)
+    const calls: string[] = []
+    let replace = false
+    const sibling = () => calls.push('sibling')
+    const first = () => {
+      calls.push('first')
+      if (!replace) return
+      replace = false
+      offFirst()
+      offSibling()
+      offNext()
+      sub[kind](1, first)
+      sub[kind](1, sibling)
+    }
+    const offFirst = sub[kind](1, first)
+    const offSibling = sub[kind](1, sibling)
+    const offNext = sub[kind](2, () => calls.push('next'))
+    replace = true
+    sub.notify(1, 2)
+    expect(calls).toEqual(['first', 'sibling', 'next', 'first', 'first', 'sibling'])
+    calls.length = 0
+    sub.notify(2, 1)
+    expect(calls).toEqual(['first', 'sibling'])
+  })
+
+  it('deduplicates live callbacks and rolls back only the failed registration', () => {
+    const sub = createSelectorSubscriptions<number>(untrack)
+    let runs = 0
+    const callback = () => {
+      if (++runs === 2) throw new Error('setup')
+    }
+    const off = sub[kind](1, callback)
+    expect(() => sub[kind](1, callback)).toThrow('setup')
+    sub.notify(1, 2)
+    expect(runs).toBe(3)
+    const other = sub[kind](2, callback)
+    sub.notify(1, 2)
+    expect(runs).toBe(5)
+    off()
+    other()
+    sub.notify(2, 1)
+    expect(runs).toBe(5)
+  })
+
+  it('only runs the initial read for bindings added by a direct subscriber', () => {
+    const sub = createSelectorSubscriptions<number>(untrack)
+    let runs = 0
+    let ready = false
+    sub.subscribe(() => {
+      sub.track(1)
+      if (ready) sub[kind](2, () => runs++)
+    })
+    ready = true
+    sub.notify(1, 2)
+    expect(runs).toBe(1)
+  })
+})
+
+it('keeps a replacement alive after an in-flight registry clear and stale batch disposal', () => {
+  const sub = createSelectorSubscriptions<number>(untrack)
+  let runs = 0
+  const callback = () => runs++
+  let ready = false
+  sub.subscribeKeyUnique(1, () => {
+    if (!ready) return
+    ready = false
+    registry.clear()
+    sub.subscribeKeyUnique(2, callback)
+    registry.disposeHandles!([old])
+  })
+  const old: SelectorKeyCleanup = sub.subscribeKeyUnique(2, callback)
+  const registry = old[_$selectorCleanupRegistry]!
+  ready = true
+  sub.notify(1, 2)
+  expect(runs).toBe(2)
+  sub.notify(2, 1)
+  expect(runs).toBe(3)
+})

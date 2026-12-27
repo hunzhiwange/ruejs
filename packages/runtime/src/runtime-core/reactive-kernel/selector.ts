@@ -32,8 +32,10 @@ const runDirectSelectorSubscriber = (subscriber: DirectSelectorSubscriber): void
 /** Key-filtered callbacks share selector invalidation without allocating per-row effects. */
 export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) => R) => {
   const subscribers = new Map<T, Map<DirectSelectorSubscriber, () => void>>()
-  const keyedSubscribers = new Map<T, Set<() => unknown>>()
-  const uniqueKeyedSubscribers = new Map<T, (() => unknown) | Set<() => unknown>>()
+  type Binding = { key: T; callback: () => unknown }
+  type Bindings = Map<T, Binding | Set<Binding>>
+  const keyedSubscribers: Bindings = new Map()
+  const uniqueKeyedSubscribers: Bindings = new Map()
   const uniqueCleanupRegistry: SelectorCleanupRegistry = {
     clear: () => uniqueKeyedSubscribers.clear(),
     disposeHandles: handles => {
@@ -54,13 +56,70 @@ export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) =
       readingKeyedSubscription = previous
     }
   }
-  const runUniqueSubscribers = (entry: (() => unknown) | Set<() => unknown> | undefined): void => {
-    if (entry === undefined) return
-    if (typeof entry === 'function') {
-      runKeyedSubscriber(entry)
+  const subscribeKeyed = (
+    bindings: Bindings,
+    key: T,
+    callback: () => unknown,
+  ): SelectorKeyCleanup => {
+    const binding = { key, callback }
+    const existing = bindings.get(key)
+    if (existing === undefined) bindings.set(key, binding)
+    else if (existing instanceof Set) existing.add(binding)
+    else bindings.set(key, new Set([existing, binding]))
+
+    const dispose: SelectorKeyCleanup = () => {
+      const current = bindings.get(key)
+      if (current === binding) bindings.delete(key)
+      else if (current instanceof Set && current.delete(binding) && current.size === 1) {
+        bindings.set(key, current.values().next().value!)
+      }
+    }
+    if (bindings === uniqueKeyedSubscribers)
+      dispose[_$selectorCleanupRegistry] = uniqueCleanupRegistry
+    try {
+      runKeyedSubscriber(callback)
+    } catch (error) {
+      dispose()
+      throw error
+    }
+    return dispose
+  }
+
+  // Snapshot registrations before any callbacks run, including direct subscribers.
+  const snapshot = (bindings: Bindings, key: T) => {
+    const entry = bindings.get(key)
+    return entry instanceof Set ? Array.from(entry) : entry
+  }
+  const isCurrent = (bindings: Bindings, binding: Binding) => {
+    const current = bindings.get(binding.key)
+    return current === binding || (current instanceof Set && current.has(binding))
+  }
+  const runPending = (
+    bindings: Bindings,
+    first: Binding | Binding[] | undefined,
+    second: Binding | Binding[] | undefined,
+  ) => {
+    if (!Array.isArray(first) && !Array.isArray(second)) {
+      const ranFirst = first && isCurrent(bindings, first)
+      if (ranFirst) runKeyedSubscriber(first.callback)
+      if (
+        second &&
+        (!ranFirst || first.callback !== second.callback) &&
+        isCurrent(bindings, second)
+      ) {
+        runKeyedSubscriber(second.callback)
+      }
       return
     }
-    for (const callback of Array.from(entry)) runKeyedSubscriber(callback)
+    const seen = new Set<() => unknown>()
+    for (const group of [first, second]) {
+      if (!group) continue
+      for (const binding of Array.isArray(group) ? group : [group]) {
+        if (seen.has(binding.callback) || !isCurrent(bindings, binding)) continue
+        seen.add(binding.callback)
+        runKeyedSubscriber(binding.callback)
+      }
+    }
   }
   return {
     track(key: T): boolean {
@@ -85,16 +144,13 @@ export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) =
         ...(subscribers.get(previous)?.keys() ?? []),
         ...(subscribers.get(next)?.keys() ?? []),
       ])
+      const previousKeyed = snapshot(keyedSubscribers, previous)
+      const nextKeyed = snapshot(keyedSubscribers, next)
+      const previousUnique = snapshot(uniqueKeyedSubscribers, previous)
+      const nextUnique = snapshot(uniqueKeyedSubscribers, next)
       for (const subscriber of pending) runDirectSelectorSubscriber(subscriber)
-      const keyedPending = new Set([
-        ...(keyedSubscribers.get(previous) ?? []),
-        ...(keyedSubscribers.get(next) ?? []),
-      ])
-      for (const callback of keyedPending) runKeyedSubscriber(callback)
-      const previousUnique = uniqueKeyedSubscribers.get(previous)
-      const nextUnique = Object.is(previous, next) ? undefined : uniqueKeyedSubscribers.get(next)
-      runUniqueSubscribers(previousUnique)
-      if (nextUnique !== previousUnique) runUniqueSubscribers(nextUnique)
+      runPending(keyedSubscribers, previousKeyed, nextKeyed)
+      runPending(uniqueKeyedSubscribers, previousUnique, nextUnique)
     },
     dispose(): void {
       for (const entries of subscribers.values()) {
@@ -126,56 +182,10 @@ export const createSelectorSubscriptions = <T>(untrack: <R>(callback: () => R) =
       return dispose
     },
     subscribeKey(key: T, callback: () => unknown): () => void {
-      let entries = keyedSubscribers.get(key)
-      if (entries === undefined) keyedSubscribers.set(key, (entries = new Set()))
-      entries.add(callback)
-      const dispose = () => {
-        entries.delete(callback)
-        if (entries.size === 0) keyedSubscribers.delete(key)
-      }
-      try {
-        runKeyedSubscriber(callback)
-      } catch (error) {
-        dispose()
-        throw error
-      }
-      return dispose
+      return subscribeKeyed(keyedSubscribers, key, callback)
     },
     subscribeKeyUnique(key: T, callback: () => unknown): () => void {
-      const existing = uniqueKeyedSubscribers.get(key)
-      if (existing === undefined) {
-        uniqueKeyedSubscribers.set(key, callback)
-      } else if (typeof existing === 'function') {
-        if (existing !== callback) {
-          uniqueKeyedSubscribers.set(key, new Set([existing, callback]))
-        }
-      } else {
-        existing.add(callback)
-      }
-      let active = true
-      const dispose: SelectorKeyCleanup = () => {
-        if (!active) return
-        active = false
-        const current = uniqueKeyedSubscribers.get(key)
-        if (current === callback) {
-          uniqueKeyedSubscribers.delete(key)
-        } else if (current instanceof Set) {
-          current.delete(callback)
-          if (current.size === 0) {
-            uniqueKeyedSubscribers.delete(key)
-          } else if (current.size === 1) {
-            uniqueKeyedSubscribers.set(key, current.values().next().value!)
-          }
-        }
-      }
-      dispose[_$selectorCleanupRegistry] = uniqueCleanupRegistry
-      try {
-        runKeyedSubscriber(callback)
-      } catch (error) {
-        dispose()
-        throw error
-      }
-      return dispose
+      return subscribeKeyed(uniqueKeyedSubscribers, key, callback)
     },
   }
 }
