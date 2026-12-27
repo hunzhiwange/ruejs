@@ -1,0 +1,264 @@
+[
+  {
+    "source": "r5:main:N01",
+    "title": "a cold writable computed exposes the current nested object to mutatePath",
+    "checks": [
+      {
+        "behavior": "计算值已移除 mutatePath，保留路径读取和可写计算值的整值更新",
+        "assertion": "只读和可写计算值的类型键均排除四种路径写方法，实例逐一检查方法不存在且 getPath 仍能读到 1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "exposes path reads and omits deep writes on both computed variants"
+      },
+      {
+        "behavior": "首次整值更新读取当前嵌套值",
+        "assertion": "未预读时 update 的回调只收到一次 user.n 为 1 的根，更新后路径读到 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "N01 reads the current user on the first writable computed update"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N02",
+    "title": "invalidating an already read computed never sends the old object to mutatePath",
+    "checks": [
+      {
+        "behavior": "计算值已移除 mutatePath，保留路径读取和可写计算值的整值更新",
+        "assertion": "只读和可写计算值的类型键均排除四种路径写方法，实例逐一检查方法不存在且 getPath 仍能读到 1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "exposes path reads and omits deep writes on both computed variants"
+      },
+      {
+        "behavior": "缓存失效后基于替换根更新",
+        "assertion": "回调实参就是新根，原根和替换根的 user.n 分别保持 1 和 2，计算结果为 3。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "N02 updates the replacement root without changing either previous user"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N03",
+    "title": "a warm mutation via writable computed reaches the source watcher",
+    "checks": [
+      {
+        "behavior": "计算值已移除 mutatePath，保留路径读取和可写计算值的整值更新",
+        "assertion": "只读和可写计算值的类型键均排除四种路径写方法，实例逐一检查方法不存在且 getPath 仍能读到 1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "exposes path reads and omits deep writes on both computed variants"
+      },
+      {
+        "behavior": "预读后整值更新通知源路径",
+        "assertion": "setter 只执行一次，源侦听器只收到一组新旧值 2 和 1，释放时清理一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "N03 notifies the source path once after a cached computed update"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N04",
+    "title": "writable replacement uses its setter and notifies the source watcher",
+    "checks": [
+      {
+        "behavior": "计算值已移除 updatePath，保留路径读取和可写计算值的整值更新",
+        "assertion": "只读和可写计算值的类型键均排除四种路径写方法，实例逐一检查方法不存在且 getPath 仍能读到 1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "exposes path reads and omits deep writes on both computed variants"
+      },
+      {
+        "behavior": "整值替换经 setter 提交新对象",
+        "assertion": "新根和 user 都与原对象不同，setter 仅收到一次新根，源持有同一根且通知一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "N04 commits a new root through the setter exactly once"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N05",
+    "title": "watchPath with deep observes a descendant setPath on an existing object",
+    "checks": [
+      {
+        "behavior": "以 watch 配合 getPath 替代 watchPath 深度侦听",
+        "assertion": "兄弟写入不重读，现有 user.n 写入只交付一次并保留旧快照，更深写入受深度限制，释放后静默。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-signal-path.spec.ts",
+        "fullName": "N05 delivers descendant writes once and respects path depth and disposal"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N06",
+    "title": "watch with deep on a signal observes the same descendant write",
+    "checks": [
+      {
+        "behavior": "直接深度侦听整个状态信号",
+        "assertion": "watch 直接接收信号，setPath 修改 user.name 后首条记录为 Bob 和 Alice，后续集合变化单独交付，重复触发无新增记录。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support watches reactive objects and deep state with snapshot isolation and numeric depth"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N07",
+    "title": "watchPath with deep tracks a nested signal read inside the selected branch",
+    "checks": [
+      {
+        "behavior": "以 watch 和 getPath 替代 watchPath 追踪分支内信号",
+        "assertion": "分支内信号变化只交付一次，循环旧快照保持自引用，换根后旧信号和释放后的新信号都不再通知。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-signal-path.spec.ts",
+        "fullName": "N07 tracks nested signals through cyclic paths and rebinds on root replacement"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N08",
+    "title": "watch with a path getter tracks that nested signal",
+    "checks": [
+      {
+        "behavior": "路径 getter 深度侦听嵌套信号",
+        "assertion": "同一测试直接使用路径 getter，内层信号从 1 写到 2 时回调一次，旧快照的 n 为 1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-signal-path.spec.ts",
+        "fullName": "N07 tracks nested signals through cyclic paths and rebinds on root replacement"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N09",
+    "title": "selector distinguishes signed zero outside tracking",
+    "checks": [
+      {
+        "behavior": "直接读取区分正负零",
+        "assertion": "建立 effect 前分别查询正零和负零，初始正零只命中前者。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector.spec.ts",
+        "fullName": "selector flag equality matches direct reads with positive zero first"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N10",
+    "title": "selector equality is unchanged under a tracked read",
+    "checks": [
+      {
+        "behavior": "追踪读取与直接读取的正负零比较一致",
+        "assertion": "effect 序列起始为真、假，切换负零后翻转，两个无关键间切换没有额外通知。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector.spec.ts",
+        "fullName": "selector flag equality matches direct reads with positive zero first"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N11",
+    "title": "repeated cleanup does not remove the next binding with the same key via subscribeKey",
+    "checks": [
+      {
+        "behavior": "subscribeKey 重复清理不影响同键新绑定",
+        "assertion": "旧清理函数在同键重绑后再次调用，新回调仍完成初始化和切键通知，共两次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector-multi-binding.spec.ts",
+        "fullName": "subscribeKey registration lifetime ignores repeated cleanup after replacing the last binding"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N12",
+    "title": "repeated cleanup does not remove the next binding with the same key via subscribeKeyUnique",
+    "checks": [
+      {
+        "behavior": "subscribeKeyUnique 重复清理不影响同键新绑定",
+        "assertion": "旧清理函数在同键重绑后再次调用，新回调仍完成初始化和切键通知，共两次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector-multi-binding.spec.ts",
+        "fullName": "subscribeKeyUnique registration lifetime ignores repeated cleanup after replacing the last binding"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N13",
+    "title": "a row disposed during another callback stays disposed via subscribeKey",
+    "checks": [
+      {
+        "behavior": "subscribeKey 通知中跳过已注销行",
+        "assertion": "当前行回调移除下一键的行，调用序列中 next 仅初始化一次，重绑的同键回调在下轮仍有效。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector-multi-binding.spec.ts",
+        "fullName": "subscribeKey registration lifetime skips a removed next key and defers same-key replacements until the next notification"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N14",
+    "title": "a row disposed during another callback stays disposed via subscribeKeyUnique",
+    "checks": [
+      {
+        "behavior": "subscribeKeyUnique 通知中跳过已注销行",
+        "assertion": "当前行回调移除下一键的行，调用序列中 next 仅初始化一次，重绑的同键回调在下轮仍有效。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector-multi-binding.spec.ts",
+        "fullName": "subscribeKeyUnique registration lifetime skips a removed next key and defers same-key replacements until the next notification"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N15",
+    "title": "direct selector subscription respects in-flight disposal",
+    "checks": [
+      {
+        "behavior": "直接订阅在通知中退订立即生效",
+        "assertion": "键 1 的回调释放键 2 的直接订阅，切换前后键 2 回调都只有一次初始执行。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r5-kernel.spec.ts",
+        "fullName": "skips a direct subscriber disposed by the previous key during notification"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N16",
+    "title": "a failing old-key callback does not suppress another row in the update",
+    "checks": [
+      {
+        "behavior": "旧键抛错仍完成新键通知",
+        "assertion": "切键顺序为 1、2、1、2，捕获原异常对象，反向切换继续按 2、1 通知。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector-multi-binding.spec.ts",
+        "fullName": "subscribeKeyUnique finishes a key switch before rethrowing the original error"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N17",
+    "title": "a compiled component reading public signal.getPath observes a path write",
+    "checks": [
+      {
+        "behavior": "编译组件直接读取公开信号路径",
+        "assertion": "从 Rue 入口创建信号，JSX 中读取 getPath，setPath 后挂载文本从 1 更新为 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r5-kernel.spec.ts",
+        "fullName": "renders a public signal path before and after a compiled view receives a path write"
+      }
+    ]
+  },
+  {
+    "source": "r5:main:N18",
+    "title": "selector dependencies are detached when initial direct evaluation fails",
+    "checks": [
+      {
+        "behavior": "直接订阅初始化抛错时解除依赖",
+        "assertion": "首次追踪后抛出 setup failed，后续切键未再次调用，累计执行一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector.spec.ts",
+        "fullName": "shared selector subscriptions detaches a callback that throws during subscription"
+      }
+    ]
+  }
+]
