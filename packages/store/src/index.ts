@@ -467,6 +467,7 @@ const cloneValue = <T>(value: T, seen = new WeakMap<object, unknown>()): T => {
   if (value instanceof RegExp) {
     const next = new RegExp(value.source, value.flags)
     next.lastIndex = value.lastIndex
+    seen.set(value, next)
     return next as T
   }
 
@@ -489,24 +490,45 @@ const cloneValue = <T>(value: T, seen = new WeakMap<object, unknown>()): T => {
   }
 
   if (typeof URL !== 'undefined' && value instanceof URL) {
-    return new URL(value.href) as T
+    const next = new URL(value.href)
+    seen.set(value, next)
+    return next as T
   }
 
   if (typeof URLSearchParams !== 'undefined' && value instanceof URLSearchParams) {
-    return new URLSearchParams(value.toString()) as T
+    const next = new URLSearchParams(value.toString())
+    seen.set(value, next)
+    return next as T
   }
 
-  if (value instanceof ArrayBuffer) {
-    return value.slice(0) as T
+  if (
+    value instanceof ArrayBuffer ||
+    (typeof SharedArrayBuffer !== 'undefined' && value instanceof SharedArrayBuffer)
+  ) {
+    const next = value.slice(0)
+    seen.set(value, next)
+    return next as T
   }
 
   if (ArrayBuffer.isView(value)) {
-    const buffer = value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)
+    const buffer = cloneValue(value.buffer, seen)
     if (value instanceof DataView) {
-      return new DataView(buffer) as T
+      const next = new DataView(buffer, value.byteOffset, value.byteLength)
+      seen.set(value, next)
+      return next as T
     }
-    const TypedArrayCtor = value.constructor as new (buf: ArrayBufferLike) => unknown
-    return new TypedArrayCtor(buffer) as T
+    const TypedArrayCtor = value.constructor as new (
+      buf: ArrayBufferLike,
+      offset: number,
+      length: number,
+    ) => unknown
+    const next = new TypedArrayCtor(
+      buffer,
+      value.byteOffset,
+      (value as unknown as { length: number }).length,
+    )
+    seen.set(value, next)
+    return next as T
   }
 
   if (!isPlainObject(value) && !isCloneableClassInstance(value)) {
@@ -1431,6 +1453,7 @@ const createStoreInstance = (
       if (typeof value === 'function') {
         mutatePath([], value as (state: StateTree) => void)
       } else if (isPlainObject(value)) {
+        const seen = new WeakMap<object, unknown>()
         const apply = (object: Record<string, unknown>, prefix: Array<string | number> = []) => {
           Object.keys(object).forEach(key => {
             const path = [...prefix, key]
@@ -1442,7 +1465,7 @@ const createStoreInstance = (
             ) {
               apply(nextValue, path)
             } else {
-              set(path, cloneValue(nextValue))
+              set(path, cloneValue(nextValue, seen))
             }
           })
         }
