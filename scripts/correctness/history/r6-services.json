@@ -1,0 +1,447 @@
+[
+  {
+    "source": "r6:main:G01",
+    "title": "navigation by name reaches the specified static record when a dynamic sibling also matches",
+    "checks": [
+      {
+        "behavior": "按名进入静态记录",
+        "assertion": "动态路由先声明时，按名 push 到 create 后路由名仍为 create。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "round 6 named route identity G01 G02 G05 G06 preserves identity at the same URL (dynamic first: true)"
+      },
+      {
+        "behavior": "同址点击命名链接",
+        "assertion": "点击前命中 article，点击 RouterLink 后切换为 create。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "round 6 named route identity G01 follows a named RouterLink even when the href is unchanged"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G02",
+    "title": "a path-only navigation still uses declaration order",
+    "checks": [
+      {
+        "behavior": "纯路径遵循声明顺序",
+        "assertion": "直接访问 /docs/new 命中先声明的 article。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "round 6 named route identity G01 G02 G05 G06 preserves identity at the same URL (dynamic first: true)"
+      },
+      {
+        "behavior": "纯路径遵循声明顺序",
+        "assertion": "直接访问 /docs/new 命中先声明的 create。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "round 6 named route identity G01 G02 G05 G06 preserves identity at the same URL (dynamic first: false)"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G03",
+    "title": "named prefetch loads only the component of the selected record",
+    "checks": [
+      {
+        "behavior": "预取只加载指定记录",
+        "assertion": "重叠路径只调用排在后面的 create 加载器，历史地址仍为根路径。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.prefetch.spec.tsx",
+        "fullName": "round 6 G03 prefetches only the named branch (dynamic first: true)"
+      },
+      {
+        "behavior": "预取只加载指定记录",
+        "assertion": "重叠路径只调用排在后面的 article 加载器，历史地址仍为根路径。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.prefetch.spec.tsx",
+        "fullName": "round 6 G03 prefetches only the named branch (dynamic first: false)"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G04",
+    "title": "named redirection keeps the named target when matching paths overlap",
+    "checks": [
+      {
+        "behavior": "重定向保留命名目标",
+        "assertion": "初始、记录和守卫重定向后 matched 都是 docs、create，并继承父级元数据。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "round 6 named route identity G04 keeps the named parent chain through initial, record and guard redirects"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G05",
+    "title": "dynamic name with a value matching a static sibling preserves params",
+    "checks": [
+      {
+        "behavior": "同址切到动态记录",
+        "assertion": "静态记录在前时，按名 replace 到 article 后仍保留 id 为 new。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "round 6 named route identity G01 G02 G05 G06 preserves identity at the same URL (dynamic first: false)"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G06",
+    "title": "a valid non-overlapping named location commits and preserves its params",
+    "checks": [
+      {
+        "behavior": "普通命名参数可提交",
+        "assertion": "按名进入未重叠的 /docs/notes，同时断言 article 和参数 notes。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "round 6 named route identity G01 G02 G05 G06 preserves identity at the same URL (dynamic first: false)"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G09",
+    "title": "aborted back from a matched page restores its URL and fires the terminal event",
+    "checks": [
+      {
+        "behavior": "命中页拒绝后退",
+        "assertion": "拒绝返回首页后历史和路由仍为 /a，只收到一次 aborted。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "G09 back from /a with abort"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G10",
+    "title": "a successful back from an unmatched page commits normally",
+    "checks": [
+      {
+        "behavior": "未命中页允许后退",
+        "assertion": "从 /missing 返回首页后历史和路由同为 /，仅一次成功通知。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "G10 back from /missing with allow"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G12",
+    "title": "only the final matched route announces page-load",
+    "checks": [
+      {
+        "behavior": "连续命中页只播报末页",
+        "assertion": "依次访问 /a 和 /b，排空定时器后只收到一次 /b 的 page-load。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "G12 only announces the last page from /a to /b"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G17",
+    "title": "second guard reads do not attach to an initiating reactive effect",
+    "checks": [
+      {
+        "behavior": "第二个守卫隔离依赖",
+        "assertion": "首个守卫放行，第二个读取信号并拒绝，修改信号后发起导航的副作用仍只运行一次。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "G17 second guard reads do not attach to an initiating reactive effect"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G18",
+    "title": "after guard reads do not attach to an initiating reactive effect",
+    "checks": [
+      {
+        "behavior": "后置守卫隔离依赖",
+        "assertion": "拒绝导航的 afterEach 读取信号，修改信号后发起导航的副作用仍只运行一次。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "G18 after guard reads do not attach to an initiating reactive effect"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G19",
+    "title": "afterEach throwing once during back does not split the committed path and history",
+    "checks": [
+      {
+        "behavior": "后退观察者抛错仍保持路径一致",
+        "assertion": "后退时 afterEach 首次抛错，等待导航结束后历史位置和当前路径相同。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "G19 afterEach throwing once during back does not split the committed path and history"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G21",
+    "title": "a named target runs the guard attached to that exact record",
+    "checks": [
+      {
+        "behavior": "命名目标执行自身守卫",
+        "assertion": "create 的 beforeEnter 只调用一次，导航返回 aborted。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "round 6 named route identity G21 G22 aborts once and rejects invalid params without falling back"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:G22",
+    "title": "an invalid named parameter still rejects without committing a different route",
+    "checks": [
+      {
+        "behavior": "非法命名参数禁止回退匹配",
+        "assertion": "数字参数传 new 拒绝并抛出 Invalid params，路由和历史均留在根路径。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "round 6 named route identity G21 G22 aborts once and rejects invalid params without falling back"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T03",
+    "title": "accessing another store inside a plugin preserves both instances",
+    "checks": [
+      {
+        "behavior": "插件内嵌套访问不同实例",
+        "assertion": "插件访问另一标识的 Store，随后两个标识分别返回各自的原实例。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "T03 accessing another store inside a plugin preserves both instances"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T06",
+    "title": "applying the same descriptor before first access observes the plugin source",
+    "checks": [
+      {
+        "behavior": "提前安装描述符绑定新来源",
+        "assertion": "首次读取前安装可写属性，字段引用先为 7，源变更后实例与引用同为 9。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "T06 applying the same descriptor before first access observes the plugin source"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T07",
+    "title": "callback patch of an unrelated number preserves byte offsets and overlapping views",
+    "checks": [
+      {
+        "behavior": "回调补丁保留重叠视图",
+        "assertion": "只改 count 后字节视图和 DataView 偏移仍为 2 和 1，前者写 9 后后者读到 9。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "round 6 T07–T09 keeps overlapping views linked within each isolated snapshot"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T08",
+    "title": "reset of an ArrayBuffer keeps the buffer and its views linked but isolated from the original",
+    "checks": [
+      {
+        "behavior": "重置重建共享缓冲区",
+        "assertion": "重置后各视图指向同一个新缓冲区，写入不改变原缓冲区的字节 5。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "round 6 T07–T09 keeps overlapping views linked within each isolated snapshot"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T09",
+    "title": "a subscriber sees the same byte through both aliased views without touching live state",
+    "checks": [
+      {
+        "behavior": "订阅快照内部共享且相互隔离",
+        "assertion": "第一份快照经 DataView 写入 18 后字节视图同步变化，第二份和活状态仍为 5。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "round 6 T07–T09 keeps overlapping views linked within each isolated snapshot"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T10",
+    "title": "a plain object alias survives a callback patch",
+    "checks": [
+      {
+        "behavior": "回调补丁保留普通对象别名",
+        "assertion": "修改计数后 obj 与 alias 全等，且与原对象不同。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "round 6 T10–T12 preserves aliases and Map keys through callback patches"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T11",
+    "title": "callback patch preserves a URL shared with a Map key",
+    "checks": [
+      {
+        "behavior": "回调补丁保留 URL 键身份",
+        "assertion": "link 已克隆，用克隆后的 URL 查同一快照的 Map 仍得到 8。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "round 6 T10–T12 preserves aliases and Map keys through callback patches"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T12",
+    "title": "callback patch keeps ordinary shared Date keys usable",
+    "checks": [
+      {
+        "behavior": "回调补丁保留 Date 键身份",
+        "assertion": "修改计数后用补丁结果中的 date 查询 Map 仍得到 7。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "round 6 T10–T12 preserves aliases and Map keys through callback patches"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T13",
+    "title": "object patch preserves sharing across two new keys in one patch",
+    "checks": [
+      {
+        "behavior": "一次对象补丁跨字段共享",
+        "assertion": "新增 x 与 y 和嵌套 z 共用副本，后续补丁与原对象不受写入影响。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "round 6 T13/T20 shares replacement values only within one deep patch"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T14",
+    "title": "repeated reads of a missing field update after adding it",
+    "checks": [
+      {
+        "behavior": "补丁新增字段后重新读取",
+        "assertion": "同一路径 getPath 初值为空，补丁新增后读到 2。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "T14 repeated reads of a missing field update after adding it"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T15",
+    "title": "a URL write followed by popstate restores the initial query default",
+    "checks": [
+      {
+        "behavior": "后退恢复默认查询值",
+        "assertion": "写入页码 3 后搜索串为 ?page=3，移除查询并派发 popstate 后页码恢复为 1。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "T15 a URL write followed by popstate restores the initial query default"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T17",
+    "title": "an unchanged query field does not write after an unrelated store update",
+    "checks": [
+      {
+        "behavior": "无关字段更新不重写查询",
+        "assertion": "已有 JSON 查询参数时只增加本地计数，刷新后 replaceState 调用次数为零。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "T17 an unchanged query field does not write after an unrelated store update"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T19",
+    "title": "a plugin failure without reentry leaves no partially initialized state",
+    "checks": [
+      {
+        "behavior": "普通插件失败清理状态",
+        "assertion": "插件首次写入 7 后抛出指定异常，重试时字段回到初值 0。",
+        "project": "unit",
+        "file": "packages/router/__tests__/correctness-r6-services.spec.ts",
+        "fullName": "T19 a plugin failure without reentry leaves no partially initialized state"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:T20",
+    "title": "a single top-level replacement preserves shared subobjects inside it",
+    "checks": [
+      {
+        "behavior": "单个替换值内部共享",
+        "assertion": "pair.a 与 pair.b 全等，并与已确认脱离原对象的 x 共用副本。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "round 6 T13/T20 shares replacement values only within one deep patch"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:X01",
+    "title": "an aborted history jump across a querySync push restores the committed detail entry",
+    "checks": [
+      {
+        "behavior": "拒绝跨 Store 查询条目的后退",
+        "assertion": "回退两步被拒后从位置 0 恢复到 2，地址和路由均为 /details，页码为 1。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-query-history.spec.ts",
+        "fullName": "X01 an aborted history jump across a querySync push restores the committed detail entry"
+      },
+      {
+        "behavior": "拒绝跨 Store 查询条目的后退的浏览器验证",
+        "assertion": "Chromium 中 go(-2) 被拒后恢复详情页和页码 3，再放行回到首页并前进到页码 2。",
+        "project": "e2e",
+        "file": "packages/rue/__tests__/e2e/correctness-history.spec.ts",
+        "fullName": "X01–03 store query push then history.go(-2) with deny"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:X02",
+    "title": "the same jump across a router-created query entry rolls back to detail",
+    "checks": [
+      {
+        "behavior": "拒绝跨 Router 查询条目的后退",
+        "assertion": "改用路由写中间项，两个 pop 依次到根路径和详情页，最终页码为 1。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-query-history.spec.ts",
+        "fullName": "X02 the same jump across a router-created query entry rolls back to detail"
+      },
+      {
+        "behavior": "拒绝跨 Router 查询条目的后退的浏览器验证",
+        "assertion": "Chromium 中 go(-2) 被拒后恢复详情页和页码 3，再放行回到首页并前进到页码 2。",
+        "project": "e2e",
+        "file": "packages/rue/__tests__/e2e/correctness-history.spec.ts",
+        "fullName": "X01–03 router query push then history.go(-2) with deny"
+      }
+    ]
+  },
+  {
+    "source": "r6:main:X03",
+    "title": "an allowed history jump across a querySync push arrives at the requested page",
+    "checks": [
+      {
+        "behavior": "允许跨 Store 查询条目的后退",
+        "assertion": "只触发一次 pop 到位置 0，地址和路由回到根路径，页码为 1。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-query-history.spec.ts",
+        "fullName": "X03 an allowed history jump across a querySync push arrives at the requested page"
+      },
+      {
+        "behavior": "允许跨 Store 查询条目的后退的浏览器验证",
+        "assertion": "Chromium 中 go(-2) 后位置为 0、首页页码为 1，再前进到查询条目的页码 2。",
+        "project": "e2e",
+        "file": "packages/rue/__tests__/e2e/correctness-history.spec.ts",
+        "fullName": "X01–03 store query push then history.go(-2) with allow"
+      }
+    ]
+  }
+]
