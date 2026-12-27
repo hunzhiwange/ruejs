@@ -1,0 +1,705 @@
+[
+  {
+    "source": "r3:main:C01",
+    "title": "a superseded resource cannot keep Suspense pending after the new response",
+    "checks": [
+      {
+        "behavior": "新请求完成即可解除 Suspense",
+        "assertion": "旧请求未完成时已显示 fresh，旧请求随后完成也不回退",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/resource-suspense-race.spec.ts",
+        "fullName": "createResource Suspense microtask race and pending dependency tracking retries suspended content before an obsolete request can resolve"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C02",
+    "title": "compiled JSX updates a keyed row after an in-place useState leaf mutation",
+    "checks": [
+      {
+        "behavior": "useState 原地改叶子刷新 keyed 行",
+        "assertion": "原 li 文本从 first 变为 second",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round3-regressions.spec.tsx",
+        "fullName": "patches the same keyed node for leaf writes and row replacement"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C03",
+    "title": "useState aliases two object paths that must stay coherent after a write",
+    "checks": [
+      {
+        "behavior": "useState 共享对象的两个路径保持一致",
+        "assertion": "经未观察别名赋值，另一条路径的 DOM 从 0/0 变为 1/0，删除后为 /0",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/state-path-aliases.spec.ts",
+        "fullName": "updates compiled DOM through an unobserved alias for assignment, deletion and array mutation"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C04",
+    "title": "a delegated target inserted after a microtask runs its click handler once",
+    "checks": [
+      {
+        "behavior": "微任务后才插入的委托按钮只响应一次",
+        "assertion": "等待微任务再挂入根，首次派发仅调用一次原处理器",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegation-moved-nodes.spec.ts",
+        "fullName": "reads the current handler once per dispatch across late insertion and repeated moves"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C05",
+    "title": "a delegated target moved to a different container keeps its click handler",
+    "checks": [
+      {
+        "behavior": "委托目标跨容器移动后仍响应",
+        "assertion": "同一按钮往返四次，每次派发只增加一次新处理器调用",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegation-moved-nodes.spec.ts",
+        "fullName": "reads the current handler once per dispatch across late insertion and repeated moves"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C06",
+    "title": "spreading props and overriding one preserves source evaluation order and side effects",
+    "checks": [
+      {
+        "behavior": "展开属性再覆盖时保留表达式求值顺序和副作用",
+        "assertion": "展开函数和显式属性函数依次各运行一次，保留 id 且 title 为 late",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "evaluates spread props before the overriding JSX attribute exactly once"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C07",
+    "title": "a dynamic spread coexists with an explicit event prop without dispatching both",
+    "checks": [
+      {
+        "behavior": "动态展开和显式点击处理器共存时只执行后者",
+        "assertion": "展开存在和移除后各点击一次，显式回调共两次，展开回调零次",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "keeps only the explicit click handler when a dynamic spread loses its ref"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C08",
+    "title": "equivalent JSX spellings of class in a spread obey the later override when the spread disappears",
+    "checks": [
+      {
+        "behavior": "class 和 className 按后写优先并在展开撤销后恢复",
+        "assertion": "展开期间 class 保持 from-spread，移除后恢复最新的 b",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/spread-attributes.spec.ts",
+        "fullName": "spreadAttributes restores earlier base attributes and resolves class/className aliases in compiled spreads"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C09",
+    "title": "removing a spread ref clears the old callback",
+    "checks": [
+      {
+        "behavior": "移除动态展开中的 ref 释放旧回调",
+        "assertion": "同一回调先收到 button，移除后收到 null",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "keeps only the explicit click handler when a dynamic spread loses its ref"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C10",
+    "title": "static draggable=false must survive just like aria/data false",
+    "checks": [
+      {
+        "behavior": "静态 draggable、ARIA 和 data 的 false 不被删除",
+        "assertion": "三个 getAttribute 结果均为字符串 false",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "preserves static false attributes and normalizes nested class values"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C11",
+    "title": "a keyed reorder preserves the latest row click arguments and index",
+    "checks": [
+      {
+        "behavior": "按键重排后点击读取最新行和索引",
+        "assertion": "原按钮移动到第二位且保持焦点，点击记录 X 和索引 1",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keyed-list-same-reference.spec.ts",
+        "fullName": "refreshes a shallow keyed list after reorder"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C12",
+    "title": "compiled path-based child text remains current for an optional chain after splice",
+    "checks": [
+      {
+        "behavior": "splice 后可选链子文本跟随当前首行",
+        "assertion": "连续删除首行，b 的文本依次为 A、B、空串",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "refreshes optional child text and keyed length across useState splices"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C13",
+    "title": "compiled value props preserve falsy scalar values in inputs",
+    "checks": [
+      {
+        "behavior": "输入框保留假值标量",
+        "assertion": "直接读取两个 input.value，分别为字符串 0 和 false",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "writes zero and false as live input values"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C14",
+    "title": "direct compiled DOM uses the mapped event names",
+    "checks": [
+      {
+        "behavior": "编译后的事件属性映射到原生事件名",
+        "assertion": "后代依次派发 dblclick、focusin、gotpointercapture，父级按序各记录一次",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round3-regressions.spec.tsx",
+        "fullName": "preserves enumerated false and maps native events on descendants"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C15",
+    "title": "direct compiled DOM normalizes class arrays and objects",
+    "checks": [
+      {
+        "behavior": "编译 class 支持数组内嵌对象",
+        "assertion": "结果为 base active，排除值为假的 hidden",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "preserves static false attributes and normalizes nested class values"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C16",
+    "title": "a keyed row reads an accessor once per expression",
+    "checks": [
+      {
+        "behavior": "带键行文本每个表达式只读一次访问器",
+        "assertion": "DOM 显示 1 且 getter 计数为 1",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round3-regressions.spec.tsx",
+        "fullName": "reads an accessor once for keyed row text"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C17",
+    "title": "a Teleport destination change keeps the original button clickable",
+    "checks": [
+      {
+        "behavior": "Teleport 切换目标后原按钮保持可点击",
+        "assertion": "多次往返逐次核对节点身份与累计点击数",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegation-moved-nodes.spec.ts",
+        "fullName": "keeps the same compiled Teleport button interactive on each return trip"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C18",
+    "title": "a Suspense child becoming visible keeps one click per event",
+    "checks": [
+      {
+        "behavior": "Suspense 显示暂存子树后每次点击只处理一次",
+        "assertion": "等待 pending 切到 ready，再按点击次数核对计数",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegation-moved-nodes.spec.ts",
+        "fullName": "dispatches once after compiled Suspense commits its staged button"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C19",
+    "title": "triggerRef after mutating a shallow row refreshes keyed list text",
+    "checks": [
+      {
+        "behavior": "浅引用行原地修改后 triggerRef 刷新文本",
+        "assertion": "只改 first.name 并主动触发，原按钮文本更新为 X",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keyed-list-same-reference.spec.ts",
+        "fullName": "refreshes a shallow keyed list after edit"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C20",
+    "title": "a useState structural mutation updates the keyed list length",
+    "checks": [
+      {
+        "behavior": "useState 数组结构变化同步 keyed 行数",
+        "assertion": "两次 splice 后逐项核对实际 i 节点从两行减到一行再清空",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "refreshes optional child text and keyed length across useState splices"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C21",
+    "title": "a direct compiled ref binding treats ref.current as a DOM ref",
+    "checks": [
+      {
+        "behavior": "编译输入框支持 current 对象 ref",
+        "assertion": "挂载后 current 指向 input，释放后为 null",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledEventsAndRefs.spec.tsx",
+        "fullName": "compiled native events and refs executes real compiler output with latest handlers and root-owned ref cleanup"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C22",
+    "title": "direct compiled input defaultValue and defaultChecked set browser defaults",
+    "checks": [
+      {
+        "behavior": "defaultValue 和 defaultChecked 设置浏览器默认值",
+        "assertion": "编辑后执行表单 reset，文本恢复 reset 且复选框重新勾选",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round3-regressions.spec.tsx",
+        "fullName": "sets live and reset values for direct compiled input attributes"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C23",
+    "title": "a changing JSX ref detaches the old callback and attaches the current node to the new one",
+    "checks": [
+      {
+        "behavior": "更换 JSX ref 回调先解绑再传入当前节点",
+        "assertion": "旧回调收到 input 和 null，新回调只收到原 input",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round3-regressions.spec.tsx",
+        "fullName": "hands the mounted input to the replacement callback"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C24",
+    "title": "a child prop update preserves ref callback transfer",
+    "checks": [
+      {
+        "behavior": "子组件属性更新时转交 ref",
+        "assertion": "回调未变时不重复绑定，更换后旧回调收到 null，新回调收到原节点",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-ref-transfer.spec.ts",
+        "fullName": "transfers a compiled child ref prop without replacing the input"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C25",
+    "title": "ref without a cleanup function receives null on unmount",
+    "checks": [
+      {
+        "behavior": "无清理返回值的回调 ref 卸载时收到 null",
+        "assertion": "重复释放后调用序列仍只有 button、null",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiledEventsAndRefs.spec.tsx",
+        "fullName": "compiled native events and refs executes real compiler output with latest handlers and root-owned ref cleanup"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C26",
+    "title": "assigning a new row object through its useState index refreshes the row",
+    "checks": [
+      {
+        "behavior": "通过 useState 索引替换同键对象刷新行",
+        "assertion": "替换后 li 身份保持且显示 third",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round3-regressions.spec.tsx",
+        "fullName": "patches the same keyed node for leaf writes and row replacement"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C27",
+    "title": "after a shallow ref trigger the keyed row patch reads the same object again",
+    "checks": [
+      {
+        "behavior": "浅引用触发后补丁重读同一对象",
+        "assertion": "原地改名并追加第二行，原按钮保持身份且列表为 XB，点击读到 X",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keyed-list-same-reference.spec.ts",
+        "fullName": "refreshes a shallow keyed list after append"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:C28",
+    "title": "direct callback refs honor the cleanup returned from a callback on unmount",
+    "checks": [
+      {
+        "behavior": "直接回调 ref 卸载优先使用返回的清理函数",
+        "assertion": "挂载只传入 input 一次，卸载执行一次 cleanup，不再回调 null",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "prefers returned cleanup over null for a direct compiled callback ref"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R01",
+    "title": "public signal works with public watchPath",
+    "checks": [
+      {
+        "behavior": "公开 signal 路径监听由 watchPath 迁至 watch getter",
+        "assertion": "watch 读取 getPath，整值替换收到 2，释放后不收到 3",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-signal-path.spec.ts",
+        "fullName": "watches a public signal across root replacement and stops on dispose"
+      },
+      {
+        "behavior": "公开 watchPath 已移除",
+        "assertion": "公开模块及其 keyof 均排除 watchPath，现行 watch 接受路径 getter",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "exposes getter watch in place of watchPath and watchFn"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R02",
+    "title": "a length write invalidates a cached computed reading a deleted index",
+    "checks": [
+      {
+        "behavior": "缩短 length 使被删除索引的计算缓存失效",
+        "assertion": "索引与子路径从已有值变成 undefined，兄弟缓存不重算",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.path-trie.spec.ts",
+        "fullName": "path structure with default equality invalidates deleted indices and their children once while keeping siblings cached"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R03",
+    "title": "creating a missing ancestor invalidates its cached existence check",
+    "checks": [
+      {
+        "behavior": "创建缺失祖先使存在性缓存失效",
+        "assertion": "写入 profile.contact.name 后 profile 存在性由假转真",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.path-trie.spec.ts",
+        "fullName": "path structure with default equality tracks newly created ancestors and distinguishes missing keys from own undefined"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R04",
+    "title": "updatePath preserves the original value when an updater throws",
+    "checks": [
+      {
+        "behavior": "updatePath 更新函数抛错时保留原值",
+        "assertion": "捕获同一异常对象，n 仍为 4，订阅只执行初次",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.path-trie.spec.ts",
+        "fullName": "path structure with default equality preserves the original updater error and leaves failed writes unpublished"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R05",
+    "title": "a readonly computed cannot change its own cached result via a path write",
+    "checks": [
+      {
+        "behavior": "只读 computed 禁止路径写入污染缓存",
+        "assertion": "两类 computed 的类型和实例均无 setPath 等深写方法，getPath 仍读取 1",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "exposes path reads and omits deep writes on both computed variants"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R06",
+    "title": "a computed path watch reruns after replacing its source",
+    "checks": [
+      {
+        "behavior": "计算路径随源替换更新，旧 watchPath 改用 watch getter",
+        "assertion": "公开 computed.getPath 交给 watch 后仅收到新值 2，类型和实例入口不再导出 watchPath",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "exposes getter watch in place of watchPath and watchFn"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R07",
+    "title": "customRef.update uses the value supplied by the custom getter",
+    "checks": [
+      {
+        "behavior": "customRef.update 读取自定义 getter 当前值",
+        "assertion": "setter 只收到一次 2，工厂主动通知后观察到新旧值 2 和 1",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/derived-path-ref.spec.ts",
+        "fullName": "updates from the custom getter and leaves notification to the factory"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R08",
+    "title": "watch supplies cleanup to a rest parameter callback",
+    "checks": [
+      {
+        "behavior": "剩余参数回调可注册 watch 清理",
+        "assertion": "通过 args[2] 注册，释放时 rest 清理恰好一次",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/watch-effect-contract.spec.ts",
+        "fullName": "passes cleanup to rest and default parameters and accepts returned cleanup"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R09",
+    "title": "once + immediate must not fire twice after a self-write",
+    "checks": [
+      {
+        "behavior": "立即执行的 once 监听自写不重入",
+        "assertion": "回调自增源后记录仍为单次 0",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/watch-effect-contract.spec.ts",
+        "fullName": "runs an immediate once watcher only once after a self-write"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R10",
+    "title": "watchEffect supplies an onCleanup registrar",
+    "checks": [
+      {
+        "behavior": "watchEffect 提供清理注册函数",
+        "assertion": "重跑前和释放时分别执行 clean0、clean1，并核对返回清理顺序",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/watch-effect-contract.spec.ts",
+        "fullName": "cleans each tracked run in order on dispose"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R11",
+    "title": "watchEffect respects post flush",
+    "checks": [
+      {
+        "behavior": "watchEffect 遵循 post 时机",
+        "assertion": "连续写入后同步仅见 0，nextTick 后见 2，释放取消待执行项",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/watch-effect-contract.spec.ts",
+        "fullName": "coalesces post runs and cancels a pending run on disposal"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R12",
+    "title": "watchFn deep tracks a nested ref just like watch(getter)",
+    "checks": [
+      {
+        "behavior": "watchFn 深监听迁至公开 watch 的 getter 形式",
+        "assertion": "deep 为真时嵌套 ref 更新触发一次，快照保留 1，新值为 2",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/watch-depth-boundaries.spec.ts",
+        "fullName": "watch deep snapshots tracks nested refs and preserves enumerable symbol values"
+      },
+      {
+        "behavior": "公开 watchFn 已移除",
+        "assertion": "公开模块运行时和 keyof 均无 watchFn，watch 接受函数源",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "exposes getter watch in place of watchPath and watchFn"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R13",
+    "title": "deep:1 observes top level refs but ignores child refs",
+    "checks": [
+      {
+        "behavior": "深度一仅追踪顶层 ref",
+        "assertion": "改子层时零回调，改顶层后一次",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "tracks only top-level refs at depth one"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R14",
+    "title": "deep watch bounds traversal of a ref that returns itself",
+    "checks": [
+      {
+        "behavior": "深监听遇到自返 ref 有限终止",
+        "assertion": "每次快照只调用一次自引用 customRef 的 getter",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/watch-depth-boundaries.spec.ts",
+        "fullName": "watch deep snapshots reads a self-referential customRef only once per snapshot"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R15",
+    "title": "watch does not lose the old snapshot on a nested symbol key",
+    "checks": [
+      {
+        "behavior": "深监听保留符号键上的旧快照",
+        "assertion": "按同一 Symbol 读取旧值 1 和新 ref 值 2",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/watch-depth-boundaries.spec.ts",
+        "fullName": "watch deep snapshots tracks nested refs and preserves enumerable symbol values"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R16",
+    "title": "watch a computed source never emits a fake undefined when the getter fails",
+    "checks": [
+      {
+        "behavior": "监听 computed 时求值失败不得伪造 undefined",
+        "assertion": "写入负值抛出原错误且回调静默，恢复后仅收到 2 和旧值 1",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "never emits undefined while a watched computed getter fails"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R17",
+    "title": "assigning an explicit undefined fills a sparse index",
+    "checks": [
+      {
+        "behavior": "显式写 undefined 填充稀疏数组孔位",
+        "assertion": "索引 0 成为自有属性，重复赋值不再通知",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.path-trie.spec.ts",
+        "fullName": "path structure with default equality tracks newly created ancestors and distinguishes missing keys from own undefined"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:R18",
+    "title": "numeric deep must not read properties below the traversal limit",
+    "checks": [
+      {
+        "behavior": "数字深度不得读取边界下的属性",
+        "assertion": "深度一替换子对象按身份触发，子访问器始终零调用",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/watch-depth-boundaries.spec.ts",
+        "fullName": "watch deep snapshots compares child identity at depth one without evaluating child accessors"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:B01",
+    "title": "throwing scalar sibling should not skip the next subscriber",
+    "checks": [
+      {
+        "behavior": "标量订阅抛错仍通知存活的兄弟",
+        "assertion": "错误向外传播，兄弟依次收到 0、1、2，已释放者只见 0",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-delivery-disposal.spec.ts",
+        "fullName": "delivers to live siblings before reporting subscriber errors"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:B02",
+    "title": "throwing kernel effect still propagates the signal to scalar text",
+    "checks": [
+      {
+        "behavior": "内核 effect 抛错仍刷新标量文本",
+        "assertion": "公开信号整值写入抛错后文本已为 1，下一次正常变为 2",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "kernel and scalar notification bridge updates scalar text after a throwing kernel effect (public root)"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:B03",
+    "title": "scalar teardown releases later subscriptions and removes DOM when an earlier cleanup throws",
+    "checks": [
+      {
+        "behavior": "早期清理抛错仍释放其余订阅并移除 DOM",
+        "assertion": "释放抛出原错，容器为空，后续写入不再改变原文本",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-delivery-disposal.spec.ts",
+        "fullName": "finishes teardown and removes the node when a cleanup throws"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:B04",
+    "title": "a scalar effect does not subscribe inside untrack",
+    "checks": [
+      {
+        "behavior": "标量 effect 不订阅 untrack 内部读取",
+        "assertion": "写入跳过的源不重跑，正常源写入后记录仅有 0、1",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "kernel and scalar notification bridge restores scalar tracking across nested and throwing untrack calls"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:B05",
+    "title": "a scalar effect cannot synchronously reenter its own initial callback",
+    "checks": [
+      {
+        "behavior": "标量 effect 首次执行自写不重入",
+        "assertion": "最大调用深度为一，写者只见 0 和外部写入的 4",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-delivery-disposal.spec.ts",
+        "fullName": "delivers nested writes to siblings without reentering the writer"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:B06",
+    "title": "disposing a public signal stops subsequent writes from notifying scalar observers",
+    "checks": [
+      {
+        "behavior": "释放公开 signal 后不再通知标量订阅",
+        "assertion": "释放前读到 1 和 2，释放后写 3 不追加记录",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r3-runtime.spec.ts",
+        "fullName": "silences scalar subscribers after public signal disposal"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:B07",
+    "title": "one throwing scalar subscriber cannot starve a sibling computed chain",
+    "checks": [
+      {
+        "behavior": "标量订阅抛错不阻断兄弟计算链",
+        "assertion": "异常轮兄弟已从 5 更新到 6，下一轮继续到 7",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "kernel and scalar notification bridge flushes sibling computed readers after a scalar subscriber throws"
+      }
+    ]
+  }
+]
