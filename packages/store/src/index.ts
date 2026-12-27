@@ -976,6 +976,7 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
     })
 
     if (changed) {
+      const from = buildRelativeUrl(currentUrl)
       currentUrl.search = params.toString() ? `?${params.toString()}` : ''
       const nextHref = buildRelativeUrl(currentUrl)
 
@@ -985,16 +986,33 @@ export const createQuerySync = (options: QuerySyncPluginOptions): StorePlugin =>
       } else {
         browser.history.replaceState(browser.history.state, '', nextHref)
       }
+      if (
+        typeof browser.CustomEvent === 'function' &&
+        typeof browser.dispatchEvent === 'function'
+      ) {
+        browser.dispatchEvent(
+          new browser.CustomEvent('rue:history-change', {
+            detail: {
+              source: 'querySync',
+              method: shouldPush ? 'push' : 'replace',
+              from,
+              to: nextHref,
+            },
+          }),
+        )
+      }
     }
 
     scheduleFlush()
-
-    if (!changed) {
-      return
-    }
   }
 
-  const handlePopState = () => {
+  const handlePopState = (event: Event) => {
+    // 查询写入只通知历史实现，回灌会覆盖本应用或其他应用仍在防抖的值。
+    if (
+      event.type === 'rue:history-change' &&
+      (event as CustomEvent).detail?.source === 'querySync'
+    )
+      return
     // 浏览器前进/后退时，以 URL 为准回灌所有绑定 store。
     clearScheduledFlush()
     activeBindings.forEach(binding => {

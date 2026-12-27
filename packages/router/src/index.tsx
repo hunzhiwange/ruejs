@@ -218,6 +218,8 @@ export type Router = {
 
 /** 历史变更的附加元信息，用于 popstate 回滚时还原历史槽位。 */
 export type HistoryChangeMeta = {
+  /** 查询已写入地址栏，只同步历史条目，不重新导航。 */
+  querySync?: boolean
   /** 本次 popstate 相对上一已知位置的步进差值（如后退一步为 -1）。 */
   delta?: number
 }
@@ -861,7 +863,23 @@ export const createWebHistory = () => {
   const notify = (source: NavigationLifecycleType, meta?: HistoryChangeMeta) => {
     listeners.forEach(listener => listener(source, meta))
   }
+  let currentHref = loc()
+  const onQueryChange = (event: CustomEvent) => {
+    const detail = event.detail
+    if (detail?.source !== 'querySync' || detail.from !== currentHref || detail.to !== loc()) return
+    const { method, to } = detail
+    if (method !== 'push' && method !== 'replace') return
+    // 多个 Web History 可能同时监听，同一条目只需补写一次位置。
+    const position = currentPosition + (method === 'push' ? 1 : 0)
+    if (readHistoryPosition(g.history.state) !== position) {
+      g.history.replaceState(withHistoryPosition(g.history.state, position), '', to)
+    }
+    currentPosition = position
+    currentHref = to
+    notify(method, { querySync: true })
+  }
   const onPopState = () => {
+    currentHref = loc()
     const nextPosition = readHistoryPosition(g?.history?.state)
     if (suppressedPopCount > 0) {
       suppressedPopCount -= 1
@@ -886,19 +904,23 @@ export const createWebHistory = () => {
   const detachWindowListener = () => {
     if (listeningToWindow && g && g.removeEventListener) {
       g.removeEventListener('popstate', onPopState)
+      if (listeners.size) g.removeEventListener('rue:history-change', onQueryChange)
       listeningToWindow = false
     }
   }
   attachWindowListener()
   const listen = (cb: HistoryListener) => {
     attachWindowListener()
+    currentHref = loc()
     const pos = readHistoryPosition(g?.history?.state)
     if (pos !== undefined) {
       currentPosition = pos
     }
+    if (!listeners.size) g.addEventListener?.('rue:history-change', onQueryChange)
     listeners.add(cb)
     return () => {
       listeners.delete(cb)
+      if (!listeners.size) g.removeEventListener?.('rue:history-change', onQueryChange)
     }
   }
   return {
@@ -907,12 +929,15 @@ export const createWebHistory = () => {
       const next = normalize(p)
       if (isSameRouteHref(next, loc())) return
       const nextPosition = currentPosition + 1
-      currentPosition = nextPosition
       if (g && g.history && typeof g.history.pushState === 'function') {
         g.history.pushState(withHistoryPosition(null, nextPosition), '', next)
+        currentPosition = nextPosition
+        currentHref = loc()
         notifyHistoryChange()
       } else if (g && g.location) {
         g.location.pathname = next
+        currentPosition = nextPosition
+        currentHref = loc()
       }
       notify('push')
     },
@@ -921,9 +946,11 @@ export const createWebHistory = () => {
       if (isSameRouteHref(next, loc())) return
       if (g && g.history && typeof g.history.replaceState === 'function') {
         g.history.replaceState(withHistoryPosition(g.history.state, currentPosition), '', next)
+        currentHref = loc()
         notifyHistoryChange()
       } else if (g && g.location && typeof g.location.replace === 'function') {
         g.location.replace(next)
+        currentHref = loc()
       }
       notify('replace')
     },
@@ -1699,6 +1726,12 @@ export const createRouter = (options: RouterOptions): Router => {
     }
     const rawLocation = options.history.location()
     const rawHref = normalizeRouteLocationHref(rawLocation)
+
+    if (meta?.querySync && (source === 'push' || source === 'replace')) {
+      scrollManager.commitQuery(source, rawHref)
+      committedHistoryHref = rawHref
+      return
+    }
 
     if (pendingNavigation && isSameRouteHref(rawHref, pendingNavigation.href)) {
       const pending = pendingNavigation

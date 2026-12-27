@@ -180,6 +180,52 @@ describe('store query sync plugin', () => {
     expect(store.tags).toEqual(['cyan', 'magenta'])
   })
 
+  it('reports query writes without resetting pending fields in either app', async () => {
+    vi.useFakeTimers()
+    history.replaceState({ custom: 42 }, '', '/')
+    const mount = (key: string) => {
+      const root = createTestRoot()
+      root.use(
+        createQuerySync({
+          stores: {
+            filter: {
+              page: { parser: parseAsInteger.withDefault(1), history: 'push' },
+              [key]: {
+                path: 'query',
+                parser: parseAsString.withDefault(''),
+                limitUrlUpdates: debounce(300),
+              },
+            },
+          },
+        }),
+      )
+      return defineStore('filter', { state: () => ({ page: 1, query: '' }) })(root)
+    }
+    const first = mount('a')
+    const second = mount('b')
+    const changes: unknown[] = []
+    const record = (event: Event) => changes.push((event as CustomEvent).detail)
+    window.addEventListener('rue:history-change', record)
+    try {
+      first.query = 'one'
+      second.query = 'two'
+      first.page = 2
+      await flushFakeTimers()
+      expect(changes).toEqual([{ source: 'querySync', method: 'push', from: '/', to: '/?page=2' }])
+      expect([first.query, second.query, second.page]).toEqual(['one', 'two', 1])
+      vi.advanceTimersByTime(300)
+      await flushFakeTimers()
+      expect(Object.fromEntries(readSearch())).toEqual({ page: '2', a: 'one', b: 'two' })
+      expect(changes).toHaveLength(3)
+      expect(changes[2]).toMatchObject({ method: 'replace', to: '/' + location.search })
+      expect(history.state).toEqual({ custom: 42 })
+      window.dispatchEvent(new Event('rue:history-change'))
+      expect(second.page).toBe(2)
+    } finally {
+      window.removeEventListener('rue:history-change', record)
+    }
+  })
+
   it('debounces high-frequency query updates while keeping local state immediate', async () => {
     vi.useFakeTimers()
     resetUrl('/?q=alpha')

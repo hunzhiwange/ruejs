@@ -134,6 +134,11 @@ export const createRouterScrollManager = (
       entries.set(current.position, current)
       lastPosition = Math.max(lastPosition, current.position)
     },
+    // 查询写入已生效，直接保存离开条目的滚动位置，不触发页面滚动。
+    commitQuery(method: 'push' | 'replace', href: string) {
+      this.move(method, href)
+      this.commit()
+    },
     isCommitted: () => current === committed,
     deltaFromCommit: () => current.position - committed.position,
     rollback() {
