@@ -1,0 +1,427 @@
+[
+  {
+    "source": "r4:supplement:V01",
+    "title": "a shorter transition property cannot terminate the longer one",
+    "checks": [
+      {
+        "behavior": "短过渡不能提前结束长过渡（jsdom）",
+        "assertion": "70ms 的 opacity 重复结束及子节点事件均不完成，600ms 的 transform 结束后仅完成一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting waits for each transitioned property and ignores repeated and descendant events"
+      },
+      {
+        "behavior": "短过渡不能提前结束长过渡（Chromium 计算样式与受控时钟）",
+        "assertion": "派发 opacity 事件后仍等待 transform，第二个事件到达即完成。",
+        "project": "e2e",
+        "file": "packages/rue/__tests__/e2e/correctness-r4-components.spec.ts",
+        "fullName": "uses computed CSS intervals and native end event types in Chromium"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V02",
+    "title": "CSS animation fallback respects a finite iteration count",
+    "checks": [
+      {
+        "behavior": "动画超时计入有限重复次数（jsdom）",
+        "assertion": "140ms 重复四轮，与无限动画并存，609ms 时尚未完成。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting cycles animation timings and waits for finite iterations alongside an infinite animation"
+      },
+      {
+        "behavior": "动画超时计入有限重复次数（Chromium 计算样式与受控时钟）",
+        "assertion": "不发送结束事件，100ms 四轮加缓冲，449ms 未完成，450ms 自动完成。",
+        "project": "e2e",
+        "file": "packages/rue/__tests__/e2e/correctness-r4-components.spec.ts",
+        "fullName": "uses computed CSS intervals and native end event types in Chromium"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V03",
+    "title": "a single CSS animation end completes the phase",
+    "checks": [
+      {
+        "behavior": "单动画收到结束事件即完成（jsdom）",
+        "assertion": "派发 zoom 结束事件后立即完成，清空定时器不再回调。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting finishes once on a single animation end"
+      },
+      {
+        "behavior": "单动画收到结束事件即完成（Chromium 计算样式与受控时钟）",
+        "assertion": "zoom 的 AnimationEvent 在超时前完成阶段，推进时钟后没有重复记录。",
+        "project": "e2e",
+        "file": "packages/rue/__tests__/e2e/correctness-r4-components.spec.ts",
+        "fullName": "uses computed CSS intervals and native end event types in Chromium"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V04",
+    "title": "hydrated in-out waits for the explicit enter completion before starting leave",
+    "checks": [
+      {
+        "behavior": "水合 in-out 等待显式进入完成",
+        "assertion": "两节点并存期间只有 enter，完成后依次 afterEnter、leave，最终只保留 B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-transition-modes.spec.ts",
+        "fullName": "starts an in-out leave only after the new branch finishes entering"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V05",
+    "title": "hydrated out-in waits for leave completion",
+    "checks": [
+      {
+        "behavior": "水合 out-in 先退出再挂载",
+        "assertion": "退出期间仅显示 A，afterLeave 后才进入 B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-transition-modes.spec.ts",
+        "fullName": "mounts an out-in branch after the outgoing range has been released"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V06",
+    "title": "rapid hydrated branch changes must not leave a cancelled outgoing node behind",
+    "checks": [
+      {
+        "behavior": "水合快速往返取消旧分支",
+        "assertion": "A 切到 B 再切回 A，迟到完成不新增事件，最终仅显示 A，卸载时两代 A 与 B 各释放一次。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-transition-modes.spec.ts",
+        "fullName": "releases superseded default ranges exactly once"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V07",
+    "title": "unmount cancels a pending enter even while a leave is active",
+    "checks": [
+      {
+        "behavior": "卸载取消并行进出阶段",
+        "assertion": "卸载后调用两个完成函数，只记录 enter、leave 和各自取消，两个分支均释放。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-transition-modes.spec.ts",
+        "fullName": "cancels overlapping phases before late completions can deliver success"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V08",
+    "title": "a deactivated hydrated KeepAlive must park its Teleport",
+    "checks": [
+      {
+        "behavior": "缓存停用时移走水合 Teleport",
+        "assertion": "停用后原目标无子节点，切换目标仍为空，激活后新目标接收原按钮。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-cache-teleport.spec.ts",
+        "fullName": "parks the complete range and restores the original button using the latest props"
+      },
+      {
+        "behavior": "浏览器中缓存停用与恢复",
+        "assertion": "停用显示 closed，目标清空且按钮断开，激活复用原按钮，卸载再次清空。",
+        "project": "e2e",
+        "file": "packages/rue/__tests__/e2e/correctness-r4-components.spec.ts",
+        "fullName": "parks a hydrated Teleport and restores the same button in Chromium"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V09",
+    "title": "defer permits an unresolved target without failing hydration",
+    "checks": [
+      {
+        "behavior": "defer 允许水合目标缺失",
+        "assertion": "未插入 aside 时 ready 仍正常完成，原位置没有遗留按钮。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-cache-teleport.spec.ts",
+        "fullName": "resolves a deferred target after mount (missing)"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V10",
+    "title": "cached children receive deactivation before final hydrated root unmount",
+    "checks": [
+      {
+        "behavior": "缓存子项卸载前先停用",
+        "assertion": "切换和卸载记录 a+、a-、b+、b-、a!、b!，已停用项不会重复停用。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-cache-teleport.spec.ts",
+        "fullName": "deactivates only the active nested branch before final unmount"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V11",
+    "title": "hydrated KeepAlive prunes an inactive entry as soon as include excludes it",
+    "checks": [
+      {
+        "behavior": "include 排除时淘汰离线缓存",
+        "assertion": "排除 A 后当前 B 身份不变，重新允许 A 后得到初值输入框且身份已变。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-cache-teleport.spec.ts",
+        "fullName": "evicts the offline input when include changes"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V12",
+    "title": "keeping a hydrated branch cached retains the input identity",
+    "checks": [
+      {
+        "behavior": "缓存重新激活保留输入框",
+        "assertion": "同一测试在修改 include 之前切走再返回，原输入框与手动编辑值 edit 均保留。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-cache-teleport.spec.ts",
+        "fullName": "evicts the offline input when include changes"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V13",
+    "title": "hydrated Suspense does not resolve until nested async setup finishes",
+    "checks": [
+      {
+        "behavior": "水合 Suspense 等待深层异步初始化",
+        "assertion": "外层完成后仍只有 pending，深层完成才 resolve，全程保留服务端按钮。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-suspense-dependencies.spec.ts",
+        "fullName": "preserves the server node while both levels of async setup complete"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V14",
+    "title": "hydrated Suspense tracks async components introduced after first commit",
+    "checks": [
+      {
+        "behavior": "已解析的水合边界跟踪后加异步子项",
+        "assertion": "插入 Deep 后第 99ms 只见前缀，第 100ms 显示回退，释放后 ready 对应完整内容。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-suspense-dependencies.spec.ts",
+        "fullName": "delays fallback on an already resolved boundary"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V15",
+    "title": "a nested hydrated Suspense is independent by default",
+    "checks": [
+      {
+        "behavior": "嵌套水合 Suspense 默认独立",
+        "assertion": "省略 suspensible 时，异步子项释放前和 ready 后都只有内层 pending。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-components.spec.ts",
+        "fullName": "keeps nested hydrated Suspense independent when suspensible is omitted"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V16",
+    "title": "suspensible explicitly propagates pending to a parent boundary",
+    "checks": [
+      {
+        "behavior": "嵌套水合 Suspense 的 suspensible=true",
+        "assertion": "内外两层均收到 pending。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-suspense-dependencies.spec.ts",
+        "fullName": "propagates nested pending only with suspensible (true)"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V17",
+    "title": "a new Suspense created after successful claim shows its fallback while waiting",
+    "checks": [
+      {
+        "behavior": "首次认领后新增异步边界",
+        "assertion": "外层释放前后都只显示 waiting，深层释放后展示 prefixready 并 resolve。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-suspense-dependencies.spec.ts",
+        "fullName": "shows only fallback for a new boundary and waits for its late dependency"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:V18",
+    "title": "hydrated Teleport observes a target appended in the current mount turn with defer",
+    "checks": [
+      {
+        "behavior": "defer 查找同轮追加的目标",
+        "assertion": "水合调用后、ready 前追加 aside，原按钮移入该目标，源位置清空。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-cache-teleport.spec.ts",
+        "fullName": "resolves a deferred target after mount (late)"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E01",
+    "title": "upgrading a previously created element accepts the props property already supplied",
+    "checks": [
+      {
+        "behavior": "升级接管注册前写入的 props",
+        "assertion": "early 覆盖同名 attribute，再赋值后显示 later，布尔类型保留。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-move-and-styles.spec.ts",
+        "fullName": "custom element initial props adopts props written before registration and accepts later assignments"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E02",
+    "title": "attribute writes from onMounted are visible to custom element props",
+    "checks": [
+      {
+        "behavior": "挂载钩子修改宿主属性",
+        "assertion": "onMounted 将 initial 改为 mounted，影子树同步显示，后续写入也生效。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-move-and-styles.spec.ts",
+        "fullName": "custom element initial props observes mount-time and later host writes with shadowRoot=true"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E03",
+    "title": "removing a spread props bag releases old custom element values",
+    "checks": [
+      {
+        "behavior": "撤销展开的 props 包",
+        "assertion": "删除两层展开后恢复宿主 attribute、property 和 class，包独有字段消失。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-context-state.spec.tsx",
+        "fullName": "custom element host context isolation and lossless prop updates restores host inputs when a spread props bag is withdrawn"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E04",
+    "title": "clearing the props property directly releases old values",
+    "checks": [
+      {
+        "behavior": "直接清空 props",
+        "assertion": "重新应用包后直接赋空对象，恢复 fallback、property、host，旧 ok 变为 undefined。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-context-state.spec.tsx",
+        "fullName": "custom element host context isolation and lossless prop updates restores host inputs when a spread props bag is withdrawn"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E05",
+    "title": "a false value in the props object stays boolean",
+    "checks": [
+      {
+        "behavior": "props 中的 false 保持布尔值",
+        "assertion": "组件严格比较 enabled === false，升级和更新后均命中布尔分支。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-components.spec.ts",
+        "fullName": "observes label and spread class changes after upgrading a connected host"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E06",
+    "title": "a spread ref cleanup is used instead of ref(null) on disposal",
+    "checks": [
+      {
+        "behavior": "原生展开 ref 卸载（cleanup=true）",
+        "assertion": "释放两次只运行一次返回的清理函数，不额外传 null。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-components.spec.ts",
+        "fullName": "releases a spread ref once on disposal (cleanup=true)"
+      },
+      {
+        "behavior": "原生展开 ref 卸载（cleanup=false）",
+        "assertion": "未返回清理函数时第二次回调收到 null，重复释放无额外调用。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-components.spec.ts",
+        "fullName": "releases a spread ref once on disposal (cleanup=false)"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E07",
+    "title": "swapping a spread ref detaches the old subscription via its returned cleanup",
+    "checks": [
+      {
+        "behavior": "替换展开 ref 先清理旧绑定",
+        "assertion": "回调序列为原节点、cleanup、原节点，卸载仅新绑定收到 null。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/spread-attributes.spec.ts",
+        "fullName": "spreadAttributes tracks spread attributes independently of ref callbacks and their cleanups"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E08",
+    "title": "native spread ref callbacks cannot accidentally subscribe the spread expression",
+    "checks": [
+      {
+        "behavior": "展开表达式不订阅 ref 内的读取",
+        "assertion": "修改回调读取的 noise 后 getter 仍只执行一次，清理读取也不引入订阅。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/spread-attributes.spec.ts",
+        "fullName": "spreadAttributes tracks spread attributes independently of ref callbacks and their cleanups"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E09",
+    "title": "removing a spread input name drops the attribute rather than leaving an empty name",
+    "checks": [
+      {
+        "behavior": "撤销输入框展开的 name",
+        "assertion": "去掉 name 键后 hasAttribute 为 false，排除残留空字符串。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/spread-attributes.spec.ts",
+        "fullName": "spreadAttributes tracks spread attributes independently of ref callbacks and their cleanups"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E10",
+    "title": "changing a spread class must not force unrelated ref handoff",
+    "checks": [
+      {
+        "behavior": "只修改展开 class 不交接 ref",
+        "assertion": "className 更新到 1 后回调仍仅有首次绑定。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/spread-attributes.spec.ts",
+        "fullName": "spreadAttributes tracks spread attributes independently of ref callbacks and their cleanups"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E11",
+    "title": "an upgraded host starts observing label updates made after connection",
+    "checks": [
+      {
+        "behavior": "已连接宿主升级后继续观察 label",
+        "assertion": "升级后修改 label，同一影子树节点从 before 更新到 after。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-components.spec.ts",
+        "fullName": "observes label and spread class changes after upgrading a connected host"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:E12",
+    "title": "updating a class prop on a custom element still updates its attribute",
+    "checks": [
+      {
+        "behavior": "自定义元素更新展开 class",
+        "assertion": "宿主的 class 特性由 first 变为 second。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-components.spec.ts",
+        "fullName": "observes label and spread class changes after upgrading a connected host"
+      }
+    ]
+  }
+]
