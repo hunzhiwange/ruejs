@@ -209,8 +209,8 @@ export const _$claimList = <T>(
   context: ClaimContext,
   id: string,
   read: () => readonly T[],
-  row: (read: () => T, index: () => number) => ClaimPlan,
-  key: ((value: T, index: number) => unknown) | null,
+  row: (read: () => T, index: () => number, items: () => readonly T[]) => ClaimPlan,
+  key: ((value: T, index: number, items: readonly T[]) => unknown) | null,
 ) => {
   const range = openRange(context, id)
   const parent = getCurrentOwner()
@@ -218,15 +218,23 @@ export const _$claimList = <T>(
     range: Range
     owner: CompiledOwner
     value: ReturnType<typeof signal<T>>
+    items: ReturnType<typeof signal<readonly T[]>>
     index: ReturnType<typeof signal<number>>
   }
   let entries = new Map<unknown, Entry>()
   let initial = true
   effect(() => {
     const values = read()
-    const keys = values.map((value, index) => (key ? key(value, index) : index))
-    if (new Set(keys).size !== keys.length)
-      throw new Error(`Rue duplicate list key at ${range.context.path}`)
+    const rows = new Map<unknown, { value: T; index: number }>()
+    const length = values.length
+    for (let index = 0; index < length; index++) {
+      if (!(index in values)) continue
+      const value = values[index]
+      const identity = key ? key(value, index, values) : index
+      if (rows.has(identity))
+        throw new Error(`Rue duplicate list key at ${range.context.path}/${index}`)
+      rows.set(identity, { value, index })
+    }
     untrack(() => {
       const next = new Map<unknown, Entry>()
       const created: Entry[] = []
@@ -240,36 +248,39 @@ export const _$claimList = <T>(
         claim: initial && context.claim,
       }
       try {
-        values.forEach((value, index) => {
-          const identity = keys[index]
+        for (const [identity, { value, index }] of rows) {
           let entry = entries.get(identity)
           if (entry) {
             const existing = entry
             updates.push(() => {
               existing.value.set(value)
               existing.index.set(index)
+              existing.items.set(values)
             })
           } else {
             const rowMarker = listMarker(identity)
             const item = openRange(listContext, rowMarker)
             item.context.path = `${range.context.path}/${index}`
             let valueSignal!: ReturnType<typeof signal<T>>
+            let items!: Entry['items']
             let indexSignal!: ReturnType<typeof signal<number>>
             const owner = own(parent, () => {
               inheritActionPath(getCurrentOwner()!, actionRowPath(id, rowMarker, !!key))
               valueSignal = signal(value)
               indexSignal = signal(index)
+              items = signal(values)
               row(
                 () => valueSignal.get(),
                 () => indexSignal.get(),
+                () => items.get(),
               )(item.context)
               finish(item.context)
             })
-            entry = { range: item, owner, value: valueSignal, index: indexSignal }
+            entry = { range: item, owner, value: valueSignal, index: indexSignal, items }
             created.push(entry)
           }
           next.set(identity, entry)
-        })
+        }
         if (initial) finish(listContext)
       } catch (error) {
         for (const entry of created) {

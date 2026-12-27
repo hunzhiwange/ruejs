@@ -333,15 +333,17 @@ export const _$writeList = async <T>(
   writer: Writer,
   id: string,
   read: () => readonly T[],
-  row: (read: () => T, index: () => number) => ServerPlan,
-  key: ((value: T, index: number) => unknown) | null,
+  row: (read: () => T, index: () => number, items: () => readonly T[]) => ServerPlan,
+  key: ((value: T, index: number, items: readonly T[]) => unknown) | null,
 ) =>
   range(writer, id, async writer => {
     const values = runWithOwner(writer.owner, read)!
     const keys = new Set<unknown>()
-    for (let index = 0; index < values.length; index++) {
+    const length = values.length
+    for (let index = 0; index < length; index++) {
+      if (!(index in values)) continue
       const value = values[index]
-      const identity = key ? runWithOwner(writer.owner, () => key(value, index)) : index
+      const identity = key ? runWithOwner(writer.owner, () => key(value, index, values)) : index
       if (keys.has(identity)) throw new Error(`Rue duplicate list key at node ${id}/${index}`)
       keys.add(identity)
       const marker = listMarker(identity)
@@ -358,6 +360,7 @@ export const _$writeList = async <T>(
         row(
           () => value,
           () => index,
+          () => values,
         ),
       )
     }
