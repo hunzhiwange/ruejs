@@ -326,9 +326,34 @@ export const _$compiledStateDelete = (reference: CompiledStateReference): boolea
   }
   return result
 }
-export const _$compiledStateMutator = (reference: CompiledStateReference, method: string) => {
+type StateMutator = (...args: any[]) => any
+
+export function _$compiledStateMutator(
+  reference: CompiledStateReference | undefined,
+  method: string,
+): StateMutator
+export function _$compiledStateMutator(
+  reference: CompiledStateReference | undefined,
+  method: string,
+  optionalReceiver: boolean | undefined,
+  optionalMethod?: boolean,
+): StateMutator | undefined
+export function _$compiledStateMutator(
+  reference: CompiledStateReference | undefined,
+  method: string,
+  optionalReceiver?: boolean,
+  optionalMethod?: boolean,
+) {
+  // As with StateMember, false continues a chain, omission starts a new access.
+  // Emit mutator(ref, method, ...flags)?.(args) to skip argument evaluation.
+  if (reference === undefined) {
+    if (optionalReceiver !== undefined) return undefined
+    throw new TypeError('Cannot access a property of undefined')
+  }
   const target = reference.value
+  if (optionalReceiver && (target === null || target === undefined)) return undefined
   const fn = target[method]
+  if (optionalMethod && (fn === null || fn === undefined)) return undefined
   if (!Array.isArray(target) || fn !== (Array.prototype as any)[method]) {
     // Like other ordinary methods, the body can read any state through this.
     reference.state.trackPath([])
