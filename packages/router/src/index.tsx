@@ -1370,7 +1370,7 @@ export const createRouter = (options: RouterOptions): Router => {
     for (let i = 0; i < guards.length; i++) {
       let result: NavigationGuardResult
       try {
-        result = await untilDisposed(Promise.resolve(guards[i](to, from)))
+        result = await untilDisposed(Promise.resolve(untrack(() => guards[i](to, from))))
       } catch (error) {
         if (isStaleNavigation(requestId)) {
           return { kind: 'cancelled' }
@@ -1401,7 +1401,7 @@ export const createRouter = (options: RouterOptions): Router => {
 
       let result: NavigationGuardResult
       try {
-        result = await untilDisposed(Promise.resolve(record.beforeEnter(to, from)))
+        result = await untilDisposed(Promise.resolve(untrack(() => record.beforeEnter!(to, from))))
       } catch (error) {
         if (isStaleNavigation(requestId)) {
           return { kind: 'cancelled' }

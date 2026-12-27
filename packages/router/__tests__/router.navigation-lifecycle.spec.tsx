@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 
 import { onTestFinished, afterEach, describe, expect, it, vi } from 'vitest'
-import { type FC, setReactiveScheduling, watchEffect, nextTick, useApp } from '@rue-js/rue'
+import {
+  type FC,
+  effect,
+  signal,
+  setReactiveScheduling,
+  watchEffect,
+  nextTick,
+  useApp,
+} from '@rue-js/rue'
 
 import {
   NavigationFailureType,
@@ -530,4 +538,88 @@ it('restores the committed position when a failed write supersedes a pop', async
   router.back()
   await router.isReady()
   expect([history.location(), router.currentPath.get()]).toEqual(['/', '/'])
+})
+
+// 六轮审计 G16，G17、G18 对照见 correctness-r6-services.spec.ts
+it.each(['G16 beforeEach', 'beforeEnter'])(
+  '%s isolates guard reads from the initiating watcher',
+  async phase => {
+    const external = signal(0)
+    const target = signal('/a')
+    onTestFinished(() => external.dispose())
+    onTestFinished(() => target.dispose())
+    const reads: number[] = []
+    const guard = () => {
+      reads.push(external.get())
+      return false
+    }
+    const router = createRouter({
+      history: createMemoryHistory('/'),
+      routes: ['/', '/a', '/b'].map(path => ({
+        path,
+        component: () => null,
+        beforeEnter: phase === 'beforeEnter' ? guard : undefined,
+      })),
+    })
+    onTestFinished(() => router.dispose())
+    if (phase !== 'beforeEnter') router.beforeEach(guard)
+    const finished: string[] = []
+    router.afterEach(to => {
+      finished.push(to!.path)
+    })
+    let runs = 0
+    const watcher = watchEffect(() => {
+      runs++
+      void router.push(target.get())
+    })
+    onTestFinished(() => watcher.dispose())
+    await router.isReady()
+    external.set(1)
+    await nextTick()
+    await router.isReady()
+    expect(runs).toBe(1)
+    expect(reads).toEqual([0])
+    expect(finished).toEqual(['/a'])
+
+    target.set('/b')
+    await nextTick()
+    await router.isReady()
+    expect(runs).toBe(2)
+    expect(reads).toEqual([0, 1])
+    expect(finished).toEqual(['/a', '/b'])
+  },
+)
+
+it('keeps an explicit effect created inside a guard reactive', async () => {
+  const { router } = createDeliveryRouter()
+  const external = signal(0)
+  onTestFinished(() => external.dispose())
+  const reads: number[] = []
+  router.beforeEach(() => {
+    const reader = effect(() => {
+      reads.push(external.get())
+    })
+    onTestFinished(() => reader.dispose())
+  })
+  await router.push('/a')
+  external.set(1)
+  await nextTick()
+  expect(reads).toEqual([0, 1])
+})
+
+it.each(['throw', 'reject'])('delivers one failure when a guard fails via %s', async mode => {
+  const { router } = createDeliveryRouter()
+  const error = new Error('guard failed')
+  const observer = vi.fn()
+  const failures: unknown[] = []
+  listen('rue:after-navigation', event => failures.push(event.detail.failure))
+  router.afterEach(observer)
+  router.beforeEach(() => {
+    if (mode === 'throw') throw error
+    return Promise.reject(error)
+  })
+  await expect(router.push('/a')).rejects.toBe(error)
+  expect(observer).toHaveBeenCalledOnce()
+  expect(observer.mock.calls[0][2]).toBe(error)
+  expect(failures).toEqual([error])
 })
