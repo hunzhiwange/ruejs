@@ -28,7 +28,7 @@ export async function renderServerFrameStream(
   },
 ): Promise<ServerFrameStream> {
   let nextId = 0
-  const finalizeSlots: Array<() => void> = []
+  const finalizeFrame: Array<() => void> = []
   const createReferenceWriter =
     (references: ClientBoundary[]): ClientReferenceWriter =>
     async (writer, referenceKey, exportName, props) => {
@@ -67,7 +67,7 @@ export async function renderServerFrameStream(
             }
             await runWithOwner(targetWriter.owner, () => (children as ServerPlan)(slotWriter))
             const end = snapshot?.length ?? 0
-            finalizeSlots.push(() => {
+            finalizeFrame.push(() => {
               childFrame.html = snapshot ? snapshot.slice(start, end).join('') : chunks.join('')
             })
           }
@@ -79,7 +79,10 @@ export async function renderServerFrameStream(
         states: [],
       }
       await _$writeComponent({ ...writer, actionState }, `rsc:${id}`, target, () => data, slot)
-      if (actionState.states.length) boundary.actionStates = actionState.states
+      // Suspense may mount the first form after the shell has been written.
+      finalizeFrame.push(() => {
+        if (actionState.states.length) boundary.actionStates = actionState.states
+      })
     }
   const frame: ServerFrame = { version: 1, html: '', references: [] }
   const source = await renderToReadableStream(component, {
@@ -90,7 +93,7 @@ export async function renderServerFrameStream(
   })
   const result = source.html.then(html => {
     frame.html = html
-    for (const finalize of finalizeSlots) finalize()
+    for (const finalize of finalizeFrame) finalize()
     return frame
   })
   void result.catch(() => {})
