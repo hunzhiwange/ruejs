@@ -1,0 +1,549 @@
+[
+  {
+    "source": "r3:main:H01",
+    "title": "onDoubleClick, onFocus and onGotPointerCapture survive hydration",
+    "checks": [
+      {
+        "behavior": "双击、焦点与指针捕获事件在水合后生效",
+        "assertion": "核对捕获阶段的点击及冒泡阶段的dblclick、focusin、gotpointercapture顺序，替换后仅新处理器响应。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-property-lifecycle.spec.ts",
+        "fullName": "replaces and detaches handlers with their native event name and phase"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H02",
+    "title": "normalized arrays and object classes match the client during SSR and hydration",
+    "checks": [
+      {
+        "behavior": "服务端与水合统一归一化嵌套数组和对象类名",
+        "assertion": "HTML与SVG均只输出真值类，转义一次，解析结果与客户端一致且认领后不变。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-class-raw-html.spec.ts",
+        "fullName": "shares class normalization and escapes quoted class names once in SSR"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H03",
+    "title": "native input defaultValue and defaultChecked are effective before and after hydration",
+    "checks": [
+      {
+        "behavior": "未编辑输入框的默认值与默认勾选生效",
+        "assertion": "解析和认领后分别读取reset与true，并确认表单重置恢复默认值。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round3-input-hydration.spec.ts",
+        "fullName": "claims direct input defaults and a mapped event once (edited=false)"
+      },
+      {
+        "behavior": "认领前修改文本并取消勾选",
+        "assertion": "认领保留原输入节点和编辑结果，重置后仍恢复reset与true。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/round3-input-hydration.spec.ts",
+        "fullName": "claims direct input defaults and a mapped event once (edited=true)"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H04",
+    "title": "hydration preserves the value of an input during composition",
+    "checks": [
+      {
+        "behavior": "输入法组词期间受控更新延后",
+        "assertion": "生效的标题证明已更新，输入仍为pinyin，组词结束后才应用during。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-controlled-values.spec.ts",
+        "fullName": "preserves edits and composition on a claimed input"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H05",
+    "title": "removing dynamic innerHTML clears the old subtree",
+    "checks": [
+      {
+        "behavior": "直接绑定的innerHTML从标记变为null",
+        "assertion": "原section保留且旧子节点数量归零。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r3-packages.spec.ts",
+        "fullName": "clears a directly bound innerHTML subtree on null after claim"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H06",
+    "title": "removing a raw HTML prop via spread clears stale children",
+    "checks": [
+      {
+        "behavior": "从展开属性中移除innerHTML",
+        "assertion": "空属性对象清空原子树，相邻按钮身份和点击监听保留。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-class-raw-html.spec.ts",
+        "fullName": "releases only the subtree controlled by innerHTML"
+      },
+      {
+        "behavior": "从展开属性中移除dangerouslySetInnerHTML",
+        "assertion": "撤销包装的原始HTML后不残留子节点，兄弟节点保持不变。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-class-raw-html.spec.ts",
+        "fullName": "releases only the subtree controlled by dangerouslySetInnerHTML"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H07",
+    "title": "hydrated object refs use ref.current and clear it on unmount",
+    "checks": [
+      {
+        "behavior": "水合对象引用随挂载和卸载变化",
+        "assertion": "current指向服务端解析的原节点，卸载后为null。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r3-packages.spec.ts",
+        "fullName": "binds object and callback refs at claim and releases both on unmount"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H08",
+    "title": "a text-only option containing NBSP retains its native value",
+    "checks": [
+      {
+        "behavior": "纯文本选项值保留不换行空格",
+        "assertion": "字面与实体NBSP均参与匹配，仅折叠普通HTML空白并核对解析后的选中项。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "BUG-SSR-01: <select value> SSR 与水合选中同步 preserves literal and encoded NBSP while collapsing surrounding HTML whitespace"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H09",
+    "title": "a throwing root cleanup releases the server-rendering flag",
+    "checks": [
+      {
+        "behavior": "字符串渲染的根清理抛错",
+        "assertion": "断言原异常传出且全局服务端渲染标记被释放。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/streaming-writer.spec.ts",
+        "fullName": "releases a string render when its root cleanup throws"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H10",
+    "title": "hydrating a dynamic option does not lose the controlled selection after a value change",
+    "checks": [
+      {
+        "behavior": "动态选项改值后重新匹配受控单选框",
+        "assertion": "b改为c后无匹配且selectedIndex为-1，恢复b后重新选中。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-controlled-values.spec.ts",
+        "fullName": "resyncs a claimed optgroup when option values change (multiple=false)"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H11",
+    "title": "hydration of XML attributes preserves the namespace across updates",
+    "checks": [
+      {
+        "behavior": "水合后更新SVG的xml:lang",
+        "assertion": "解析、认领和更新均按XML命名空间读取，原节点从en变为fr且无同名空命名空间属性。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r3-packages.spec.ts",
+        "fullName": "updates xml:lang in its original namespace on the claimed SVG node"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H12",
+    "title": "a single select with duplicate values initially selects the first match",
+    "checks": [
+      {
+        "behavior": "单选框初次遇到重复值只选第一项",
+        "assertion": "解析后受控与默认单选都只选索引1，多选对照同时选中1和2。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "BUG-SSR-01: <select value> SSR 与水合选中同步 selects the first single match and all multiple matches across groups per render"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H13",
+    "title": "a prop read is evaluated once on hydration, as on the server",
+    "checks": [
+      {
+        "behavior": "水合属性表达式每轮只读一次",
+        "assertion": "服务端和认领各记录一次first，更新标题仅追加一次next。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-property-lifecycle.spec.ts",
+        "fullName": "reads title once per render and tracks its dependency after claim"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H14",
+    "title": "hydration preserves user edits until the next value update",
+    "checks": [
+      {
+        "behavior": "受控输入保留认领前的编辑直至值更新",
+        "assertion": "仅改标题时原节点保持edited和光标位置2，后续新值最终写入。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-controlled-values.spec.ts",
+        "fullName": "preserves edits and composition on a claimed input"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:H15",
+    "title": "ref cleanup returned by a callback runs on hydrated unmount",
+    "checks": [
+      {
+        "behavior": "水合卸载执行回调引用返回的清理函数",
+        "assertion": "回调收到原输入节点，清理在卸载前未执行，卸载后恰好一次。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r3-packages.spec.ts",
+        "fullName": "binds object and callback refs at claim and releases both on unmount"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:I01",
+    "title": "unconfigured SSR renders do not retain the previous request fallback messages",
+    "checks": [
+      {
+        "behavior": "未安装插件的SSR请求隔离默认消息",
+        "assertion": "同一目标在成功和失败渲染后再次读取均返回键名，不沿用前次消息。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "SSR fallback composer isolates consecutive renders including a failed render on the same target"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:I02",
+    "title": "concurrent language load from a loading observer shares the original request",
+    "checks": [
+      {
+        "behavior": "加载观察者同步重入时共用同一语言请求",
+        "assertion": "法语只加载一次，两个调用拿到相同内容，德语独立完成且加载列表清空。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "i18n concurrency, module namespace, prototype safety, and availableLocales shares a load with a synchronous loading observer while another locale loads independently"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:I03",
+    "title": "copying a number format for editing isolates the composer preset",
+    "checks": [
+      {
+        "behavior": "编辑读出的数字格式副本不污染预设",
+        "assertion": "修改副本最小小数位后原配置仍为2，格式化结果仍为1.00。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "format preset ownership isolates date and number options at get"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:I04",
+    "title": "copying a datetime format for editing isolates the composer preset",
+    "checks": [
+      {
+        "behavior": "编辑读出的日期格式副本不污染预设",
+        "assertion": "副本改为两位年份后原配置仍为numeric，输出仍为2026。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "format preset ownership isolates date and number options at get"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:I05",
+    "title": "two installs on distinct SSR roots keep their own messages",
+    "checks": [
+      {
+        "behavior": "两个SSR根各自安装翻译插件",
+        "assertion": "每个根解析到自己的全局实例，同一消息键分别输出left与right。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r3-packages.spec.ts",
+        "fullName": "resolves installed messages separately in two SSR roots"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:N01",
+    "title": "a synchronous effect must never observe a route with the previous path",
+    "checks": [
+      {
+        "behavior": "同步观察者读取一致的路由和路径",
+        "assertion": "每次通知逐一比较历史地址、当前路径与匹配路径。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "router navigation lifecycle publishes matching paths before a synchronous subscriber replaces the route"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:N02",
+    "title": "reentrant navigation from a path subscriber cannot split history and route",
+    "checks": [
+      {
+        "behavior": "路径订阅中重入替换导航",
+        "assertion": "外层导航取消，内层成功，历史与路由最终均停在/b且结束通知各一次。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "router navigation lifecycle publishes matching paths before a synchronous subscriber replaces the route"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:N03",
+    "title": "literal percent escapes in params survive a percent-encoded static prefix",
+    "checks": [
+      {
+        "behavior": "编码静态前缀后的参数只解码一次",
+        "assertion": "初始路径的%252F解析成字面%2F。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions decodes raw captures once after an encoded static prefix"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:N04",
+    "title": "a percent-encoded slash and a literal percent sequence are distinct params",
+    "checks": [
+      {
+        "behavior": "区分编码斜杠和百分号文本",
+        "assertion": "分别导航到参数/和%2F，核对编码后的历史地址及解码后的原始参数。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions decodes raw captures once after an encoded static prefix"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:N05",
+    "title": "a missing required param named constructor cannot stringify a built-in function",
+    "checks": [
+      {
+        "behavior": "必填constructor参数不能取原型上的构造函数",
+        "assertion": "缺失时报错且历史不动，显式传入0可解析为字符串0。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "rue router rejects missing own or empty required params before committing a named route"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:N06",
+    "title": "a redirect resolver runs only once even when its target has a beforeEnter guard",
+    "checks": [
+      {
+        "behavior": "重定向目标含进入守卫时解析器只调用一次",
+        "assertion": "核对重定向、守卫和懒加载的调用顺序与次数。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.navigation-lifecycle.spec.tsx",
+        "fullName": "router navigation lifecycle resolves each redirect once before continuing through guards and lazy loading"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:N07",
+    "title": "a stale async guard rejection cannot replace the cancellation result",
+    "checks": [
+      {
+        "behavior": "新导航完成后旧异步守卫拒绝",
+        "assertion": "旧请求仍返回cancelled，历史和路由保持/next。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/correctness-r3-packages.spec.ts",
+        "fullName": "keeps cancellation when a superseded guard rejects after the next commit"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:N08",
+    "title": "calling push on a disposed router must not mutate the history of an active router",
+    "checks": [
+      {
+        "behavior": "已销毁路由器不能改写共享历史",
+        "assertion": "旧实例推入和替换均返回cancelled，回退也不改变新实例所在的/b。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-popstate-ssr-isolation.spec.tsx",
+        "fullName": "router popstate rollback, percent-encoding tolerance, view transitions, and SSR isolation settles a waiting guard on dispose and protects a replacement router sharing history"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:N09",
+    "title": "a named route with an empty required segment cannot navigate to another record",
+    "checks": [
+      {
+        "behavior": "命名路由必填段为空时禁止落入其他记录",
+        "assertion": "空slug触发缺参异常，原路由对象和包含查询与锚点的地址不变。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router.spec.tsx",
+        "fullName": "rue router rejects missing own or empty required params before committing a named route"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S01",
+    "title": "setup-store disposal cannot stop a shared external ref",
+    "checks": [
+      {
+        "behavior": "释放组合式仓库不停止外部共享引用",
+        "assertion": "另一根继续观察到0、1、2，仓库内部引用仅通知到1。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions keeps borrowed refs reactive across roots and releases refs created in setup"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S02",
+    "title": "a setup plugin installed after store creation must not outlive the store",
+    "checks": [
+      {
+        "behavior": "创建仓库后安装的插件随实例释放",
+        "assertion": "释放后再次写入2，后装插件的观察记录停在0、1。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions releases plugin effects installed after store creation"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S03",
+    "title": "failing store cleanup must not leave a dead instance in the root cache",
+    "checks": [
+      {
+        "behavior": "清理抛错后缓存不能返回失效实例",
+        "assertion": "再次取用命中清理期间重建的实例，状态从3恢复为0。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions keeps the replacement created by a failing cleanup and releases siblings on root disposal"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S04",
+    "title": "root disposal cleans siblings after one store fails",
+    "checks": [
+      {
+        "behavior": "根释放时单个仓库异常不阻断兄弟清理",
+        "assertion": "根抛出原错误，兄弟清理一次，重复释放后缓存为空。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions keeps the replacement created by a failing cleanup and releases siblings on root disposal"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S05",
+    "title": "$reset preserves sparse array positions and trailing holes",
+    "checks": [
+      {
+        "behavior": "重置保留稀疏数组下标与尾部空槽",
+        "assertion": "重置后长度5且仅索引2存在，全空数组长度仍为4。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "preserves sparse and cyclic arrays through reset, callback patch and subscription"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S06",
+    "title": "subscriber snapshots keep shared Date object identity inside a snapshot",
+    "checks": [
+      {
+        "behavior": "订阅快照保留共享Date引用",
+        "assertion": "同一快照两个字段严格同一对象，不同订阅快照与模板相互隔离，修改首份不改变第二份时间戳。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "preserves Date aliases within each snapshot and isolates the initial template"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S07",
+    "title": "async actions retain their store root across await",
+    "checks": [
+      {
+        "behavior": "交错异步动作跨await保留所属根",
+        "assertion": "分步恢复两根的组合式和选项式动作，计数从1与1变为2与3再到2与4。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-edge-and-ssr-isolation.spec.ts",
+        "fullName": "@rue-js/store edge cases and SSR isolation keeps interleaved setup and options actions in their own roots"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S08",
+    "title": "storeToRefs values are recognized by isRef/unref",
+    "checks": [
+      {
+        "behavior": "仓库引用可由isRef识别并由unref解包",
+        "assertion": "分别检查只读派生引用和可写字段引用的识别结果与解包值。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-property-refs.spec.ts",
+        "fullName": "publishes dynamic properties and snapshots together and keeps removed fields observable"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S09",
+    "title": "a newly added state key is readable during a synchronous subscription",
+    "checks": [
+      {
+        "behavior": "同步订阅能立即读取新增字段",
+        "assertion": "新增count时回调快照和仓库直接读取均为10。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-property-refs.spec.ts",
+        "fullName": "publishes dynamic properties and snapshots together and keeps removed fields observable"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S10",
+    "title": "an effect reading an existing key survives its removal and re-addition",
+    "checks": [
+      {
+        "behavior": "移除再添加字段后已有观察继续生效",
+        "assertion": "直接读取和引用监听都依次收到1、undefined、1。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-property-refs.spec.ts",
+        "fullName": "publishes dynamic properties and snapshots together and keeps removed fields observable"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S11",
+    "title": "early plugin effects stop on store disposal",
+    "checks": [
+      {
+        "behavior": "创建仓库前安装的插件随实例释放",
+        "assertion": "先注册插件再建仓库，释放后写入2不再触发观察。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions releases plugin effects installed before store creation"
+      }
+    ]
+  },
+  {
+    "source": "r3:main:S12",
+    "title": "patching via callback preserves an unrelated sparse array",
+    "checks": [
+      {
+        "behavior": "回调补丁保留无关稀疏数组",
+        "assertion": "仅递增计数后复查数组长度、已有键、空槽及嵌套共享关系。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-snapshot-structure.spec.ts",
+        "fullName": "preserves sparse and cyclic arrays through reset, callback patch and subscription"
+      }
+    ]
+  }
+]
