@@ -152,6 +152,72 @@ it('streams a Suspense fallback while keeping the final hydration snapshot free 
   expect(html).not.toContain('<script')
 })
 
+it.each(['success', 'failure', 'cancel'])(
+  'settles a streamed Suspense boundary on %s',
+  async outcome => {
+    const server = compileNodePlan(
+      `
+    import {Suspense} from '@rue-js/rue';
+    export {renderToReadableStream} from '@rue-js/runtime/server';
+    export let resolve, reject;
+    const gate = new Promise((yes, no) => { resolve = yes; reject = no });
+    const Child = async () => { await gate; return <b>done</b> };
+    export const View = () => <main><Suspense fallback={<i>waiting</i>}><Child/></Suspense></main>;
+    `,
+      'server',
+    )
+    const onError = vi.fn(() => 'digest')
+    const stream = await server.renderToReadableStream(server.View, { onError })
+    const reader = stream.getReader()
+    const decoder = new TextDecoder()
+    let wire = ''
+    await stream.shellReady
+    while (!wire.includes('<!--/r:s:0-->')) {
+      const item = await reader.read()
+      expect(item.done).toBe(false)
+      wire += decoder.decode(item.value)
+    }
+    expect(wire).toContain('waiting')
+    expect(wire).not.toContain('done')
+    const failure = new Error('late')
+    if (outcome === 'cancel') {
+      const reason = new Error('gone')
+      await reader.cancel(reason)
+      server.reject(failure)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      await expect(reader.read()).resolves.toEqual({ done: true, value: undefined })
+      await expect(stream.allReady).rejects.toBe(reason)
+      await expect(stream.html).rejects.toBe(reason)
+      expect(onError).not.toHaveBeenCalled()
+      return
+    }
+    if (outcome === 'success') server.resolve()
+    else server.reject(failure)
+    for (;;) {
+      const item = await reader.read()
+      if (item.done) break
+      wire += decoder.decode(item.value)
+    }
+    await stream.allReady
+    const html = await stream.html
+    const host = document.createElement('main')
+    host.innerHTML = html
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('data-rue-resume')
+    if (outcome === 'success') {
+      expect(wire).toContain('data-rue-resume="0"')
+      expect(host.textContent).toBe('done')
+      expect(html).not.toContain('r:s:')
+      expect(onError).not.toHaveBeenCalled()
+    } else {
+      expect(onError).toHaveBeenCalledExactlyOnceWith(failure)
+      expect(host.textContent).toBe('waiting')
+      expect(html).toBe(wire)
+      expect(html.match(/data-rue-client-render="0" data-dgst="digest"/g)).toHaveLength(1)
+    }
+  },
+)
+
 const renderingKey = '__rue_is_server_rendering__'
 
 it('releases a string render when its root cleanup throws', async () => {

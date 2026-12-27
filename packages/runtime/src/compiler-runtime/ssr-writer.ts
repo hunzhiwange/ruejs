@@ -1,3 +1,4 @@
+import { writeStreamingSuspense } from './ssr-suspense'
 import { normalizeDOMClassName } from './class-value'
 import {
   actionRowPath,
@@ -83,6 +84,8 @@ export interface Writer {
   retainOwners?: boolean
   transient?: boolean
   stream?: {
+    readonly cancelled: boolean
+    recovery: string[]
     snapshot: string[]
     pending: Promise<void>[]
     nextId: number
@@ -392,61 +395,7 @@ export const _$writeSuspense = async (
         await children(writer)
         return
       }
-      // Deferred children can introduce additional submitters after the form closes.
-      if (writer.form) {
-        writer.form.submitters = Infinity
-        writer.form.hasOverride = true
-      }
-      const state = writer.stream
-      const index = state.snapshot.length
-      state.snapshot.push('')
-      const content: string[] = []
-      const pending = Promise.resolve().then(() =>
-        children({ ...writer, chunks: content, stream: undefined }),
-      )
-      void pending.catch(() => {})
-      const boundary = String(state.nextId++)
-      state.output(`<!--r:s:${boundary}-->`)
-      const fallback = runWithOwner(writer.owner, read)?.fallback as ServerPlan | undefined
-      if (fallback)
-        await fallback({
-          ...writer,
-          stream: undefined,
-          transient: true,
-          chunks: {
-            push(...pieces) {
-              state.output(pieces.join(''))
-              return pieces.length
-            },
-          },
-        })
-      state.output(`<!--/r:s:${boundary}-->`)
-      const done = pending.then(
-        () => {
-          const body = content.join('')
-          state.snapshot[index] = body
-          const nonce = state.nonce ? ` nonce="${escapeAttribute(state.nonce)}"` : ''
-          if (writer.svg) {
-            state.enqueueResume(
-              `<template data-rue-resume="${boundary}" data-rue-svg="1"><svg>${body}</svg></template><script${nonce}>(()=>{const s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128);let a,b;while(w.nextNode()){if(w.currentNode.data==='r:s:${boundary}')a=w.currentNode;if(w.currentNode.data==='/r:s:${boundary}')b=w.currentNode}if(a&&b&&a.parentNode===b.parentNode){let n=a.nextSibling;while(n&&n!==b){const next=n.nextSibling;n.remove();n=next}const g=t.content.firstChild;if(g)b.before(...g.childNodes);a.remove();b.remove()}t.remove();s.remove()})()</script>`,
-            )
-          } else {
-            state.enqueueResume(
-              `<template data-rue-resume="${boundary}">${body}</template><script${nonce}>(()=>{const s=document.currentScript,t=s.previousElementSibling,w=document.createTreeWalker(document,128);let a,b;while(w.nextNode()){if(w.currentNode.data==='r:s:${boundary}')a=w.currentNode;if(w.currentNode.data==='/r:s:${boundary}')b=w.currentNode}if(a&&b&&a.parentNode===b.parentNode){let n=a.nextSibling;while(n&&n!==b){const next=n.nextSibling;n.remove();n=next}b.before(t.content);a.remove();b.remove()}t.remove();s.remove()})()</script>`,
-            )
-          }
-        },
-        error => {
-          const reported = state.onError?.(error)
-          const digest = typeof reported === 'string' ? reported : ''
-          const message = error instanceof Error ? error.message : String(error)
-          state.enqueueResume(
-            `<template data-rue-client-render="${boundary}" data-dgst="${escapeAttribute(digest)}" data-msg="${escapeAttribute(message)}">Switched to client rendering</template>`,
-          )
-        },
-      )
-      void done.catch(() => {})
-      state.pending.push(done)
+      await writeStreamingSuspense(writer, writer.stream, read, children)
     }),
   )
 // Teleports remain inline on the server and move only after successful root claim.
@@ -535,6 +484,8 @@ export const renderToReadableStream = async (
   let release!: () => void
   let cancelled = false
   const snapshot: string[] = []
+  // Keep client-render templates after the shell, even when a child fails early.
+  const recovery: string[] = []
   const pending: Promise<void>[] = []
   let resolve!: () => void
   let reject!: (reason: unknown) => void
@@ -574,6 +525,10 @@ export const renderToReadableStream = async (
           retainOwners: true,
           actionState: options.actionState,
           stream: {
+            get cancelled() {
+              return cancelled
+            },
+            recovery,
             snapshot,
             pending,
             nextId: 0,
@@ -636,7 +591,7 @@ export const renderToReadableStream = async (
       release()
     },
   }) as ServerStream
-  const html = allReady.then(() => snapshot.join(''))
+  const html = allReady.then(() => snapshot.join('') + recovery.join(''))
   void html.catch(() => {})
   Object.defineProperties(stream, {
     shellReady: { value: shellReady },
