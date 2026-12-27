@@ -1,0 +1,353 @@
+[
+  {
+    "source": "r4:supplement:J01",
+    "title": "a checkbox must not be toggled twice by interaction replay",
+    "checks": [
+      {
+        "behavior": "首击只激活复选框一次",
+        "assertion": "真实点击后只发生一次 change，新监听器仅读到一次 true，回放结束仍选中。",
+        "project": "e2e",
+        "file": "packages/rue/__tests__/e2e/correctness-r4-lifecycle.spec.ts",
+        "fullName": "activates an interaction island checkbox exactly once in Chromium"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J02",
+    "title": "replay preserves keyboard key, code, and modifiers",
+    "checks": [
+      {
+        "behavior": "回放保留键盘属性与初始目标",
+        "assertion": "在另一输入框再次派发后，只收到原按钮的 Enter、code、Shift 与 Alt。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol first interaction preserves keyboard fields and the initial target across hydration"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J03",
+    "title": "child focus listed as an interaction starts hydration",
+    "checks": [
+      {
+        "behavior": "子元素聚焦触发水合",
+        "assertion": "输入框保持焦点，挂载后的非冒泡 focus 监听器执行一次。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol first interaction captures focus on a child and delivers the non-bubbling focus event"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J04",
+    "title": "a real form does not submit twice when a button activates an island",
+    "checks": [
+      {
+        "behavior": "首次激活表单按钮仅提交一次",
+        "assertion": "Chromium 原生 submit 的提交者为原按钮，提交和挂载后的点击回调各一次，阻止导航。",
+        "project": "e2e",
+        "file": "packages/rue/__tests__/e2e/correctness-r4-lifecycle.spec.ts",
+        "fullName": "activates an interaction island submit exactly once in Chromium"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J05",
+    "title": "an interaction waiting for a module cannot replay into another app",
+    "checks": [
+      {
+        "behavior": "模块加载中目标移到其他应用",
+        "assertion": "确认 loading 后移走按钮，释放模块并等待水合与回放，另一应用未收到点击。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-lifecycle.spec.ts",
+        "fullName": "does not replay into another app while the island module loads"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J06",
+    "title": "replay must not run after the hydrate notification stops the loader",
+    "checks": [
+      {
+        "behavior": "水合通知内停止加载器取消回放",
+        "assertion": "rue:hydrate 内 stop 后，body 只收到原始点击。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol first interaction discards pending replay after stop during hydration notification"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J07",
+    "title": "a pending client-only root cannot report itself as hydrated",
+    "checks": [
+      {
+        "behavior": "仅客户端根等待异步初始化",
+        "assertion": "释放前保持 loading，释放后先渲染再通知 ready，状态变为 hydrated。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/island.spec.tsx",
+        "fullName": "Island protocol and scheduling owns a pending client-only root through ready"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J08",
+    "title": "client-only async setup failures reach rue:error and onError",
+    "checks": [
+      {
+        "behavior": "仅客户端初始化失败通知",
+        "assertion": "释放后先收到 rue:error 再由 onError 捕获原异常，状态为 error。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/island.spec.tsx",
+        "fullName": "Island protocol and scheduling owns a pending client-only root through fail"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J09",
+    "title": "a synchronous resolver failure follows the same path as a rejected resolver",
+    "checks": [
+      {
+        "behavior": "模块解析同步抛错走统一错误通道",
+        "assertion": "同步抛错后事件依次为 before-hydrate、error，onError 观察到错误状态和原异常。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/island.spec.tsx",
+        "fullName": "Island protocol and scheduling reports a resolver throw before invoking onError"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J10",
+    "title": "rejecting a module load reports an error before onError",
+    "checks": [
+      {
+        "behavior": "模块解析异步拒绝走统一错误通道",
+        "assertion": "异步拒绝后事件依次为 before-hydrate、error，onError 观察到错误状态和原异常。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/island.spec.tsx",
+        "fullName": "Island protocol and scheduling reports a resolver reject before invoking onError"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J11",
+    "title": "failing cleanup does not leave another island mounted when stopping",
+    "checks": [
+      {
+        "behavior": "停止时清理异常不阻断其他岛屿",
+        "assertion": "首个卸载抛错后第二个仍释放，再次 stop 不会重复释放。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/island.spec.tsx",
+        "fullName": "Island protocol and scheduling preserves moved islands and finishes stopping after a cleanup throws"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J12",
+    "title": "ordinary interaction replays a click once for the newly attached handler",
+    "checks": [
+      {
+        "behavior": "普通点击回放一次",
+        "assertion": "检查新挂载的按钮 click 监听器只执行一次，与 J04 的原生提交计数分别验证。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol first interaction delivers the click to the mounted listener and submits the form once"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:J13",
+    "title": "synchronous movement inside one observed root does not unmount an island",
+    "checks": [
+      {
+        "behavior": "同根同步移动保留岛屿",
+        "assertion": "复用停止前的移动步骤，两个岛屿共挂载两次，移动后卸载记录仍为空。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/island.spec.tsx",
+        "fullName": "Island protocol and scheduling preserves moved islands and finishes stopping after a cleanup throws"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L01",
+    "title": "hydrated state changes deliver beforeUpdate and updated around DOM writes",
+    "checks": [
+      {
+        "behavior": "水合后本地状态更新包围 DOM 写入",
+        "assertion": "按钮点击后钩子精确记录 before:0 与 after:1。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-component-updates.spec.ts",
+        "fullName": "tracks the first child props read and batches hydrate hooks around DOM updates"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L02",
+    "title": "client-only component dispatches both update hooks",
+    "checks": [
+      {
+        "behavior": "客户端挂载后派发更新钩子",
+        "assertion": "直接挂载后点击，更新前读到 0，更新后读到 1。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-component-updates.spec.ts",
+        "fullName": "tracks the first child props read and batches mount hooks around DOM updates"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L03",
+    "title": "hydrated child props deliver both update hooks",
+    "checks": [
+      {
+        "behavior": "水合子组件参数变化触发更新",
+        "assertion": "修改 name 后子钩子依次读取 A 和 B，最终文本为 1B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-component-updates.spec.ts",
+        "fullName": "tracks the first child props read and batches hydrate hooks around DOM updates"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L04",
+    "title": "client updated hooks run child first after a parent update",
+    "checks": [
+      {
+        "behavior": "客户端父更新后子钩子先完成",
+        "assertion": "空容器调用 mountClaimRoot，父文本与子参数同步变为 B，updated 顺序严格为子、父。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-lifecycle.spec.ts",
+        "fullName": "runs client updated hooks child first after a parent change"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L05",
+    "title": "an unrelated watcher rerun without any DOM change does not dispatch component update hooks",
+    "checks": [
+      {
+        "behavior": "无关侦听不触发组件更新",
+        "assertion": "单独修改 unrelated，日志只有 watch，没有更新钩子。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-component-updates.spec.ts",
+        "fullName": "tracks the first child props read and batches hydrate hooks around DOM updates"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L06",
+    "title": "server rendering omits mount and unmount hooks",
+    "checks": [
+      {
+        "behavior": "服务端不运行挂载或卸载钩子",
+        "assertion": "输出 ready 后日志仅有两次预取，不包含 mounted、unmounted。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/server-renderer.spec.tsx",
+        "fullName": "awaits registered server prefetch work before writing and skips browser lifecycle hooks"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L07",
+    "title": "a removed async branch rejecting later must not dispose the live page",
+    "checks": [
+      {
+        "behavior": "已移除异步分支迟到拒绝",
+        "assertion": "旧任务拒绝后新按钮可点击到 1，根 disposed 仍为 false。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/claim-errors.spec.ts",
+        "fullName": "releases ready when an async child leaves and ignores its later rejection"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L08",
+    "title": "a removed async branch resolving later leaves the live page operational",
+    "checks": [
+      {
+        "behavior": "已移除异步分支迟到成功",
+        "assertion": "确认旧组件已恢复执行，新按钮身份不变、点击到 1，根仍存活。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-lifecycle.spec.ts",
+        "fullName": "keeps the live button operational after a removed child resolves"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L09",
+    "title": "root unmount before an async child rejects cannot fire a stale mismatch on a reused container",
+    "checks": [
+      {
+        "behavior": "卸载后复用容器隔离旧错误",
+        "assertion": "旧根卸载并写入新页面后拒绝旧任务，不触发 mismatch 且新文本保留。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/claim-errors.spec.ts",
+        "fullName": "settles an unmounted async root before its container is reused"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L10",
+    "title": "switching out an async branch during first claim does not hold root.ready indefinitely",
+    "checks": [
+      {
+        "behavior": "首次认领切走分支解除就绪等待",
+        "assertion": "复用 L07 拒绝前的顺序，先等待 ready 完成才拒绝旧任务，悬挂会导致超时。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/claim-errors.spec.ts",
+        "fullName": "releases ready when an async child leaves and ignores its later rejection"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L11",
+    "title": "component prop expressions execute once during first claim",
+    "checks": [
+      {
+        "behavior": "首次水合仅求值一次子组件参数",
+        "assertion": "首次水合后 reads 仅含一个 A，点击不重读，参数变化才追加 B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-component-updates.spec.ts",
+        "fullName": "tracks the first child props read and batches hydrate hooks around DOM updates"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L12",
+    "title": "component prop expressions execute once during client mount",
+    "checks": [
+      {
+        "behavior": "客户端挂载仅求值一次子组件参数",
+        "assertion": "客户端挂载后 reads 仅含一个 A，点击不重读，参数变化才追加 B。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/hydration-component-updates.spec.ts",
+        "fullName": "tracks the first child props read and batches mount hooks around DOM updates"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L13",
+    "title": "updating a conditional with a throwing cleanup still removes the outgoing branch",
+    "checks": [
+      {
+        "behavior": "条件更新清理抛错仍移除旧分支",
+        "assertion": "客户端切换后确认卸载钩子与错误回调各一次，旧 i 元素已移除。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/correctness-r4-lifecycle.spec.ts",
+        "fullName": "removes the outgoing conditional branch even when its cleanup throws"
+      }
+    ]
+  },
+  {
+    "source": "r4:supplement:L14",
+    "title": "a single failing async child introduced alongside a sibling reports one root failure",
+    "checks": [
+      {
+        "behavior": "并列异步子项中单项失败只上报一次",
+        "assertion": "另一项仍等待时 ready 拒绝原错误，错误列表仅一项，mismatch 一次且根已释放。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/claim-errors.spec.ts",
+        "fullName": "delivers a post-commit async child failure once across sibling waits"
+      }
+    ]
+  }
+]
