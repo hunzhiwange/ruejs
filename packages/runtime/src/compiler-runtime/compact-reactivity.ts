@@ -537,9 +537,27 @@ const dataProperty = (value: object, key: PropertyKey): unknown => {
   return undefined
 }
 
-const cloneDeepAndTrack = <T>(root: T, limit: number, snapshots: WeakSet<object>): T => {
+// Only collection keys and Set members need the original handle for identity.
+// Keep it out of the enumerable snapshot so comparison never reads its live value.
+type WatchSnapshots = WeakMap<object, object | undefined>
+
+const cloneDeepAndTrack = <T>(root: T, limit: number, snapshots: WatchSnapshots): T => {
   // An alias reached with a different remaining depth needs a different snapshot.
   const levels = new Map<number, WeakMap<object, unknown>>()
+  const handles = new WeakSet<object>()
+  const members = new Map<number, WeakMap<object, object>>()
+  const visitMember = (input: unknown, depth: number): unknown => {
+    const value = visit(input, depth)
+    if (typeof input !== 'object' || input === null || !handles.has(input)) return value
+    let cache = members.get(depth)
+    if (!cache) members.set(depth, (cache = new WeakMap()))
+    const cached = cache.get(input)
+    if (cached) return cached
+    const sample = { value }
+    cache.set(input, sample)
+    snapshots.set(sample, input)
+    return sample
+  }
   const visit = (input: unknown, depth: number): unknown => {
     if (typeof input !== 'object' || input === null) return input
     let value: unknown = input
@@ -559,6 +577,7 @@ const cloneDeepAndTrack = <T>(root: T, limit: number, snapshots: WeakSet<object>
         !signal && (depth <= 0 ? dataProperty(value, '__rue_ref__') === true : isRef(value))
       if (signal || refLike) {
         // A chain consisting entirely of wrappers ends at its first repeated handle.
+        handles.add(value)
         seen.set(value, value)
         wrappers ??= new Map()
         wrappers.set(value, seen)
@@ -583,11 +602,12 @@ const cloneDeepAndTrack = <T>(root: T, limit: number, snapshots: WeakSet<object>
 
       seen.set(value, copy)
       finish(copy)
-      snapshots.add(copy)
+      snapshots.set(copy, undefined)
       if (value instanceof Map && copy instanceof Map) {
-        for (const [key, entry] of value) copy.set(visit(key, depth - 1), visit(entry, depth - 1))
+        for (const [key, entry] of value)
+          copy.set(visitMember(key, depth - 1), visit(entry, depth - 1))
       } else if (value instanceof Set && copy instanceof Set) {
-        for (const entry of value) copy.add(visit(entry, depth - 1))
+        for (const entry of value) copy.add(visitMember(entry, depth - 1))
       }
       for (const key of enumerableKeys(value)) {
         Object.defineProperty(copy, key, {
@@ -607,13 +627,14 @@ const cloneDeepAndTrack = <T>(root: T, limit: number, snapshots: WeakSet<object>
 const deepEqual = (
   previous: unknown,
   next: unknown,
-  snapshots: WeakSet<object>,
+  snapshots: WatchSnapshots,
   seen = new WeakMap<object, WeakSet<object>>(),
 ): boolean => {
   if (Object.is(previous, next)) return true
   if (typeof previous !== typeof next || previous === null || next === null) return false
   if (typeof previous !== 'object' || typeof next !== 'object') return false
   if (!snapshots.has(previous) || !snapshots.has(next)) return false
+  if (snapshots.get(previous) !== snapshots.get(next)) return false
   let partners = seen.get(previous)
   if (partners?.has(next)) return true
   if (!partners) seen.set(previous, (partners = new WeakSet()))
@@ -734,7 +755,7 @@ const watchSingle = <T>(
 ): EffectHandle => {
   const depth = resolveDeepDepth(options?.deep) ?? 0
   if (!(depth > 0)) return runCompactWatch(read, callback, options ?? {}, { directSources })
-  const snapshots = new WeakSet<object>()
+  const snapshots: WatchSnapshots = new WeakMap()
   return runCompactWatch(read, callback, options ?? {}, {
     directSources,
     snapshot: value => cloneDeepAndTrack(value, depth, snapshots),
@@ -795,7 +816,7 @@ export function watch(
     const hasDirectObject =
       resolvedOptions.deep !== false && source.some(item => isDirectObjectSource(item))
     const depth = resolveDeepDepth(resolvedOptions.deep) ?? (hasDirectObject ? Infinity : 0)
-    const snapshots = depth > 0 ? new WeakSet<object>() : undefined
+    const snapshots: WatchSnapshots | undefined = depth > 0 ? new WeakMap() : undefined
     return runCompactWatch(() => source.map(resolveSourceItem), callback, resolvedOptions, {
       directSources: source,
       fallbackEquals: snapshots
