@@ -1,0 +1,1378 @@
+[
+  {
+    "source": "r2:main:1",
+    "title": "修复依赖图与调度器异常恢复、首次自写重入及 nextTick 取消",
+    "checks": [
+      {
+        "behavior": "同步副作用异常隔离",
+        "assertion": "首个错误向外抛出，兄弟仍读到 0、1、2、3。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel-error-recovery.spec.ts",
+        "fullName": "reactive-kernel error recovery, self-write guard, and nextTick cancellation isolates sync sibling effects when an earlier effect throws and rethrows the first error (BUG-RX-01)"
+      },
+      {
+        "behavior": "触发钩子或调度器抛错",
+        "assertion": "后续写入仍能触发订阅，自定义调度器恢复后读到 2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel-error-recovery.spec.ts",
+        "fullName": "reactive-kernel error recovery, self-write guard, and nextTick cancellation recovers when onTrigger or a custom scheduler throws without stranding pending flags (BUG-RX-02)"
+      },
+      {
+        "behavior": "首次执行写回自身",
+        "assertion": "各调度模式下初次和后续触发均只执行一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel-error-recovery.spec.ts",
+        "fullName": "reactive-kernel error recovery, self-write guard, and nextTick cancellation blocks self-rescheduling on initial run consistently with subsequent runs across modes (BUG-RX-03)"
+      },
+      {
+        "behavior": "派生链重算失败",
+        "assertion": "再次写入后两个下游分别得到 21 和 20。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel-error-recovery.spec.ts",
+        "fullName": "reactive-kernel error recovery, self-write guard, and nextTick cancellation recovers downstream effects and chained computeds after validate recomputation throws (BUG-RX-06)"
+      },
+      {
+        "behavior": "批量任务取消",
+        "assertion": "全部取消时 nextTick 仍兑现，有剩余任务时先运行任务再兑现。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel-error-recovery.spec.ts",
+        "fullName": "reactive-kernel error recovery, self-write guard, and nextTick cancellation resolves nextTick when all pending jobs queued in a batch are cancelled (BUG-RX-08)"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:2",
+    "title": "修复内核 watch 防抖重置、数组扩展 length 通知与 owner 值防泄漏",
+    "checks": [
+      {
+        "behavior": "连续写入重置监听防抖",
+        "assertion": "窗口内无回调，到期只收到新旧值 3 和 0。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-watch-signal-owner-values.spec.ts",
+        "fullName": "BUG-RX-10: reactive-kernel watch debounce reset and cleanup resets debounce timer on every staggered write for watchSignal"
+      },
+      {
+        "behavior": "副作用防抖与释放",
+        "assertion": "交错写入只追加最新值 2，释放后计时器归零。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-watch-signal-owner-values.spec.ts",
+        "fullName": "BUG-RX-10: reactive-kernel watch debounce reset and cleanup resets debounce timer on staggered writes for watchEffect and clears timer on dispose"
+      },
+      {
+        "behavior": "派生源防抖",
+        "assertion": "immediate 同步首跑，防抖结束才第二次求值。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-watch-signal-owner-values.spec.ts",
+        "fullName": "BUG-RX-10: reactive-kernel watch debounce reset and cleanup resets debounce timer for computed sources and keeps immediate initial run synchronous"
+      },
+      {
+        "behavior": "编译状态数组扩容",
+        "assertion": "使用 _$compiledStateSignal 的 setPath，界内写不改变长度，越界及写入 undefined 得到 2、3、6、7，根数组也通知。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-watch-signal-owner-values.spec.ts",
+        "fullName": "BUG-RX-11: setPath array extension notifies length subscribers notifies length path when extending nested or root arrays via setPath without duplicate root runs"
+      },
+      {
+        "behavior": "深层路径扩容",
+        "assertion": "中间数组和自定义相等比较下的长度分别增至 2 和 3。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-watch-signal-owner-values.spec.ts",
+        "fullName": "BUG-RX-11: setPath array extension notifies length subscribers notifies length path for deep intermediate array extension and custom equals signals"
+      },
+      {
+        "behavior": "作用域值释放",
+        "assertion": "有效值可读，销毁后清空，已销毁或未知 owner 写入后仍读到 undefined。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-watch-signal-owner-values.spec.ts",
+        "fullName": "BUG-RX-12: setOwnerValue ignores disposed owners without leaking storage ignores writes to disposed or unknown owners and cleans up active owner values on disposal"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:3",
+    "title": "修复作用域栈销毁对齐、Selector 孤儿清理与无主生命周期防泄漏",
+    "checks": [
+      {
+        "behavior": "子作用域自行销毁",
+        "assertion": "父级新建的订阅随父级释放，后续写入不再追加记录。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/owner-scope-selector-lifecycle.spec.ts",
+        "fullName": "owner scope stack disposal alignment (BUG-RX-04) keeps parent owner scope frame intact when child owner disposes itself inside runWithOwner"
+      },
+      {
+        "behavior": "内层销毁父作用域",
+        "assertion": "祖父作用域仍能管理退出内层后创建的副作用。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/owner-scope-selector-lifecycle.spec.ts",
+        "fullName": "owner scope stack disposal alignment (BUG-RX-04) keeps grandparent scope intact when inner runWithOwner disposes parent owner"
+      },
+      {
+        "behavior": "重入外层时销毁中间作用域",
+        "assertion": "外层订阅只记录初值 10，释放后保持静默。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/owner-scope-selector-lifecycle.spec.ts",
+        "fullName": "owner scope stack disposal alignment (BUG-RX-04) restores re-entered outer owner scope when an intermediate owner is disposed"
+      },
+      {
+        "behavior": "卸载前重复销毁",
+        "assertion": "重入返回 false，卸载前后各调用一次且卸载前仍能取到 owner。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/owner-scope-selector-lifecycle.spec.ts",
+        "fullName": "disposeOwner re-entrancy guard (BUG-RX-09) makes re-entrant disposeOwner inside beforeUnmount idempotent while keeping owner context active"
+      },
+      {
+        "behavior": "父子互相销毁",
+        "assertion": "两级卸载前后事件各出现一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/owner-scope-selector-lifecycle.spec.ts",
+        "fullName": "disposeOwner re-entrancy guard (BUG-RX-09) prevents mutual parent-child recursion when child beforeUnmount disposes parent"
+      },
+      {
+        "behavior": "首个读取者销毁",
+        "assertion": "其余读取者仍随选择变化得到 false、true、false。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/owner-scope-selector-lifecycle.spec.ts",
+        "fullName": "createSelector key flag ownership and orphan cleanup (BUG-RX-05 / BUG-HK-03) stays reactive for a key after the first reader owner is disposed (with and without scope runtime)"
+      },
+      {
+        "behavior": "共享键回收",
+        "assertion": "一个读取者退出后另一个仍更新，最后退出时节点数恢复基线。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/owner-scope-selector-lifecycle.spec.ts",
+        "fullName": "createSelector key flag ownership and orphan cleanup (BUG-RX-05 / BUG-HK-03) preserves shared key flag while sibling readers remain and releases node when last reader unsubscribes"
+      },
+      {
+        "behavior": "标量订阅退出",
+        "assertion": "退出后选择变化不再通知，节点数恢复基线。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/owner-scope-selector-lifecycle.spec.ts",
+        "fullName": "createSelector key flag ownership and orphan cleanup (BUG-RX-05 / BUG-HK-03) tracks and cleans up scalar effect subscribers cleanly"
+      },
+      {
+        "behavior": "无主生命周期注册",
+        "assertion": "注册失败且后续 owner 挂载、更新和卸载均不调用遗留钩子。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/owner-scope-selector-lifecycle.spec.ts",
+        "fullName": "ownerless lifecycle hook isolation (BUG-HK-08) ignores lifecycle hooks registered outside an active owner without leaking to subsequent owners"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:4",
+    "title": "修复编译标量响应式防泄漏与编译属性插槽工厂比较",
+    "checks": [
+      {
+        "behavior": "同轮销毁兄弟副作用",
+        "assertion": "被销毁者跳过本轮，后续写入也不再执行。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "scalar reactivity disposal guard (BUG-RX-07) skips execution and prevents resubscription when a sibling effect is disposed in the same notification"
+      },
+      {
+        "behavior": "自行释放后读取新信号",
+        "assertion": "修改新信号不再运行已释放的副作用。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "scalar reactivity disposal guard (BUG-RX-07) does not resubscribe when a scalar effect disposes itself before reading another signal"
+      },
+      {
+        "behavior": "标量根提前释放",
+        "assertion": "后续文本订阅不再更新节点。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "scalar reactivity disposal guard (BUG-RX-07) skips scalar text updates when its scalar root is disposed by an earlier subscriber"
+      },
+      {
+        "behavior": "桥接信号同轮释放",
+        "assertion": "已释放订阅不接收桥接通知。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "scalar reactivity disposal guard (BUG-RX-07) prevents disposed scalar effects from running on bridged signals in the same notification"
+      },
+      {
+        "behavior": "同源码三参闭包切换",
+        "assertion": "闭包实例不同仍通知 children 订阅者。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "createCompiledProps children factory comparison (BUG-DOM-10) notifies subscribers when switching between two user 3-arg closures with identical source text"
+      },
+      {
+        "behavior": "编译插槽工厂切换",
+        "assertion": "不同包装器触发订阅更新。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "createCompiledProps children factory comparison (BUG-DOM-10) notifies subscribers when switching between two different compiled slot wrappers"
+      },
+      {
+        "behavior": "等价默认插槽更新",
+        "assertion": "仅兄弟属性改变时插槽订阅保持稳定。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/scalar-effect-and-compiled-props.spec.ts",
+        "fullName": "createCompiledProps children factory comparison (BUG-DOM-10) keeps equivalent re-evaluated compiled default slot wrappers stable across sibling prop updates"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:5",
+    "title": "修复组件挂载/更新生命周期时序与错误边界冒泡及 Suspense thenable 隔离",
+    "checks": [
+      {
+        "behavior": "同步局部更新",
+        "assertion": "更新前读到旧 DOM 0，更新后读到 1。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-HK-01: local-state DOM updates trigger onBeforeUpdate and onUpdated fires onBeforeUpdate before DOM patch and onUpdated after DOM patch (sync)"
+      },
+      {
+        "behavior": "微任务局部更新",
+        "assertion": "连续两次补丁分别记录 before:0、updated:1 和 before:1、updated:2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-HK-01: local-state DOM updates trigger onBeforeUpdate and onUpdated fires onBeforeUpdate before DOM patch and onUpdated after DOM patch (microtask)"
+      },
+      {
+        "behavior": "父子更新隔离",
+        "assertion": "子状态不触发父钩子，卸载后不追加 updated。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-HK-01: local-state DOM updates trigger onBeforeUpdate and onUpdated isolates child local-state updates from parent update hooks and skips onUpdated after unmount"
+      },
+      {
+        "behavior": "根和子组件挂载",
+        "assertion": "钩子读到已连接节点，子输入框获得焦点。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-HK-02: onMounted runs after DOM is connected to host sees connected DOM and focuses template ref via render() for root and nested children"
+      },
+      {
+        "behavior": "动态分支挂载",
+        "assertion": "新输入框已连接且可聚焦。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-HK-02: onMounted runs after DOM is connected to host sees connected DOM when mounting dynamically inside a branch after initial mount"
+      },
+      {
+        "behavior": "捕获器再抛异常",
+        "assertion": "外层按顺序收到处理器错误和子错误，全局无错误。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-HK-09: onErrorCaptured handler errors propagate to outer boundary and global onError bubbles both handler error and original child error to outer onErrorCaptured"
+      },
+      {
+        "behavior": "缺少外层边界",
+        "assertion": "全局依次收到两个错误。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-HK-09: onErrorCaptured handler errors propagate to outer boundary and global onError reports both handler error and original error to global onError when no outer boundary captures"
+      },
+      {
+        "behavior": "重抛同一异常",
+        "assertion": "外层只记录一次 same-boom。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-HK-09: onErrorCaptured handler errors propagate to outer boundary and global onError does not duplicate propagation when onErrorCaptured rethrows the same error instance"
+      },
+      {
+        "behavior": "挂起信号隔离",
+        "assertion": "从 loading 恢复为 Alice，边界、全局和控制台均无错误。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-BI-13: Suspense thenables bypass onErrorCaptured, global onError, and console.error routes createResource suspension to Suspense without triggering error boundaries or console.error"
+      },
+      {
+        "behavior": "挂起边界内真实异常",
+        "assertion": "祖先仍收到 real-error。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/component-lifecycle-and-error-boundary.spec.ts",
+        "fullName": "component lifecycle timing, error boundary bubbling, and Suspense thenable isolation BUG-BI-13: Suspense thenables bypass onErrorCaptured, global onError, and console.error still routes real errors thrown inside Suspense children to ancestor onErrorCaptured"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:6",
+    "title": "修复客户端编译 Provider 响应性更新",
+    "checks": [
+      {
+        "behavior": "编译插槽消费上下文",
+        "assertion": "Provider 值更新后消费内容变化且组件未重挂。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-provider-reactivity.spec.ts",
+        "fullName": "compiled Provider reactivity (BUG-HK-07) updates compiled slot consumers when Provider value changes without remounting the consumer"
+      },
+      {
+        "behavior": "嵌套上下文隔离",
+        "assertion": "静态值、默认值和内层覆盖值分别显示。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-provider-reactivity.spec.ts",
+        "fullName": "compiled Provider reactivity (BUG-HK-07) keeps static Provider values, fallback default values, and nested Provider overrides isolated"
+      },
+      {
+        "behavior": "展开属性增删",
+        "assertion": "动态添加和移除 value 时消费者随之更新。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-provider-reactivity.spec.ts",
+        "fullName": "compiled Provider reactivity (BUG-HK-07) tracks dynamically added and removed Provider value props via spread"
+      },
+      {
+        "behavior": "条件读取多个上下文",
+        "assertion": "辅助函数返回的 JSX 随所读上下文改变。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-provider-reactivity.spec.ts",
+        "fullName": "compiled Provider reactivity (BUG-HK-07) updates opaque helper calls reading multiple or conditional contexts and returning JSX blocks"
+      },
+      {
+        "behavior": "稳定块工厂与派生值",
+        "assertion": "上下文改变后块重新求值，派生提供值同步更新。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-provider-reactivity.spec.ts",
+        "fullName": "compiled Provider reactivity (BUG-HK-07) re-evaluates a stable BlockFactory when its read context changes and supports derived provideContext"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:7",
+    "title": "修复公开 watch 入口误导出精简版导致 ref 与数组源崩溃",
+    "checks": [
+      {
+        "behavior": "公开监听入口",
+        "assertion": "各导出指向同一完整 watch。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support exports the same full watch across @rue-js/rue, @rue-js/runtime, reactive.browser, and internal/reactive"
+      },
+      {
+        "behavior": "单源监听",
+        "assertion": "ref、signal、computed、customRef 和 getter 更新均产生对应值。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support watches ref, signal, computed, customRef, and getter sources"
+      },
+      {
+        "behavior": "多源数组",
+        "assertion": "回调收到按源排列的新旧值数组。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support watches multi-source arrays and delivers new/old value arrays cleanly"
+      },
+      {
+        "behavior": "深层对象监听",
+        "assertion": "快照隔离且数字深度限制触发范围。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support watches reactive objects and deep state with snapshot isolation and numeric depth"
+      },
+      {
+        "behavior": "刷新时机",
+        "assertion": "同步与 post 回调分别在对应阶段执行。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support supports flush: sync and flush: post scheduling semantics"
+      },
+      {
+        "behavior": "清理及调度选项",
+        "assertion": "检查注册和返回的清理函数、once、防抖与作用域释放。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support supports onCleanup callback, returned cleanup, unchanged retention, once, debounce, and owner disposal"
+      },
+      {
+        "behavior": "编译组件调用公开接口",
+        "assertion": "从 Rue 导入的 watch 在组件中能跟踪 ref 和 signal。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-watch-sources.spec.ts",
+        "fullName": "BUG-HK-11: public watch full source & options support works in compiled TSX components importing ref/signal/watch from @rue-js/rue"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:8",
+    "title": "修复 DOM 事件委托顺序与 currentTarget 指向",
+    "checks": [
+      {
+        "behavior": "委托子节点冒泡",
+        "assertion": "子处理器先于原生祖先执行，祖先停止传播不影响已执行的子处理器。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegated-events-order-and-target.spec.ts",
+        "fullName": "delegated event order and currentTarget runs delegated child handler before ancestor native bubbling handler and survives ancestor stopPropagation"
+      },
+      {
+        "behavior": "子节点停止传播",
+        "assertion": "原生与委托祖先均不收到事件。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegated-events-order-and-target.spec.ts",
+        "fullName": "delegated event order and currentTarget stops propagation from a delegated child handler before ancestor native and delegated handlers"
+      },
+      {
+        "behavior": "原生捕获拦截",
+        "assertion": "祖先捕获时停止传播会阻止委托处理器。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegated-events-order-and-target.spec.ts",
+        "fullName": "delegated event order and currentTarget respects ancestor native capture listeners and their stopPropagation before delegated handlers"
+      },
+      {
+        "behavior": "混合监听顺序",
+        "assertion": "逐项核对原生和委托的冒泡顺序及各自 currentTarget。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegated-events-order-and-target.spec.ts",
+        "fullName": "delegated event order and currentTarget preserves exact bubbling order and currentTarget across interleaved native and delegated listeners"
+      },
+      {
+        "behavior": "根节点直接监听",
+        "assertion": "直接点击和子节点冒泡各触发一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegated-events-order-and-target.spec.ts",
+        "fullName": "delegated event order and currentTarget fires delegated handler on the root itself exactly once on direct and bubbled clicks"
+      },
+      {
+        "behavior": "立即停止与重新注册",
+        "assertion": "后续处理器被阻止，释放再注册不残留旧分发器。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/delegated-events-order-and-target.spec.ts",
+        "fullName": "delegated event order and currentTarget respects stopImmediatePropagation and cleans up target dispatchers across dispose/re-register"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:9",
+    "title": "修复受控表单 IME 防护、option 动态同步与 select 清空",
+    "checks": [
+      {
+        "behavior": "输入法组合输入",
+        "assertion": "input 和 textarea 在组合期间保留输入，结束后同步受控值。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "form controls: IME guard, option resync, and select clearing BUG-DOM-02: guards controlled <input> and <textarea> during IME composition and syncs on compositionend"
+      },
+      {
+        "behavior": "离线节点与影子树",
+        "assertion": "组合输入期间受控更新不覆盖编辑。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "form controls: IME guard, option resync, and select clearing BUG-DOM-02: guards detached and Shadow DOM controlled text inputs during IME composition"
+      },
+      {
+        "behavior": "动态选项值",
+        "assertion": "单选、分组和多选在 option 改值后重新匹配。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "form controls: IME guard, option resync, and select clearing BUG-DOM-04: dynamic <option value> updates resync controlled parent <select> (single, optgroup, multiple)"
+      },
+      {
+        "behavior": "受控单选清空",
+        "assertion": "null 和 undefined 均取消选中。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "form controls: IME guard, option resync, and select clearing BUG-DOM-11: setting controlled <select value> to undefined or null clears selection"
+      },
+      {
+        "behavior": "空字符串与多选清空",
+        "assertion": "空字符串可匹配选项，undefined 清空多选。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/form-controls-ime-and-select.spec.ts",
+        "fullName": "form controls: IME guard, option resync, and select clearing BUG-DOM-11: distinguishes empty string from undefined/null and clears multi-select on undefined"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:10",
+    "title": "修复原生 DOM 属性映射、ARIA 布尔、className 归一化与 style 清除",
+    "checks": [
+      {
+        "behavior": "双击事件映射",
+        "assertion": "捕获及冒泡均响应 dblclick，移除后不再响应。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/dom-props-normalization.spec.ts",
+        "fullName": "DOM props normalization (BUG-DOM-03, BUG-DOM-05, BUG-DOM-06, BUG-DOM-12) maps onDoubleClick and onDoubleClickCapture to the native dblclick event and cleans them up"
+      },
+      {
+        "behavior": "无障碍和数据属性",
+        "assertion": "布尔值保留为字符串，空值移除属性。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/dom-props-normalization.spec.ts",
+        "fullName": "DOM props normalization (BUG-DOM-03, BUG-DOM-05, BUG-DOM-06, BUG-DOM-12) preserves string \"true\"/\"false\" for aria-* and data-* boolean attributes and removes on null/undefined"
+      },
+      {
+        "behavior": "类名归一化",
+        "assertion": "HTML 和 SVG 的 className 与 class 接收嵌套数组、对象和字符串。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/dom-props-normalization.spec.ts",
+        "fullName": "DOM props normalization (BUG-DOM-03, BUG-DOM-05, BUG-DOM-06, BUG-DOM-12) normalizes string, object, array, and nested values for className, class, and SVG elements"
+      },
+      {
+        "behavior": "样式清除",
+        "assertion": "false、null 和 undefined 移除对应声明并验证 important 优先级。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/dom-props-normalization.spec.ts",
+        "fullName": "DOM props normalization (BUG-DOM-03, BUG-DOM-05, BUG-DOM-06, BUG-DOM-12) clears style properties set to false/null/undefined and supports !important declarations"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:11",
+    "title": "修复条件分支焦点切换恢复与无主键值列表共享 selector 隔离",
+    "checks": [
+      {
+        "behavior": "焦点切到复选框",
+        "assertion": "不抛选区异常，同分支刷新保持原节点。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-focus-and-list-selector.spec.ts",
+        "fullName": "branch focus restoration across input types (BUG-DOM-08) switches from focused text input to type=checkbox without throwing InvalidStateError or remounting on same-branch refresh"
+      },
+      {
+        "behavior": "焦点切到单选框",
+        "assertion": "跳过不支持的选区操作，同分支刷新不重挂。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-focus-and-list-selector.spec.ts",
+        "fullName": "branch focus restoration across input types (BUG-DOM-08) switches from focused text input to type=radio without throwing InvalidStateError or remounting on same-branch refresh"
+      },
+      {
+        "behavior": "焦点切到数字框",
+        "assertion": "切换无异常且刷新后复用输入框。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-focus-and-list-selector.spec.ts",
+        "fullName": "branch focus restoration across input types (BUG-DOM-08) switches from focused text input to type=number without throwing InvalidStateError or remounting on same-branch refresh"
+      },
+      {
+        "behavior": "焦点切到邮箱框",
+        "assertion": "切换无异常且刷新后复用输入框。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-focus-and-list-selector.spec.ts",
+        "fullName": "branch focus restoration across input types (BUG-DOM-08) switches from focused text input to type=email without throwing InvalidStateError or remounting on same-branch refresh"
+      },
+      {
+        "behavior": "文本控件切换",
+        "assertion": "同时恢复焦点与选区。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-focus-and-list-selector.spec.ts",
+        "fullName": "branch focus restoration across input types (BUG-DOM-08) preserves focus and selection range when switching between text-selectable controls"
+      },
+      {
+        "behavior": "选区访问异常",
+        "assertion": "读取或设置选区抛错不阻断分支切换。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-focus-and-list-selector.spec.ts",
+        "fullName": "branch focus restoration across input types (BUG-DOM-08) tolerates throwing selection getters and setSelectionRange implementations"
+      },
+      {
+        "behavior": "不透明插槽切换",
+        "assertion": "从聚焦文本框切到复选框不抛 InvalidStateError。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-focus-and-list-selector.spec.ts",
+        "fullName": "branch focus restoration across input types (BUG-DOM-08) does not throw InvalidStateError when switching from focused text input to checkbox in an opaque slot"
+      },
+      {
+        "behavior": "整体清空无主列表",
+        "assertion": "键重叠或分离时兄弟列表的共享选择器仍能更新。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-focus-and-list-selector.spec.ts",
+        "fullName": "ownerless keyed list shared selector isolation (BUG-DOM-09) keeps sibling list subscriptions alive on overlapping and disjoint keys after whole-parent clear"
+      },
+      {
+        "behavior": "范围删除无主列表",
+        "assertion": "删除一个列表后兄弟订阅仍响应。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-focus-and-list-selector.spec.ts",
+        "fullName": "ownerless keyed list shared selector isolation (BUG-DOM-09) keeps sibling list subscriptions alive when clearing an ownerless list via range deletion"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:12",
+    "title": "修复编译版 Transition CSS 过渡时长监听与多类名拆分",
+    "checks": [
+      {
+        "behavior": "过渡多类名",
+        "assertion": "空格分隔的类逐个添加、切换并清除。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting applies, advances, and cleans up space-separated custom transition classes without throwing"
+      },
+      {
+        "behavior": "空过渡类",
+        "assertion": "空白类名不会引发 DOMTokenList 异常。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting handles empty and whitespace-only transition class props safely"
+      },
+      {
+        "behavior": "未指定离场时长",
+        "assertion": "transitionend 前节点仍在，事件后移除。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting waits for CSS transitionend before removing leaving node when duration is omitted"
+      },
+      {
+        "behavior": "样式表定义时长",
+        "assertion": "激活类中的过渡时长推迟节点移除。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting detects CSS transition duration defined in active stylesheet class"
+      },
+      {
+        "behavior": "动画结束监听",
+        "assertion": "忽略子节点冒泡，等待自身 animationend。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting waits for animationend for CSS animations and ignores bubbled descendant events"
+      },
+      {
+        "behavior": "缺失结束事件",
+        "assertion": "计算时长加缓冲到期后完成离场。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting falls back to computed CSS timeout + buffer when transitionend never fires"
+      },
+      {
+        "behavior": "取消过渡",
+        "assertion": "取消后移除结束监听器及兜底计时器。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting cleans up transitionend listener and fallback timer on cancel"
+      },
+      {
+        "behavior": "显式类型与局部时长",
+        "assertion": "指定类型和分阶段配置决定实际完成时间。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-css-duration-and-multiclass.spec.ts",
+        "fullName": "compiled Transition CSS duration detection and multi-class splitting honors explicit type and partial object duration overrides"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:13",
+    "title": "修复自定义元素 DOM 移动保活与 Light DOM 嵌套样式隔离",
+    "checks": [
+      {
+        "behavior": "自定义元素跨容器移动",
+        "assertion": "保留组件状态且仍能响应属性变化。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-move-and-styles.spec.ts",
+        "fullName": "custom elements DOM move preservation and light-DOM style isolation preserves component state and attribute reactivity when moved between containers"
+      },
+      {
+        "behavior": "真正断开连接",
+        "assertion": "微任务后卸载，再连接时重新挂载。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-move-and-styles.spec.ts",
+        "fullName": "custom elements DOM move preservation and light-DOM style isolation unmounts after microtask when truly disconnected and remounts cleanly when re-attached later"
+      },
+      {
+        "behavior": "同轮反复断连",
+        "assertion": "最终移出后不残留挂载实例。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-move-and-styles.spec.ts",
+        "fullName": "custom elements DOM move preservation and light-DOM style isolation handles remove -> reconnect -> remove within the same turn without leaking mounted instances"
+      },
+      {
+        "behavior": "嵌套非影子组件",
+        "assertion": "外层样式注入不覆盖内层独立样式。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-move-and-styles.spec.ts",
+        "fullName": "custom elements DOM move preservation and light-DOM style isolation keeps nested light-DOM custom element styles isolated from outer style injection"
+      },
+      {
+        "behavior": "移动嵌套组件",
+        "assertion": "移动保留状态和样式，最终移除时释放。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-move-and-styles.spec.ts",
+        "fullName": "custom elements DOM move preservation and light-DOM style isolation preserves nested light-DOM state and styles across DOM moves and cleans up on removal"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:14",
+    "title": "修复 SSR 表单选中、流式 Suspense SVG 恢复、样式过滤与表格水合",
+    "checks": [
+      {
+        "behavior": "服务端单选及水合",
+        "assertion": "HTML 在选项 b 上写 selected，认领后仍选 b，更新后选 c。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "BUG-SSR-01: <select value> SSR 与水合选中同步 selects matching option during SSR, hydration, and reactive updates"
+      },
+      {
+        "behavior": "分组多选和用户编辑",
+        "assertion": "文本选项与显式值均能匹配，水合保留用户预先修改。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "BUG-SSR-01: <select value> SSR 与水合选中同步 supports multiple select, optgroup, text-only options, and preserves pre-hydration user edits"
+      },
+      {
+        "behavior": "流式矢量图恢复",
+        "assertion": "成功恢复脚本位于 SVG 结束标签之后。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "BUG-SSR-02: 流式 Suspense 在 SVG Shell 结束后输出恢复片段 buffers SVG Suspense resume scripts until after the main shell closes"
+      },
+      {
+        "behavior": "流式矢量图失败",
+        "assertion": "错误模板排在 SVG 结束标签之后。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "BUG-SSR-02: 流式 Suspense 在 SVG Shell 结束后输出恢复片段 buffers SVG Suspense client-render error templates until after the main shell closes"
+      },
+      {
+        "behavior": "表格隐式行组",
+        "assertion": "认领浏览器补出的 tbody 内的行，更新单元格并保留键控首行。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "BUG-SSR-07: <table><tr> 省略 <tbody> 的水合认领 hydrates table without explicit tbody for single row, multiple rows, thead/tfoot, and keyed list"
+      },
+      {
+        "behavior": "显式行组与真实不匹配",
+        "assertion": "保留显式 tbody 和原始 HTML，真实结构不匹配仍抛错。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "BUG-SSR-07: <table><tr> 省略 <tbody> 的水合认领 keeps explicit tbody and rawHTML tbody intact while still detecting genuine mismatches"
+      },
+      {
+        "behavior": "布尔样式过滤",
+        "assertion": "服务端省略 false 类和样式项，水合后可启用再清除两个属性。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-select-svg-table-style.spec.ts",
+        "fullName": "BUG-SSR-09: SSR 与水合阶段 className/style 过滤布尔 false omits false className and false style entries in SSR and hydration, and toggles reactively"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:15",
+    "title": "修复 Island 具名导出、异步移出卸载、移动防重水合与 Props 协议保真",
+    "checks": [
+      {
+        "behavior": "异步水合中移出",
+        "assertion": "迟到的卸载句柄只执行一次。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-05: unmount handles on removal and loader stop unmounts an island removed during pending async hydration exactly once"
+      },
+      {
+        "behavior": "停止加载器",
+        "assertion": "进行中和已完成的岛均卸载。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-05: unmount handles on removal and loader stop unmounts pending and completed islands when stop() is called"
+      },
+      {
+        "behavior": "自定义挂载延迟返回",
+        "assertion": "移出后仍释放迟到的自定义句柄。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-05: unmount handles on removal and loader stop unmounts a late async custom mount() handle if the island was removed in flight"
+      },
+      {
+        "behavior": "具名导出与默认导出并存",
+        "assertion": "使用 data-rue-export 指定的组件。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-06: resolve named exports via exportName / data-rue-export hydrates the named export from data-rue-export even when default exists"
+      },
+      {
+        "behavior": "清单指定导出",
+        "assertion": "清单优先于元素标记并允许显式 default。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-06: resolve named exports via exportName / data-rue-export prefers manifest.exportName over data-rue-export and supports default exportName"
+      },
+      {
+        "behavior": "无效导出",
+        "assertion": "拒绝缺失或继承自原型的导出。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-06: resolve named exports via exportName / data-rue-export rejects missing named exports and inherited prototype properties"
+      },
+      {
+        "behavior": "同根移动",
+        "assertion": "已水合的岛不卸载也不重复水合。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-08: prevent duplicate hydration when moving islands in DOM does not unmount or re-hydrate a hydrated island moved within the same root"
+      },
+      {
+        "behavior": "移动包装层或加载中的岛",
+        "assertion": "水合次数不增加。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-08: prevent duplicate hydration when moving islands in DOM does not re-hydrate when moving a wrapper or moving an in-flight island"
+      },
+      {
+        "behavior": "跨轮移出再插回",
+        "assertion": "已水合节点不会再次水合。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-08: prevent duplicate hydration when moving islands in DOM does not re-hydrate an already-hydrated island detached and reinserted across ticks"
+      },
+      {
+        "behavior": "属性协议自有键",
+        "assertion": "保留自有 __proto__ 且对象原型不变。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-10: preserve own __proto__ keys and reject sparse arrays preserves own __proto__ keys without mutating object prototypes"
+      },
+      {
+        "behavior": "稀疏数组",
+        "assertion": "序列化抛出 TypeError，避免空洞变成 null。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/island-lifecycle-export-protocol.spec.ts",
+        "fullName": "Island lifecycle, named exports, DOM moves, and props protocol BUG-SSR-10: preserve own __proto__ keys and reject sparse arrays throws TypeError when serializing sparse arrays instead of coercing holes to null"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:16",
+    "title": "修复静态预渲染 replace 特殊模式注入与 RSC 循环数组无限递归",
+    "checks": [
+      {
+        "behavior": "静态页面替换模式",
+        "assertion": "包含美元符替换序列的应用 HTML 原样保留，尾部结构完整。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/static-replace-and-rsc-cyclic.spec.ts",
+        "fullName": "static prerender replace escaping and RSC cyclic array detection preserves $$, $', $&, and $` patterns verbatim in createStaticRouteHtml"
+      },
+      {
+        "behavior": "客户端资源注入",
+        "assertion": "脚本及预加载地址保留美元符并正确转义与号。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/static-replace-and-rsc-cyclic.spec.ts",
+        "fullName": "static prerender replace escaping and RSC cyclic array detection preserves $ replacement patterns in injected client entry asset URLs"
+      },
+      {
+        "behavior": "服务端组件数组自引用",
+        "assertion": "编码拒绝并报告 cyclic，访问计数只有一次。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/static-replace-and-rsc-cyclic.spec.ts",
+        "fullName": "static prerender replace escaping and RSC cyclic array detection rejects directly self-referential cyclic arrays without runaway recursion"
+      },
+      {
+        "behavior": "数组相互引用",
+        "assertion": "嵌套环同样以 cyclic 错误拒绝。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/static-replace-and-rsc-cyclic.spec.ts",
+        "fullName": "static prerender replace escaping and RSC cyclic array detection rejects nested mutually cyclic arrays"
+      },
+      {
+        "behavior": "无环共享引用",
+        "assertion": "解码得到两个内容相同的兄弟对象。",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/static-replace-and-rsc-cyclic.spec.ts",
+        "fullName": "static prerender replace escaping and RSC cyclic array detection still encodes non-cyclic shared object references across array siblings"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:17",
+    "title": "修复 SWC 编译器属性命名空间、静态空值、实体解码与 spread 优先级",
+    "checks": [
+      {
+        "behavior": "矢量图命名空间属性",
+        "assertion": "按限定名或命名空间读取 xlink:href 和 xml:lang，分别得到 #icon 和 en。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions preserves SVG namespaced attributes (xlink:href / xml:lang)"
+      },
+      {
+        "behavior": "静态空值和布尔假",
+        "assertion": "编译挂载后 class、data-n、title、aria-label 和 dir 均不存在。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions omits static null, undefined, and false attribute literals"
+      },
+      {
+        "behavior": "属性实体解码",
+        "assertion": "title 还原与号和引号，data-x 还原尖括号。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions decodes HTML entities in JSX attribute strings"
+      },
+      {
+        "behavior": "后置展开覆盖动态属性",
+        "assertion": "前项更新后 class 仍为 from-spread。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions keeps a later spread higher priority than an earlier dynamic attribute after updates"
+      },
+      {
+        "behavior": "撤销展开键",
+        "assertion": "删除覆盖项后 id 从 from-spread 恢复为 base。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions restores an earlier static attribute when removing a key from a spread"
+      },
+      {
+        "behavior": "多个展开源",
+        "assertion": "更新后 id 和 title 仍分别为 b1 和 t2。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions preserves later spread precedence across multiple spreads on update"
+      },
+      {
+        "behavior": "动态空值回退",
+        "assertion": "回退路径不生成 data-v 和 title 属性。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions omits null and undefined for vapor fallback dynamic attributes instead of stringifying them"
+      },
+      {
+        "behavior": "提升模板求值顺序",
+        "assertion": "副作用日志依次为 child、attr。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions evaluates JSX expressions in a hoisted template in source order"
+      },
+      {
+        "behavior": "展开属性别名",
+        "assertion": "撤销展开覆盖后还原基础属性，class 与 className 按同一属性处理。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/spread-attributes.spec.ts",
+        "fullName": "spreadAttributes restores earlier base attributes and resolves class/className aliases in compiled spreads"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:18",
+    "title": "修复 SWC 编译器可选事件透传包装与静态标量/空分支误判",
+    "checks": [
+      {
+        "behavior": "缺省可选事件透传",
+        "assertion": "组件读到 undefined，错误列表为空。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions forwards an absent optional event prop without throwing or fabricating a function"
+      },
+      {
+        "behavior": "引用持有元素",
+        "assertion": "实际挂载 span 并显示 hello。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions mounts a ref holding a JSX element instead of stringifying it"
+      },
+      {
+        "behavior": "辅助函数返回成员元素",
+        "assertion": "实际挂载 b 并显示 bold。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions mounts a helper returning a member expression with JSX instead of stringifying it"
+      },
+      {
+        "behavior": "逻辑与左侧为零",
+        "assertion": "组件子内容保留文本 0。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions renders dynamic 0 && <JSX /> consistently inside component children"
+      },
+      {
+        "behavior": "立即调用函数条件分支",
+        "assertion": "生成分支指令，同分支更新保留复选框身份及选中状态。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-round2-regressions.spec.tsx",
+        "fullName": "compiled round-2 SWC & runtime regressions lowers zero-arg arrow IIFE conditional branches to _$compiledBranchAt and preserves checkbox across same-branch updates"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:19",
+    "title": "修复 i18n 并发重载竞态、模块命名空间、原型键防护与 availableLocales 同步",
+    "checks": [
+      {
+        "behavior": "并发重载去重",
+        "assertion": "旧请求完成时仍显示加载中，重复请求不触发第三次加载。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "i18n concurrency, module namespace, prototype safety, and availableLocales BUG-ST-09: keeps loading state and pending dedupe active until the latest forced reload settles"
+      },
+      {
+        "behavior": "旧请求失败",
+        "assertion": "新请求保持加载状态并最终显示 fresh。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "i18n concurrency, module namespace, prototype safety, and availableLocales BUG-ST-09b: keeps loading active when an older superseded load rejects before the latest load finishes"
+      },
+      {
+        "behavior": "旧请求迟到",
+        "assertion": "后到的旧消息不能覆盖已生效的 new。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "i18n concurrency, module namespace, prototype safety, and availableLocales BUG-ST-10: ignores stale loader results that resolve after a newer forced reload"
+      },
+      {
+        "behavior": "加载器同步抛错",
+        "assertion": "调用拒绝且 loadingLocales 清空。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "i18n concurrency, module namespace, prototype safety, and availableLocales BUG-ST-10b: cleans up loading state when a loader throws synchronously"
+      },
+      {
+        "behavior": "模块命名空间解包",
+        "assertion": "移除模块包装并保留普通消息中名为 default 的译文。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "i18n concurrency, module namespace, prototype safety, and availableLocales BUG-ST-11: unwraps ES module namespaces and objects with default dictionary plus named exports"
+      },
+      {
+        "behavior": "原型同名键",
+        "assertion": "翻译、插值及格式化只使用自有值，缺失的继承键不会被当成消息。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "i18n concurrency, module namespace, prototype safety, and availableLocales BUG-ST-12: isolates Object.prototype keys in messages, interpolation, named context, and formats"
+      },
+      {
+        "behavior": "语言列表同步",
+        "assertion": "直接变更消息后 availableLocales 的快照及派生数量依次更新。",
+        "project": "unit",
+        "file": "packages/i18n/__tests__/i18n-concurrency-and-safety.spec.ts",
+        "fullName": "i18n concurrency, module namespace, prototype safety, and availableLocales BUG-ST-14: keeps availableLocales reactively derived from direct writes to messages"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:20",
+    "title": "修复 useComponent 多包装器配置隔离、默认错误组件与无 Suspense 错误冒泡",
+    "checks": [
+      {
+        "behavior": "共享加载器的错误组件",
+        "assertion": "并发只加载一次，各包装器分别渲染自己的错误内容。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/use-component-isolation-and-errors.spec.ts",
+        "fullName": "useComponent wrapper isolation, default ErrorComp, and error bubbling BUG-HK-04: isolates errorComponent across wrappers sharing one loader while deduplicating the in-flight load"
+      },
+      {
+        "behavior": "加载提示和超时隔离",
+        "assertion": "共享请求的包装器按各自延迟与超时切换显示。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/use-component-isolation-and-errors.spec.ts",
+        "fullName": "useComponent wrapper isolation, default ErrorComp, and error bubbling BUG-HK-04: isolates loadingComponent, delay, and timeout across wrappers sharing one loader"
+      },
+      {
+        "behavior": "已完成的加载结果",
+        "assertion": "新包装器复用结果，不重复调用加载器。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/use-component-isolation-and-errors.spec.ts",
+        "fullName": "useComponent wrapper isolation, default ErrorComp, and error bubbling BUG-HK-04: reuses resolved loader result across subsequent wrappers without re-invoking loader"
+      },
+      {
+        "behavior": "默认错误组件",
+        "assertion": "分别核对 Error、字符串和兜底文本以及卸载清理。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/use-component-isolation-and-errors.spec.ts",
+        "fullName": "useComponent wrapper isolation, default ErrorComp, and error bubbling BUG-HK-05: renders default ErrorComp text for Error, string, and fallback values and disposes cleanly"
+      },
+      {
+        "behavior": "无挂起边界时异步失败",
+        "assertion": "祖先捕获错误并渲染回退内容。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/use-component-isolation-and-errors.spec.ts",
+        "fullName": "useComponent wrapper isolation, default ErrorComp, and error bubbling BUG-HK-06: routes async load failure without Suspense to ancestor onErrorCaptured and allows boundary fallback"
+      },
+      {
+        "behavior": "同步异常与禁用挂起",
+        "assertion": "失败传给祖先，指定错误组件时在本地处理。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/use-component-isolation-and-errors.spec.ts",
+        "fullName": "useComponent wrapper isolation, default ErrorComp, and error bubbling BUG-HK-06: routes synchronous throw and suspensible:false failures to ancestor onErrorCaptured, while custom errorComponent stays local"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:21",
+    "title": "修复 KeepAlive 异常恢复、key 过滤、嵌套激活及与 Teleport/TransitionGroup 协同",
+    "checks": [
+      {
+        "behavior": "缓存页切换失败",
+        "assertion": "回滚后输入仍为 draft，原页只初始化一次，释放时两页均清理。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keepalive-nested-teleport-transition.spec.ts",
+        "fullName": "KeepAlive exception recovery, key filtering, nested activation, Teleport & TransitionGroup BUG-BI-01: KeepAlive exception rollback on failed tab switch restores cached tab and its DOM/state immediately when target tab throws, without leaking on dispose"
+      },
+      {
+        "behavior": "未缓存前台切换失败",
+        "assertion": "恢复原页和传送目标中的 portal-a。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keepalive-nested-teleport-transition.spec.ts",
+        "fullName": "KeepAlive exception recovery, key filtering, nested activation, Teleport & TransitionGroup BUG-BI-01: KeepAlive exception rollback on failed tab switch preserves an uncached foreground tab and restores its Teleport when switching to a throwing tab"
+      },
+      {
+        "behavior": "传送节点停用与恢复",
+        "assertion": "停用时目标清空，恢复同一输入框及编辑值，最终卸载一次。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keepalive-nested-teleport-transition.spec.ts",
+        "fullName": "KeepAlive exception recovery, key filtering, nested activation, Teleport & TransitionGroup BUG-BI-05: KeepAlive & Teleport coordination hides teleported DOM on deactivation, preserves state on reactivation, and cleans up on dispose"
+      },
+      {
+        "behavior": "停用期间变更传送目标",
+        "assertion": "两个目标均保持空白，激活后只在新目标显示。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keepalive-nested-teleport-transition.spec.ts",
+        "fullName": "KeepAlive exception recovery, key filtering, nested activation, Teleport & TransitionGroup BUG-BI-05: KeepAlive & Teleport coordination hides dynamically mounted Teleport and applies target changes only after reactivation"
+      },
+      {
+        "behavior": "嵌套缓存激活",
+        "assertion": "事件序列只包含可见内层的单次激活与停用。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keepalive-nested-teleport-transition.spec.ts",
+        "fullName": "KeepAlive exception recovery, key filtering, nested activation, Teleport & TransitionGroup BUG-BI-06: nested KeepAlive lifecycle propagation boundaries activates visible inner branch once and never broadcasts to parked inner caches"
+      },
+      {
+        "behavior": "外层停用时切换内层",
+        "assertion": "直到外层恢复才出现新内层的激活事件。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keepalive-nested-teleport-transition.spec.ts",
+        "fullName": "KeepAlive exception recovery, key filtering, nested activation, Teleport & TransitionGroup BUG-BI-06: nested KeepAlive lifecycle propagation boundaries does not activate an inner branch switched while the outer KeepAlive is parked"
+      },
+      {
+        "behavior": "无容器过渡组",
+        "assertion": "停用清除离场克隆，后台更新不显示，恢复后仍有离场动画。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keepalive-nested-teleport-transition.spec.ts",
+        "fullName": "KeepAlive exception recovery, key filtering, nested activation, Teleport & TransitionGroup BUG-BI-07: TransitionGroup inside KeepAlive leaves no ghost clones parks tagless TransitionGroup cleanly, ignores parked updates, and resumes animations on return"
+      },
+      {
+        "behavior": "字符串键过滤",
+        "assertion": "动态调整 include 和 exclude 后核对卸载顺序与重新初始化次数。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keepalive-nested-teleport-transition.spec.ts",
+        "fullName": "KeepAlive exception recovery, key filtering, nested activation, Teleport & TransitionGroup BUG-BI-11: KeepAlive include/exclude matches explicit string keys matches explicit string keys on conditional direct children for include, exclude, and dynamic pruning"
+      },
+      {
+        "behavior": "单子组件动态键",
+        "assertion": "初始化序列为 a、b、b，验证显式键参与缓存过滤。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keepalive-nested-teleport-transition.spec.ts",
+        "fullName": "KeepAlive exception recovery, key filtering, nested activation, Teleport & TransitionGroup BUG-BI-11: KeepAlive include/exclude matches explicit string keys matches explicit dynamic string key on a single direct child component"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:22",
+    "title": "修复 Router 路径编码与正则转义、导航竞态、守卫注销、RouterLink 与复用恢复",
+    "checks": [
+      {
+        "behavior": "浏览器路径编码",
+        "assertion": "空格与斜杠参数解码正确，中文路径匹配且重复导航被识别。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-01: matches and settles spaces and non-ASCII percent-encoded paths in createWebHistory"
+      },
+      {
+        "behavior": "导航就绪竞态",
+        "assertion": "isReady 等待异步守卫和懒加载完成，最终路径分别为 /guarded 和 /lazy。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-02: isReady waits for in-flight async guard and lazy component navigations"
+      },
+      {
+        "behavior": "已提交路由就绪",
+        "assertion": "保留对象身份并只记录一次目标页加载。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-03: isReady on a committed route preserves route identity and emits rue:page-load"
+      },
+      {
+        "behavior": "懒加载导航失败",
+        "assertion": "push 拒绝且路径不变，afterEach 收到错误并发出一次导航结束事件。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-04: lazy component failure during push triggers afterEach and rue:after-navigation"
+      },
+      {
+        "behavior": "历史回退竞态",
+        "assertion": "返回已提交项后旧导航失效，历史和当前路径保持 /a。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-05: popping back to the committed entry cancels a pending pop navigation"
+      },
+      {
+        "behavior": "前后守卫自行注销",
+        "assertion": "两次导航后，自注销的前后守卫各执行一次，后继守卫各执行两次。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-06: self-unregistering beforeEach and afterEach guards do not skip the next guard"
+      },
+      {
+        "behavior": "链接拦截边界",
+        "assertion": "下载和非自身目标保留浏览器默认行为，_self 导航到 /self。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-07: RouterLink ignores non-_self targets and download links while keeping _self navigation"
+      },
+      {
+        "behavior": "静态段正则转义",
+        "assertion": "reportXpdf 落入参数路由，带字面点号及特殊字符的静态路径仍正确匹配。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-08: escapes regex metacharacters in static route path segments"
+      },
+      {
+        "behavior": "应用重挂复用",
+        "assertion": "内存和浏览器历史在重挂后仍能同步回根路径。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-09: unmounting an app preserves router reusability across remounts for memory and web history"
+      },
+      {
+        "behavior": "哈希历史初始化",
+        "assertion": "补入 #/ 后历史长度不变。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-10: createWebHashHistory initializes \"#/\" via replaceState without adding history entries"
+      },
+      {
+        "behavior": "滚动回调抛错或拒绝",
+        "assertion": "两次页面加载事件均送达且无未处理拒绝。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-11: throwing or rejecting scrollBehavior still dispatches rue:page-load without unhandled rejection"
+      },
+      {
+        "behavior": "首屏懒加载失败",
+        "assertion": "未处理拒绝记录为空。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-12: initial lazy route load failure does not leak an unhandled rejection"
+      },
+      {
+        "behavior": "父路由重定向",
+        "assertion": "默认子页匹配 guide-intro，兄弟页仍匹配 guide-advanced。",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-round2-regressions.spec.tsx",
+        "fullName": "router round-2 regressions BUG-RT-13: parent redirect to default child resolves without looping and does not hijack sibling children"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:23",
+    "title": "修复 Store 副作用释放、跨 store root 隔离、写路径结构共享、$reset 与 querySync",
+    "checks": [
+      {
+        "behavior": "释放初始化副作用",
+        "assertion": "$dispose 停止当前 Store 的副作用，嵌套的兄弟 Store仍能响应。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions BUG-ST-01: setup store $dispose stops setup effects without disposing sibling nested stores"
+      },
+      {
+        "behavior": "初始化工厂抛错",
+        "assertion": "失败前创建的副作用不再接收后续更新。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions BUG-ST-01: cleans up partial effects when setup store factory throws"
+      },
+      {
+        "behavior": "多应用根隔离",
+        "assertion": "嵌套初始化、两类 action 和 getter 都解析到显式指定的根。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions BUG-ST-02a/b/c: resolves explicit store root across nested setup, options actions, setup actions and getters without cross-app leaks"
+      },
+      {
+        "behavior": "路径写结构共享",
+        "assertion": "未修改的兄弟对象身份不变，两个兄弟订阅均仅运行一次。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions BUG-ST-03: preserves sibling object identity and avoids spurious sibling path notifications on nested writes"
+      },
+      {
+        "behavior": "重复重置复杂状态",
+        "assertion": "$reset 还原集合、映射、正则位置、类型数组以及类实例和方法。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions BUG-ST-04: $reset restores Set, Map, RegExp, typed array and class instance state across repeated resets"
+      },
+      {
+        "behavior": "类实例路径写入",
+        "assertion": "读者、订阅和副作用收到新 token，重置后 token 与嵌套角色均还原。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions BUG-ST-05: path writes into a setup ref holding a class instance notify readers, effects and subscribers and support $reset"
+      },
+      {
+        "behavior": "订阅异常隔离",
+        "assertion": "同步及微任务下兄弟仍依次收到 1、2 和 10、20。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions BUG-ST-07: isolates throwing $subscribe callbacks across sync and microtask scheduling without starving siblings"
+      },
+      {
+        "behavior": "历史回退同轮编辑",
+        "assertion": "单纯回退不回写，用户修改同步到查询且保留 page=5。",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-round2-regressions.spec.ts",
+        "fullName": "@rue-js/store round 2 regressions BUG-ST-13: querySync preserves same-tick user mutations after popstate without echoing untouched URL fields"
+      }
+    ]
+  },
+  {
+    "source": "r2:main:24",
+    "title": "修复 Suspense 首次挂起、动态异步切换、瀑布流稳定与 createResource 协同",
+    "checks": [
+      {
+        "behavior": "请求启动前释放",
+        "assertion": "取数函数调用次数为零，数据仍为空。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-HK-10: cancels scheduled createResource load before fetcher runs when owner is disposed"
+      },
+      {
+        "behavior": "请求进行中释放",
+        "assertion": "中止信号变为已取消，迟到结果不写入数据。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-HK-10: aborts in-flight createResource fetch and ignores late settlement after owner disposal"
+      },
+      {
+        "behavior": "数据源切换",
+        "assertion": "首个请求取消，第二个请求生效并结束加载。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-HK-10: aborts superseded createResource request when source changes"
+      },
+      {
+        "behavior": "首次及后续挂起",
+        "assertion": "设置超时时首次立即显示 loading，后续先保留旧内容再显示回退。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-BI-02: shows fallback immediately on initial pending even with timeout, while delaying fallback on subsequent updates"
+      },
+      {
+        "behavior": "根子组件动态切换",
+        "assertion": "同步进入 pending 和 fallback，加载后恢复内容并发出 resolve。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-BI-03: re-enters pending synchronously when a resolved Suspense root child switches to an async component"
+      },
+      {
+        "behavior": "包裹元素中的异步切换",
+        "assertion": "超时前不显示 loading，之后显示并最终呈现 wrapped-content。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-BI-03: handles dynamic async child wrapped in elements and respects timeout on dynamic switch"
+      },
+      {
+        "behavior": "连续抛出挂起信号",
+        "assertion": "多阶段等待期间只创建一个回退实例。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-BI-04: preserves a single fallback instance across multi-stage throw waterfalls"
+      },
+      {
+        "behavior": "嵌套异步组件瀑布加载",
+        "assertion": "嵌套阶段复用同一回退实例。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-BI-04: preserves a single fallback instance across nested async component waterfalls"
+      },
+      {
+        "behavior": "挂起子组件创建资源",
+        "assertion": "初始取数仅一次，源改变后显示新数据。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-BI-12: createResource inside a suspended child fetches once and updates cleanly on source change"
+      },
+      {
+        "behavior": "释放挂起边界",
+        "assertion": "边界销毁会取消挂起子组件内的未完成资源请求。",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-resource-waterfall.spec.ts",
+        "fullName": "Suspense initial pending, dynamic async switching, waterfall & createResource coordination BUG-BI-12 + BUG-HK-10: disposing Suspense cancels pending createResource created inside suspended child"
+      }
+    ]
+  }
+]
