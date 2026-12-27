@@ -101,3 +101,112 @@ it('evaluates destructuring, loop targets and optional delete keys in JavaScript
   expect(remove()).toBe(true)
   expect(trace).toEqual(['source', 'target', 'loop', 'C', 'loop', 'D', 'delete'])
 })
+
+describe('round 6 mounted state writes', () => {
+  it.each([
+    ['K01', 's.items.push(arg())'],
+    ['K02', "s.items['push'](arg())"],
+    ['K03', 's.items?.push(arg())'],
+    ['K04', 's.items.push?.(arg())'],
+    ['K05', '(s.items.push)(arg())'],
+    ['K06', 's.items[method](arg())'],
+    ['K07', 's.items!.push(arg())'],
+    ['K08', "s.items?.['push'](arg())"],
+    ['K09', 's?.items.push(arg())'],
+    ['K10', 's.items.splice(1, 0, arg())'],
+  ])('%s %s', async (id, write) => {
+    const fixture = mountCompiledFixture(`
+      import { useState } from '@rue-js/rue'
+      export const trace = []
+      export let change, read
+      export function View() {
+        const items = ['A']
+        const key = '${id === 'K10' ? 'splice' : 'push'}'
+        Object.defineProperty(items, key, {
+          get() { trace.push('get'); return Array.prototype[key] }
+        })
+        const [s] = useState({ items })
+        const method = 'push'
+        const arg = () => { trace.push('arg'); return 'B' }
+        change = () => ${write}
+        read = () => items.join(',')
+        return <p>{s.items.join(',')}</p>
+      }`)
+    disposals.push(fixture.dispose)
+    const { change, read, trace } = fixture.exports
+    expect([read(), fixture.host.textContent]).toEqual(['A', 'A'])
+    expect(change()).toEqual(id === 'K10' ? [] : 2)
+    await fixture.flush()
+    expect(trace).toEqual(['get', 'arg'])
+    expect([read(), fixture.host.textContent]).toEqual(['A,B', 'A,B'])
+  })
+
+  it.each([
+    ['K11', 's.record.n = 2', '2:2'],
+    ['K12', '(s.record.n) = 2', '2:2'],
+    ['K13', '(s.record.n) += 1', '2:2'],
+    ['K14', '(s.record.n)++', '2:2'],
+    ['K15', 's.record!.n = 2', '2:2'],
+    ['K16', '(s.record as {n:number}).n = 2', '2:2'],
+    ['K17', '(s.record.n as number) = 2', '2:2'],
+    ['K18', 's.record.n &&= 2', '2:2'],
+    ['K19', 's.record.n ??= 2', '1:2'],
+    ['K20', 's.record.n = s.other.n++', '2:3'],
+  ])('%s %s', async (_, write, expected) => {
+    const fixture = mountCompiledFixture(`
+      import { useState } from '@rue-js/rue'
+      export let change, read
+      export function View() {
+        const [s] = useState({ record: { n: 1 }, other: { n: 2 } })
+        change = () => { ${write} }
+        read = () => s.record.n + ':' + s.other.n
+        return <p>{s.record.n + ':' + s.other.n}</p>
+      }`)
+    disposals.push(fixture.dispose)
+    const { change, read } = fixture.exports
+    expect([read(), fixture.host.textContent]).toEqual(['1:2', '1:2'])
+    change()
+    await fixture.flush()
+    expect([read(), fixture.host.textContent]).toEqual([expected, expected])
+  })
+
+  it('K31 skips arguments for a null receiver', () => {
+    const fixture = mountCompiledFixture(`
+      import { useState } from '@rue-js/rue'
+      export const calls = []
+      export let change
+      export function View() {
+        const [s] = useState({ items: null })
+        change = () => s.items?.push(calls.push(1))
+        return <p>{s.items?.length ?? 0}</p>
+      }`)
+    disposals.push(fixture.dispose)
+    expect(fixture.host.textContent).toBe('0')
+    expect(fixture.exports.change()).toBeUndefined()
+    expect(fixture.exports.calls).toEqual([])
+    expect(fixture.host.textContent).toBe('0')
+  })
+
+  it('K32 preserves the receiver and evaluates a custom method and argument once', () => {
+    const fixture = mountCompiledFixture(`
+      import { useState } from '@rue-js/rue'
+      export const trace = []
+      export let change
+      export function View() {
+        const [s] = useState({ tool: {
+          name: 'R',
+          get push() {
+            trace.push('get')
+            return function(value) { trace.push(this.name + value); return this.name }
+          }
+        } })
+        const arg = () => { trace.push('arg'); return '1' }
+        change = () => (s.tool.push)(arg())
+        return <p>{s.tool.name}</p>
+      }`)
+    disposals.push(fixture.dispose)
+    expect(fixture.exports.change()).toBe('R')
+    expect(fixture.exports.trace).toEqual(['get', 'arg', 'R1'])
+    expect(fixture.host.textContent).toBe('R')
+  })
+})
