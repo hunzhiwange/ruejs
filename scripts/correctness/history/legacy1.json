@@ -1,0 +1,885 @@
+[
+  {
+    "source": "r1:main:1",
+    "title": "修复依赖图版本门控与内核计算属性异常恢复",
+    "checks": [
+      {
+        "behavior": "上游计算结果不变时阻断下游更新",
+        "assertion": "核对链式和菱形节点执行次数，调度后观察值仍只有 11",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.computed-gate.spec.ts",
+        "fullName": "runtime TypeScript reactive-kernel computed gate and error recovery skips downstream computed and scheduled effect when upstream computed value is unchanged"
+      },
+      {
+        "behavior": "守卫切换时跳过失效分支",
+        "assertion": "用户置空不抛错，两条观察链分别切到 empty 和 none，upperRuns 保持为 1",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.computed-gate.spec.ts",
+        "fullName": "runtime TypeScript reactive-kernel computed gate and error recovery does not eagerly evaluate guarded branch computed when guard signal flips"
+      },
+      {
+        "behavior": "未捕获的计算异常允许重试",
+        "assertion": "连续两次读取都抛错，依赖修复后返回 recovered",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.computed-gate.spec.ts",
+        "fullName": "runtime TypeScript reactive-kernel computed gate and error recovery rethrows unhandled computed error without caching undefined as clean"
+      },
+      {
+        "behavior": "自定义调度器合并深链失效",
+        "assertion": "待调度队列只有一项，尾节点仅在值从 64 变为 65 时重算",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.computed-gate.spec.ts",
+        "fullName": "runtime TypeScript reactive-kernel computed gate and error recovery deduplicates custom scheduler triggers while pending and gates deep computed chains"
+      },
+      {
+        "behavior": "错误捕获后恢复订阅",
+        "assertion": "副作用从 invalid 恢复到 ok:12，捕获异常的计算节点再次求值得到 ok",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.computed-gate.spec.ts",
+        "fullName": "runtime TypeScript reactive-kernel computed gate and error recovery recovers downstream effects and onErrorCaptured computed nodes after dependency fixes"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:2",
+    "title": "修复帧调度器排水去重取消与同步批处理顺序",
+    "checks": [
+      {
+        "behavior": "排队中的渲染任务再次变脏",
+        "assertion": "观察值仅为 0 和 11，含首次执行共运行两次",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scheduler-drain.spec.ts",
+        "fullName": "reactive-kernel scheduler drain does not run a queued render job twice when dirtied before its turn in the same drain"
+      },
+      {
+        "behavior": "区分待执行任务和已执行任务的再次入队",
+        "assertion": "拒绝重复插入，级联任务在 E2 之后执行，队列清空",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scheduler-drain.spec.ts",
+        "fullName": "reactive-kernel scheduler drain deduplicates an upcoming job in the same round while cascading an already-executed job to the next round"
+      },
+      {
+        "behavior": "同轮取消尚未执行的任务",
+        "assertion": "取消成功，仅 E1 和 E3 执行且无待刷新任务",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scheduler-drain.spec.ts",
+        "fullName": "reactive-kernel scheduler drain cancels a queued job scheduled earlier in the same drain pass"
+      },
+      {
+        "behavior": "同步批处理禁止重入抢占",
+        "assertion": "E1 结束后依次执行 E2、E3",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scheduler-drain.spec.ts",
+        "fullName": "reactive-kernel scheduler drain preserves FIFO order without re-entrant preemption when draining sync batch"
+      },
+      {
+        "behavior": "刷新中调用 nextTick 保留下一帧",
+        "assertion": "第二次帧回调前只看到 frame1，回调后才出现 frame2",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scheduler-drain.spec.ts",
+        "fullName": "reactive-kernel scheduler drain does not steal a subsequent frame job when nextTick is called during flushing"
+      },
+      {
+        "behavior": "批处理中调用 nextTick 不提前执行帧任务",
+        "assertion": "微任务后事件仍为空，帧回调后仅有 batched-frame",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scheduler-drain.spec.ts",
+        "fullName": "reactive-kernel scheduler drain does not steal a frame queue in a microtask when nextTick is called inside batch"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:3",
+    "title": "修复嵌套作用域销毁栈帧对齐与防全局泄漏",
+    "checks": [
+      {
+        "behavior": "内层运行时销毁外层作用域",
+        "assertion": "当前作用域仍为 B，退出后无残留",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scope-stack.spec.ts",
+        "fullName": "reactive kernel nested scope stack unwinding restores current scope after outer scope is disposed inside nested scope run"
+      },
+      {
+        "behavior": "中间层或内层销毁及异常退栈",
+        "assertion": "核对嵌套期间的 C 和退回后的 A",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scope-stack.spec.ts",
+        "fullName": "reactive kernel nested scope stack unwinding restores current scope when middle or inner scope is disposed or throws during nested runs"
+      },
+      {
+        "behavior": "副作用重跑期间销毁外层",
+        "assertion": "观察到 0、1，两次运行后当前作用域均为空",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scope-stack.spec.ts",
+        "fullName": "reactive kernel nested scope stack unwinding restores current scope when a scoped effect reruns and disposes an outer active scope"
+      },
+      {
+        "behavior": "已移除子帧重复出栈",
+        "assertion": "按子编号弹栈返回空，父编号仍可正常弹出",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scope-stack.spec.ts",
+        "fullName": "reactive kernel nested scope stack unwinding guards statePopScope with expectedScopeId so a removed child cannot pop its parent"
+      },
+      {
+        "behavior": "子渲染中途销毁",
+        "assertion": "返回后桥接内核仍指向父作用域",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scope-stack.spec.ts",
+        "fullName": "vapor-bridge scope stack alignment on mid-render disposal does not pop parent scope when active child render scope is disposed mid-render"
+      },
+      {
+        "behavior": "组件初始化或 vapor 作用域中途销毁",
+        "assertion": "核对初始化期间与退出后的作用域编号，父帧未被误弹",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scope-stack.spec.ts",
+        "fullName": "vapor-bridge scope stack alignment on mid-render disposal does not pop parent scope when child component setup or vapor scope is disposed mid-execution"
+      },
+      {
+        "behavior": "子渲染期间销毁父帧",
+        "assertion": "子帧运行时编号不变，退出后不恢复已销毁的父帧",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.scope-stack.spec.ts",
+        "fullName": "vapor-bridge scope stack alignment on mid-render disposal unwinds cleanly when parent scope is disposed during a nested child render"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:4",
+    "title": "修复异步资源微任务挂起竞态与加载期依赖追踪",
+    "checks": [
+      {
+        "behavior": "异步资源完成后不再抛已结算的 Promise",
+        "assertion": "首屏 loading 切到 Alice，pending、fallback、child:Alice、resolve 各一次",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/resource-suspense-race.spec.ts",
+        "fullName": "createResource Suspense microtask race and pending dependency tracking resolves Suspense child in a single pass without re-throwing settled pending promise"
+      },
+      {
+        "behavior": "挂起时读取资源仍跟踪依赖",
+        "assertion": "登记一次挂起，副作用从 undefined 更新到 resolved-payload",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/resource-suspense-race.spec.ts",
+        "fullName": "createResource Suspense microtask race and pending dependency tracking tracks resource.data dependency inside effect when read while pending under a Suspense container"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:5",
+    "title": "修复选择器同键多绑定订阅保留与通知",
+    "checks": [
+      {
+        "behavior": "同键多绑定同步通知",
+        "assertion": "类名、ARIA 和徽标同时从选中切到未选中",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector-multi-binding.spec.ts",
+        "fullName": "selector subscribeKeyUnique multi-binding retention and notification notifies all callbacks registered via subscribeKeyUnique for the same row key"
+      },
+      {
+        "behavior": "逐个解绑与批量清理",
+        "assertion": "分别核对各回调次数，释放单项后同键其他项继续增长，整批释放后停止",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector-multi-binding.spec.ts",
+        "fullName": "selector subscribeKeyUnique multi-binding retention and notification disposes individual callback without dropping sibling bindings on the same key and supports batch registry clear"
+      },
+      {
+        "behavior": "绑定初始化抛错只回滚本次注册",
+        "assertion": "失败回调停在一次，已有同键回调仍执行第二次",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.selector-multi-binding.spec.ts",
+        "fullName": "selector subscribeKeyUnique multi-binding retention and notification rolls back a throwing subscribeKeyUnique binding without dropping existing sibling callbacks"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:6",
+    "title": "修复 SWC 简单列表行选择器补丁函数初始化",
+    "checks": [
+      {
+        "behavior": "纯选择器行刷新前初始化补丁",
+        "assertion": "复用原行且无异常，点击读取 v2-a，选中类随键移动",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions refreshes pure createSelector className rows without crashing and syncs multiple selector bindings on the same row"
+      },
+      {
+        "behavior": "同一编译行上的多处选择器绑定",
+        "assertion": "来回切换后逐行比对 class 和 aria-selected",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions refreshes pure createSelector className rows without crashing and syncs multiple selector bindings on the same row"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:7",
+    "title": "修复 SWC 列表与属性数组及对象剩余解构语义",
+    "checks": [
+      {
+        "behavior": "列表数组剩余项从解构位置切片",
+        "assertion": "重排前后逐行核对 fast,safe 和 tiny,clean 等剩余文本",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions handles array rest slice and object rest omission in list map without leaking destructured attributes"
+      },
+      {
+        "behavior": "对象剩余属性剔除已解构键",
+        "assertion": "更新后 title 和 data-kind 变化，id 与 secret 始终不存在",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions handles array rest slice and object rest omission in list map without leaking destructured attributes"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:8",
+    "title": "修复 SWC 静态模板表格与预格式化换行寻址安全",
+    "checks": [
+      {
+        "behavior": "省略 tbody 的多行表格寻址",
+        "assertion": "三个动态单元格由 A1、B1、C1 更新到 A2、B2、C2，静态格保持 STATIC",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions mounts and updates tbody-less multi-row tables and preformatted leading newlines accurately"
+      },
+      {
+        "behavior": "预格式化文本保留首换行",
+        "assertion": "初始和更新后精确比较带换行的 pre 文本",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions mounts and updates tbody-less multi-row tables and preformatted leading newlines accurately"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:9",
+    "title": "修复 SWC 组件纯剩余参数与字符串键成员代码生成",
+    "checks": [
+      {
+        "behavior": "组件参数仅含剩余属性",
+        "assertion": "核对 title 与 data-state 同步从 box-v1 更新到 box-v2",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions supports rest-only component params, non-identifier prop keys, let destructuring, and for..of shadowing"
+      },
+      {
+        "behavior": "非标识符字符串键生成合法成员读取",
+        "assertion": "aria-label 与按钮文本从 Save Draft 更新到 Publish Now，并核对 data-testid",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions supports rest-only component params, non-identifier prop keys, let destructuring, and for..of shadowing"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:10",
+    "title": "修复 SWC 函数体内属性解构遮蔽与可变绑定保护",
+    "checks": [
+      {
+        "behavior": "函数体内 let 解构保留局部赋值",
+        "assertion": "同一夹具中局部值仍为 Alice!，响应式属性从 Alice 更新到 Bob",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions supports rest-only component params, non-identifier prop keys, let destructuring, and for..of shadowing"
+      },
+      {
+        "behavior": "循环变量遮蔽外层属性",
+        "assertion": "属性更新前后 for..of 输出均为 one,two",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions supports rest-only component params, non-identifier prop keys, let destructuring, and for..of shadowing"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:11",
+    "title": "修复 SWC 片段引用委托事件宿主形参与 htmlFor 归一化",
+    "checks": [
+      {
+        "behavior": "编译片段引用交付和清空",
+        "assertion": "引用按顺序包含两个标签和按钮，卸载后为 null",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions binds native Rue ref() on Fragment, normalizes htmlFor to for, and delegates clicks cleanly"
+      },
+      {
+        "behavior": "委托点击接入片段内宿主",
+        "assertion": "一次点击后状态与按钮文本计数均为 1",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions binds native Rue ref() on Fragment, normalizes htmlFor to for, and delegates clicks cleanly"
+      },
+      {
+        "behavior": "静态和动态 htmlFor 归一化",
+        "assertion": "标签实际具有 for，动态值更新到 nickname-input，未生成 htmlfor",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compiled-cross-layer-regressions.spec.tsx",
+        "fullName": "SWC + Runtime cross-layer compiled regressions binds native Rue ref() on Fragment, normalizes htmlFor to for, and delegates clicks cleanly"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:12",
+    "title": "修复 Suspense 异步组件加载失败收敛与超时结算",
+    "checks": [
+      {
+        "behavior": "加载拒绝后停止微任务重试",
+        "assertion": "加载器只运行一次，收到一次 load failed，退出加载界面",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-async-component-error.spec.tsx",
+        "fullName": "Suspense async component error convergence and timeout settlement does not enter infinite microtask retry loop when async component rejects inside Suspense"
+      },
+      {
+        "behavior": "边界未指定拒绝处理时错误上浮",
+        "assertion": "祖先捕获 captured failure 并显示对应文本",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-async-component-error.spec.tsx",
+        "fullName": "Suspense async component error convergence and timeout settlement propagates async component rejection to ancestor onErrorCaptured when Suspense has no onReject"
+      },
+      {
+        "behavior": "错误组件接管加载失败",
+        "assertion": "显示自定义错误界面，边界 resolve 且无拒绝",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-async-component-error.spec.tsx",
+        "fullName": "Suspense async component error convergence and timeout settlement renders async component errorComponent inside Suspense without retrying on rejection"
+      },
+      {
+        "behavior": "重试成功前保持等待",
+        "assertion": "第二次加载期间仍显示 Loading，成功后解除挂起",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-async-component-error.spec.tsx",
+        "fullName": "Suspense async component error convergence and timeout settlement keeps Suspense waiting while onError retries and resolves once retry succeeds"
+      },
+      {
+        "behavior": "重试后显式失败",
+        "assertion": "两次加载后仅上报 attempt-2，加载提示消失",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-async-component-error.spec.tsx",
+        "fullName": "Suspense async component error convergence and timeout settlement settles Suspense with final error when onError retries then calls fail"
+      },
+      {
+        "behavior": "加载超时结算",
+        "assertion": "收到 50ms 超时错误且加载提示消失",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-async-component-error.spec.tsx",
+        "fullName": "Suspense async component error convergence and timeout settlement settles Suspense boundary when async component hits timeout"
+      },
+      {
+        "behavior": "超时交给错误组件",
+        "assertion": "错误节点呈现超时文本且边界无拒绝",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-async-component-error.spec.tsx",
+        "fullName": "Suspense async component error convergence and timeout settlement renders errorComponent inside Suspense when async component hits timeout"
+      },
+      {
+        "behavior": "超时后重试成功",
+        "assertion": "第二次加载仍处于 fallback，重试完成才恢复",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-async-component-error.spec.tsx",
+        "fullName": "Suspense async component error convergence and timeout settlement keeps Suspense waiting through timeout retry until retry resolves"
+      },
+      {
+        "behavior": "加载器同步抛错",
+        "assertion": "只调用一次并上报 sync boom，退出加载状态",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/suspense-async-component-error.spec.tsx",
+        "fullName": "Suspense async component error convergence and timeout settlement handles synchronous throw in async component loader inside Suspense without infinite retry"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:13",
+    "title": "修复值工厂空片段槽位占位锚点保障",
+    "checks": [
+      {
+        "behavior": "值工厂返回空块或空根数组",
+        "assertion": "核对首尾指向占位注释及其 rue:empty-slot 标记",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/block-factory-empty-root.spec.ts",
+        "fullName": "_$compiledValueFactory empty BlockRecord anchor guarantee creates empty-slot anchor when value factory mounts an empty BlockRecord or array of empty roots"
+      },
+      {
+        "behavior": "空片段用于键控行与传送内容",
+        "assertion": "检查行的注释锚点及移动后的容器节点",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/block-factory-empty-root.spec.ts",
+        "fullName": "_$compiledValueFactory empty BlockRecord anchor guarantee reconciles keyed list and moves Teleport block safely when opaque slot helper returns empty fragment"
+      },
+      {
+        "behavior": "空片段参与缓存切换",
+        "assertion": "切回空块后 span 消失，释放时两块均清理且宿主清空",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/block-factory-empty-root.spec.ts",
+        "fullName": "_$compiledValueFactory empty BlockRecord anchor guarantee parks, restores, and disposes an empty fragment block inside KeepAlive"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:14",
+    "title": "修复条件分支与键值列表异常恢复及防僵尸行复用",
+    "checks": [
+      {
+        "behavior": "分支挂载抛错后回滚",
+        "assertion": "核对安全分支重挂次数、显示文本和片段引用",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-list-error-recovery.spec.ts",
+        "fullName": "branch and keyed list error recovery remounts safe branch and syncs Fragment ref after branch mount throws and rolls back in onErrorCaptured"
+      },
+      {
+        "behavior": "区域选择器中途失败",
+        "assertion": "检查未访问区域的初始化及清理次数，保留缓存状态",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-list-error-recovery.spec.ts",
+        "fullName": "branch and keyed list error recovery preserves unvisited cached setup regions when regionalSelector throws mid-evaluation"
+      },
+      {
+        "behavior": "行补丁、差分删除和清空抛错后恢复",
+        "assertion": "错误时引用仅含存活行，重建节点与旧节点身份不同，恢复后引用顺序与 DOM 一致",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/branch-list-error-recovery.spec.ts",
+        "fullName": "branch and keyed list error recovery does not resurrect disposed zombie rows or stale Fragment ref nodes after reconcileKeyed throws"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:15",
+    "title": "修复片段引用水合落盘时机与原生 ref 协议兼容",
+    "checks": [
+      {
+        "behavior": "水合后交付局部片段引用",
+        "assertion": "挂载快照及 current、value 指向认领的 section 和 article，后继 footer 保持连接",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/fragment-ref-and-block-hydration.spec.ts",
+        "fullName": "Fragment ref hydration, native ref() support and mixed text block hydration populates Fragment ref with claimed elements and bounds end marker locally during block hydration"
+      },
+      {
+        "behavior": "原生 ref 对象跟随片段更新",
+        "assertion": "核对挂载元素、更新后文本和释放时的 value",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/fragment-ref-and-block-hydration.spec.ts",
+        "fullName": "Fragment ref hydration, native ref() support and mixed text block hydration supports Rue native ref() object with .value on mount, updates and disposal"
+      },
+      {
+        "behavior": "空动态文本及同值文本水合",
+        "assertion": "保留原标题和相邻节点身份，后续文本仍可更新",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/fragment-ref-and-block-hydration.spec.ts",
+        "fullName": "Fragment ref hydration, native ref() support and mixed text block hydration preserves sibling order for leading empty dynamic text and keeps same-value reactive Text live after block hydration"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:16",
+    "title": "修复 KeepAlive 动态过滤规则缓存淘汰与防脏复活",
+    "checks": [
+      {
+        "behavior": "动态调整包含或排除规则",
+        "assertion": "生命周期轨迹显示停放实例立即销毁",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keep-alive-prune-cache.spec.tsx",
+        "fullName": "KeepAlive dynamic include/exclude/max cache pruning prunes and disposes parked cached blocks immediately when include or exclude changes"
+      },
+      {
+        "behavior": "返回已被排除的键",
+        "assertion": "输入节点身份改变，输入值与计数重置",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keep-alive-prune-cache.spec.tsx",
+        "fullName": "KeepAlive dynamic include/exclude/max cache pruning mounts fresh instance instead of reviving stale cache when returning to an excluded key"
+      },
+      {
+        "behavior": "前台实例失去缓存资格",
+        "assertion": "当前输入框及内容保留，切走才清理",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keep-alive-prune-cache.spec.tsx",
+        "fullName": "KeepAlive dynamic include/exclude/max cache pruning keeps active foreground instance alive when it becomes uncacheable and disposes it on switch-away"
+      },
+      {
+        "behavior": "字符串、正则及数组过滤",
+        "assertion": "按规则核对各停放页的清理和卸载事件",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keep-alive-prune-cache.spec.tsx",
+        "fullName": "KeepAlive dynamic include/exclude/max cache pruning supports string, RegExp, and array include/exclude rules when pruning parked caches"
+      },
+      {
+        "behavior": "缩小缓存上限",
+        "assertion": "按先后淘汰 A、B，活动页 C 的输入框不变",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/keep-alive-prune-cache.spec.tsx",
+        "fullName": "KeepAlive dynamic include/exclude/max cache pruning evicts and disposes the oldest parked entry immediately when max shrinks"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:17",
+    "title": "修复 TransitionGroup 批量离场锚点与瞬态快照隔离",
+    "checks": [
+      {
+        "behavior": "多行同时离场",
+        "assertion": "核对两个离场快照的位置、离场类和片段引用边界",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-group-snapshot-bounds.spec.tsx",
+        "fullName": "TransitionGroup batched leave anchor bounds and snapshot isolation keeps batched leaving snapshots inside TransitionGroup anchor boundary and Fragment ref"
+      },
+      {
+        "behavior": "进入或移动期间被打断",
+        "assertion": "离场快照具有离场类，剔除临时进入和移动类",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-group-snapshot-bounds.spec.tsx",
+        "fullName": "TransitionGroup batched leave anchor bounds and snapshot isolation strips transient enter and move classes from leaving snapshots when interrupted mid-transition"
+      },
+      {
+        "behavior": "后代文本或内部节点变化",
+        "assertion": "整块克隆次数为零，实际离场仍生成一个快照",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/transition-group-snapshot-bounds.spec.tsx",
+        "fullName": "TransitionGroup batched leave anchor bounds and snapshot isolation skips full snapshot cloning on descendant characterData or inner mutations"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:18",
+    "title": "修复 Teleport 空目标清理与同树后置容器补偿",
+    "checks": [
+      {
+        "behavior": "目标置空或消失后再恢复",
+        "assertion": "旧容器清空，恢复后复用按钮并保留输入内容和计数",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/teleport-dynamic-target.spec.tsx",
+        "fullName": "Teleport dynamic target cleanup and late sibling target resolution detaches teleported DOM from previous container when target becomes null or missing"
+      },
+      {
+        "behavior": "同树后置目标",
+        "assertion": "延迟解析后目标包含 late-sibling，卸载后目标及内容消失",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/teleport-dynamic-target.spec.tsx",
+        "fullName": "Teleport dynamic target cleanup and late sibling target resolution resolves late sibling target selector declared after Teleport in the same component tree"
+      },
+      {
+        "behavior": "延迟解析前卸载",
+        "assertion": "挂载与卸载次数均为零，容器无残留",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/teleport-dynamic-target.spec.tsx",
+        "fullName": "Teleport dynamic target cleanup and late sibling target resolution does not mount or leak when disposed before deferred sibling target resolution runs"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:19",
+    "title": "修复自定义元素宿主上下文隔离与无损属性更新",
+    "checks": [
+      {
+        "behavior": "普通组件不继承上一自定义元素宿主",
+        "assertion": "对照自定义元素与普通组件获得的宿主及影子根",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-context-state.spec.tsx",
+        "fullName": "custom element host context isolation and lossless prop updates does not leak previous Custom Element host into ordinary Rue components via useHost or useShadowRoot"
+      },
+      {
+        "behavior": "嵌套自定义元素隔离",
+        "assertion": "内外生命周期轨迹分别指向各自宿主和影子根",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-context-state.spec.tsx",
+        "fullName": "custom element host context isolation and lossless prop updates isolates host context across nested Custom Elements and all lifecycle hooks"
+      },
+      {
+        "behavior": "响应式属性变化保留局部状态",
+        "assertion": "核对挂载次数、输入节点和局部计数",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-context-state.spec.tsx",
+        "fullName": "custom element host context isolation and lossless prop updates updates reactive props on Custom Element without destroying component instance or resetting local state"
+      },
+      {
+        "behavior": "解构属性更新",
+        "assertion": "标题和计数更新时只挂载一次，局部状态保留",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-context-state.spec.tsx",
+        "fullName": "custom element host context isolation and lossless prop updates updates destructured props on Custom Element without remounting"
+      },
+      {
+        "behavior": "自定义元素渲染中同步挂载普通应用",
+        "assertion": "外部应用读取的宿主与影子根均为 null",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-context-state.spec.tsx",
+        "fullName": "custom element host context isolation and lossless prop updates does not leak host context into an ordinary app mounted synchronously during Custom Element render"
+      },
+      {
+        "behavior": "默认帧调度下更新属性",
+        "assertion": "标签变成 second，局部计数仍为 1 且仅挂载一次",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/custom-elements-context-state.spec.tsx",
+        "fullName": "custom element host context isolation and lossless prop updates keeps reactive prop updates working under default frame scheduling without remounting"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:20",
+    "title": "修复原生 DOM 属性置空防护与受控表单 IME 同步",
+    "checks": [
+      {
+        "behavior": "枚举属性区分 false 和移除",
+        "assertion": "contentEditable 为字符串 false，移除后回到 inherit",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/dom-props-and-ime-controls.spec.ts",
+        "fullName": "DOM props null/enumerated safety, Capture events, and IME controlled sync handles contentEditable false, nullable numeric DOM props and enumerated boolean attributes safely"
+      },
+      {
+        "behavior": "数值属性置空",
+        "assertion": "size 和 maxlength 属性消失，实时值恢复为 20 和 -1",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/dom-props-and-ime-controls.spec.ts",
+        "fullName": "DOM props null/enumerated safety, Capture events, and IME controlled sync handles contentEditable false, nullable numeric DOM props and enumerated boolean attributes safely"
+      },
+      {
+        "behavior": "捕获监听的注册和撤销",
+        "assertion": "捕获先于目标和冒泡执行，撤销后仅剩后两者",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/dom-props-and-ime-controls.spec.ts",
+        "fullName": "DOM props null/enumerated safety, Capture events, and IME controlled sync registers and cleans up Capture suffix event listeners in patchDOMProps"
+      },
+      {
+        "behavior": "受控输入在组词结束时同步",
+        "assertion": "组词期间保留中文，结束后 input 和 textarea 分别恢复过滤值 123 和 42",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/dom-props-and-ime-controls.spec.ts",
+        "fullName": "DOM props null/enumerated safety, Capture events, and IME controlled sync reconciles controlled input DOM value on compositionend when input was filtered during IME composition"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:21",
+    "title": "修复 SSR 脚本双重转义防护与流式 Suspense 水合及上下文隔离",
+    "checks": [
+      {
+        "behavior": "拒绝脚本双重转义序列",
+        "assertion": "危险脚本渲染被拒绝，普通比较表达式完整保留",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-script-and-suspense-hydration.spec.ts",
+        "fullName": "rejects HTML5 script double-escaped sequences and preserves leading newline in SSR textarea"
+      },
+      {
+        "behavior": "服务端多行输入保留首换行",
+        "assertion": "分别核对 value 和子文本形式在解析与水合后的实际值",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-script-and-suspense-hydration.spec.ts",
+        "fullName": "rejects HTML5 script double-escaped sequences and preserves leading newline in SSR textarea"
+      },
+      {
+        "behavior": "流式首屏只有回退或客户端渲染标记",
+        "assertion": "完整和截断流均恢复 client recovered，事件为 pending 后 resolve",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-script-and-suspense-hydration.spec.ts",
+        "fullName": "switches to client rendering without HydrationMismatchError when streaming Suspense emits r:s fallback or client-render marker"
+      },
+      {
+        "behavior": "流式恢复及认领保留 SVG 命名空间",
+        "assertion": "圆形节点属于 SVG，回退矩形和恢复模板被移除",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-script-and-suspense-hydration.spec.ts",
+        "fullName": "preserves SVG namespace in streaming Suspense resume and claimServerHTML"
+      },
+      {
+        "behavior": "并发服务端渲染及水合隔离应用上下文",
+        "assertion": "核对两个目标各自的引用轨迹及带请求标识的安装结果",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/ssr-script-and-suspense-hydration.spec.ts",
+        "fullName": "provides isolated appTarget context per concurrent SSR render and hydrateRoot"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:22",
+    "title": "修复 RSC 服务端帧更新折叠态客户端子边界安全协调",
+    "checks": [
+      {
+        "behavior": "折叠期间接收服务端新帧",
+        "assertion": "复用父节点和开关，保持关闭，重新展开后子计数器响应 v2 点击",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-collapsed-boundary-update.spec.ts",
+        "fullName": "updates collapsed parent client boundary without throwing missing boundary for unmounted nested child and mounts latest child frame when reopened"
+      },
+      {
+        "behavior": "解析引用或挂载新边界失败时回滚",
+        "assertion": "两种更新分别拒绝，原按钮身份、计数及焦点保持",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/rsc-collapsed-boundary-update.spec.ts",
+        "fullName": "keeps live focus on failure and respects focus changes while a sibling boundary is pending"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:23",
+    "title": "修复静态预渲染并发全局 DOM 环境隔离",
+    "checks": [
+      {
+        "behavior": "多路由并发静态预渲染",
+        "assertion": "按路由核对异步前后 HTML 标记，结束后全局属性描述符复原",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/static-concurrent-dom-isolation.spec.ts",
+        "fullName": "@rue-js/server-renderer/static concurrent global DOM isolation isolates globalThis DOM across async routes in renderStaticRoutes and restores clean globalThis afterwards"
+      },
+      {
+        "behavior": "单个路由中途失败",
+        "assertion": "其余两页输出各自路径，报告一次失败且全局标记清除",
+        "project": "unit",
+        "file": "packages/server-renderer/__tests__/static-concurrent-dom-isolation.spec.ts",
+        "fullName": "@rue-js/server-renderer/static concurrent global DOM isolation keeps sibling DOM tasks isolated when one concurrent route fails mid-flight"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:24",
+    "title": "修复公共 computed 同步惰性求值与可写签名支持",
+    "checks": [
+      {
+        "behavior": "默认帧调度下同步惰性读取",
+        "assertion": "首次读取前零次计算，写入后立即读得 10，多次读取复用缓存",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compact-computed-sync.spec.ts",
+        "fullName": "public compact computed synchronous lazy evaluation & writable support evaluates lazily and returns up-to-date value synchronously under default frame scheduling"
+      },
+      {
+        "behavior": "菱形依赖合并更新",
+        "assertion": "核对各节点及副作用次数，快照中各分支数值一致",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compact-computed-sync.spec.ts",
+        "fullName": "public compact computed synchronous lazy evaluation & writable support prevents diamond dependency glitches and duplicate downstream effect runs"
+      },
+      {
+        "behavior": "可写签名与只读保护",
+        "assertion": "核对姓名拆分写回底层信号及只读计算值写入行为",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compact-computed-sync.spec.ts",
+        "fullName": "public compact computed synchronous lazy evaluation & writable support supports writable computed({ get, set }) and protects readonly computed"
+      },
+      {
+        "behavior": "公共 getter 异常恢复",
+        "assertion": "连续读取均抛出 negative input，修正后读到 12",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compact-computed-sync.spec.ts",
+        "fullName": "public compact computed synchronous lazy evaluation & writable support rethrows getter errors without caching undefined and recovers after dependency fixes"
+      },
+      {
+        "behavior": "所有者释放时清理计算订阅",
+        "assertion": "观察值停在 10、20，重复释放不抛错并检查调试计数",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/compact-computed-sync.spec.ts",
+        "fullName": "public compact computed synchronous lazy evaluation & writable support cleans up computed nodes and subscriptions when its CompiledOwner disposes"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:25",
+    "title": "修复深度监听快照隔离与 watcher 清理函数生命周期",
+    "checks": [
+      {
+        "behavior": "原 setPath、mutatePath 深度快照改由内核 setPath、updatePath 和原地修改后 trigger 验证",
+        "assertion": "后续写入不改变旧姓名和计数，集合、日期及循环引用保留旧快照，无变化时不回调",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.watch-deep-cleanup.spec.ts",
+        "fullName": "watchDeepSignal snapshot isolation and watcher cleanup lifecycle triggers watchDeepSignal with previous snapshot across path writes and explicit invalidations"
+      },
+      {
+        "behavior": "观察值未变时保留清理函数",
+        "assertion": "事件序列确认真正变化前及停止时才清理，清理内读取不形成依赖",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.watch-deep-cleanup.spec.ts",
+        "fullName": "watchDeepSignal snapshot isolation and watcher cleanup lifecycle retains active onWatcherCleanup when dependency triggers but watched value is unchanged"
+      },
+      {
+        "behavior": "处理函数抛错后推进比较基线",
+        "assertion": "首次及后续异常被捕获或向外抛出后，下次回调仍收到上次值",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/reactive-kernel.watch-deep-cleanup.spec.ts",
+        "fullName": "watchDeepSignal snapshot isolation and watcher cleanup lifecycle advances previous baseline even if watch handler throws"
+      },
+      {
+        "behavior": "公开 SignalHandle 移除 mutatePath",
+        "assertion": "通过 keyof 与类型交集断言排除旧方法，对照内核路径写入测试",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-signal-path.spec.ts",
+        "fullName": "keeps path tracking and notification methods internal to the kernel"
+      },
+      {
+        "behavior": "公开信号实例移除 mutatePath 后仍能整值更新",
+        "assertion": "实例无该属性，set 后仅观察到 2，停止后写入 3 不再通知",
+        "project": "unit",
+        "file": "packages/runtime/__tests__/public-signal-path.spec.ts",
+        "fullName": "watches a public signal across root replacement and stops on dispose"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:26",
+    "title": "修复 Router 历史回滚保真与编码容错及 SSR 并发隔离",
+    "checks": [
+      {
+        "behavior": "拒绝历史回退时保留查询、片段与上一条记录",
+        "assertion": "浏览器与内存历史均恢复 /checkout?cart=42#pay，未 replace，后续可返回 /cart",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-popstate-ssr-isolation.spec.tsx",
+        "fullName": "router popstate rollback, percent-encoding tolerance, view transitions, and SSR isolation restores full query and hash without overwriting previous history entry when popstate is aborted"
+      },
+      {
+        "behavior": "残缺百分号参数容错",
+        "assertion": "参数保留 100%，afterEach 仍执行一次",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-popstate-ssr-isolation.spec.tsx",
+        "fullName": "router popstate rollback, percent-encoding tolerance, view transitions, and SSR isolation handles malformed percent-encoded params without uncaught URIError and still runs afterEach"
+      },
+      {
+        "behavior": "过期视图过渡不能覆盖新导航",
+        "assertion": "旧导航返回 cancelled，当前路径保持 /b，销毁后检查历史监听释放",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-popstate-ssr-isolation.spec.tsx",
+        "fullName": "router popstate rollback, percent-encoding tolerance, view transitions, and SSR isolation ignores stale ViewTransition commit and cleans up window history listeners on dispose"
+      },
+      {
+        "behavior": "并发服务端路由隔离",
+        "assertion": "逐请求核对等待前后路径和详情链接，排除另一请求的内容",
+        "project": "unit",
+        "file": "packages/router/__tests__/router-popstate-ssr-isolation.spec.tsx",
+        "fullName": "router popstate rollback, percent-encoding tolerance, view transitions, and SSR isolation isolates useRouter and useRoute across concurrent async SSR renders"
+      }
+    ]
+  },
+  {
+    "source": "r1:main:27",
+    "title": "修复 Store 普通 value 字段识别与空对象修补及 SSR 并发隔离",
+    "checks": [
+      {
+        "behavior": "业务对象含 value 字段时保留完整状态",
+        "assertion": "检查 selected 的 value、label 及嵌套路径读取",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-edge-and-ssr-isolation.spec.ts",
+        "fullName": "@rue-js/store edge cases and SSR isolation treats plain business objects containing a value property as state in setup stores"
+      },
+      {
+        "behavior": "空对象补丁清空嵌套字典",
+        "assertion": "tags 和 filter.active 变为空对象，同级 mode 保留",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-edge-and-ssr-isolation.spec.ts",
+        "fullName": "@rue-js/store edge cases and SSR isolation clears nested dictionary on $patch({}) and replaces state cleanly via $state setter and setup $reset"
+      },
+      {
+        "behavior": "整值替换与初始化式仓库重置",
+        "assertion": "替换后旧字段消失，重置后核对初始状态",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-edge-and-ssr-isolation.spec.ts",
+        "fullName": "@rue-js/store edge cases and SSR isolation clears nested dictionary on $patch({}) and replaces state cleanly via $state setter and setup $reset"
+      },
+      {
+        "behavior": "订阅回调不收集额外依赖，派生值同步可读",
+        "assertion": "乘积立即从 6 更新到 15、20，回调内读取的外部值单独变化不追加事件",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-edge-and-ssr-isolation.spec.ts",
+        "fullName": "@rue-js/store edge cases and SSR isolation runs $subscribe callback untracked under store owner and synchronous getters reflect mutations immediately"
+      },
+      {
+        "behavior": "并发服务端渲染隔离 StoreRoot",
+        "assertion": "等待前后分别保留 Alice、Bob，输出不包含另一应用的姓名",
+        "project": "unit",
+        "file": "packages/store/__tests__/store-edge-and-ssr-isolation.spec.ts",
+        "fullName": "@rue-js/store edge cases and SSR isolation isolates StoreRoot across concurrent async SSR renders"
+      }
+    ]
+  }
+]
