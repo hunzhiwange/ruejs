@@ -394,7 +394,13 @@ describe('compiled native events and refs', () => {
     })
     _$compiledDelegateEvent(secondRoot, other, 'click', () => () => calls.push('other'))
 
-    expect(add.mock.calls.filter(call => call[0] === 'click')).toHaveLength(2)
+    const clickTargets = (capture: boolean) =>
+      add.mock.contexts.filter((_, index) => {
+        const [type, , options] = add.mock.calls[index]!
+        return type === 'click' && (options === true) === capture
+      })
+    expect(clickTargets(true)).toEqual([firstRoot, secondRoot])
+    expect(clickTargets(false)).toEqual([outer, inner, other])
     activeEvent = new Event('click', { bubbles: true, composed: true })
     inner.dispatchEvent(activeEvent)
     expect(calls).toEqual(['first'])

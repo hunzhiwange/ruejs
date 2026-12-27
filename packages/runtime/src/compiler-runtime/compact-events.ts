@@ -99,10 +99,7 @@ const dispatch = (root: EventTarget, type: string, event: Event): void => {
   for (const target of eventPath(event, root)) {
     const registration = readHandler(target, type)
     if (registration?.root === root) {
-      if (target === root && event.target === root) {
-        if (!(target as DelegatedHandlerTarget)[delegatedDispatchers]?.has(type))
-          invoke(event, target, registration.read)
-      } else if (canListen(target)) {
+      if (canListen(target)) {
         ensureTargetDispatcher(target, type)
       } else {
         invoke(event, target, registration.read)
@@ -192,16 +189,23 @@ const registerCompiledDelegateEvent = (
       }
     : undefined
 
-  if (
-    disposable &&
-    typeof Node !== 'undefined' &&
-    listenerRoot instanceof Node &&
-    target instanceof Node &&
-    listenerRoot !== target
-  ) {
-    queueMicrotask(() => {
-      if (!disposed) ensureTargetDispatcher(target, type)
-    })
+  // Reserve the native listener position before callers can add their own listeners.
+  // Bare nodes awaiting insertion can still be discarded without installing a listener.
+  if (canListen(target)) {
+    if (
+      disposable &&
+      typeof Node !== 'undefined' &&
+      listenerRoot instanceof Node &&
+      target instanceof Node &&
+      listenerRoot !== target &&
+      target.parentNode === null
+    ) {
+      queueMicrotask(() => {
+        if (!disposed) ensureTargetDispatcher(target, type)
+      })
+    } else {
+      ensureTargetDispatcher(target, type)
+    }
   }
   return dispose
 }

@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
+import { compileNodePlan } from './node-plan-test-utils'
 import { mountCompiledFixture } from './compiled-component-test-utils'
-import { _$compiledDelegateEvent } from '../src/compiler-runtime/compact-events'
+import {
+  _$compiledDelegateEvent,
+  _$compiledDelegateEventOwnerless,
+} from '../src/compiler-runtime/compact-events'
 
 const disposers: Array<() => void> = []
 
@@ -30,6 +34,84 @@ afterEach(() => {
 })
 
 describe('delegated event order and currentTarget', () => {
+  it.each([
+    ['E09', false, false],
+    ['E10', true, false],
+    ['E12', false, true],
+    ['E13', true, true],
+  ] as const)('%s keeps JSX ahead of a later native listener', async (_, delay, stop) => {
+    const mounted = mount(`
+      export const log = [];
+      export const View = () => <button onClick={() => log.push('jsx')}>press</button>;
+    `)
+    expect(mounted.code).toContain('_$compiledDelegateEvent')
+    const button = mounted.host.querySelector('button')!
+    const log = mounted.exports.log as string[]
+    if (delay) await Promise.resolve()
+    button.addEventListener('click', event => {
+      log.push('native')
+      if (stop) event.stopImmediatePropagation()
+    })
+    mounted.host.addEventListener('click', () => log.push('host'))
+    await mounted.flush()
+    button.click()
+    expect(log).toEqual(stop ? ['jsx', 'native'] : ['jsx', 'native', 'host'])
+  })
+
+  it.each([
+    ['E11', false],
+    ['E14', true],
+  ] as const)('%s preserves listener order on a hydrated button', async (_, stop) => {
+    const source = `
+      export const log = [];
+      export const View = () => <button onClick={() => log.push('jsx')}>press</button>;
+    `
+    const server = compileNodePlan(source, 'server')
+    const client = compileNodePlan(source, 'hydrate')
+    const host = document.createElement('div')
+    host.innerHTML = await server.renderToString(server.View)
+    const button = host.querySelector('button')!
+    const root = client.hydrateRoot(host, client.View)
+    try {
+      await root.ready
+      expect(host.querySelector('button')).toBe(button)
+      button.addEventListener('click', event => {
+        client.log.push('native')
+        if (stop) event.stopImmediatePropagation()
+      })
+      button.click()
+      expect(client.log).toEqual(['jsx', 'native'])
+    } finally {
+      root.unmount()
+    }
+    button.click()
+    expect(client.log).toEqual(['jsx', 'native', 'native'])
+  })
+
+  it('keeps an earlier native listener first even when the button is the root', () => {
+    const button = document.createElement('button')
+    const log: string[] = []
+    button.addEventListener('click', () => log.push('native'))
+    trackDispose(_$compiledDelegateEvent(button, button, 'click', () => () => log.push('jsx')))
+    button.click()
+    expect(log).toEqual(['native', 'jsx'])
+  })
+
+  it('keeps ownerless handlers ordered and scoped to the row host', () => {
+    const host = document.createElement('div')
+    const button = document.createElement('button')
+    const log: string[] = []
+    _$compiledDelegateEventOwnerless(host, button, 'click', () => () => log.push('row'))
+    button.addEventListener('click', () => log.push('native'))
+    host.append(button)
+    button.click()
+    button.remove()
+    button.click()
+    host.append(button)
+    button.click()
+    expect(log).toEqual(['row', 'native', 'native', 'row', 'native'])
+  })
+
   it('runs delegated child handler before ancestor native bubbling handler and survives ancestor stopPropagation', () => {
     const mounted = mount(`
       export const log = [];
@@ -196,7 +278,7 @@ describe('delegated event order and currentTarget', () => {
 
     // Direct click before any child click
     host.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    // Child click that installs target dispatcher on host
+    // Child click bubbling to the host
     child.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     // Direct click after child click must still fire exactly once
     host.dispatchEvent(new MouseEvent('click', { bubbles: true }))
