@@ -395,3 +395,139 @@ it('skips page-load when focusing main commits another page', async () => {
   await vi.runAllTimersAsync()
   expect(loads).toEqual(['/second'])
 })
+
+// 六轮审计 G13–G15、G20，G19 对照见 correctness-r6-services.spec.ts
+const createDeliveryRouter = () => {
+  const history = createMemoryHistory('/')
+  const router = createRouter({
+    history,
+    routes: ['/', '/a'].map(path => ({ path, component: () => null })),
+  })
+  onTestFinished(() => router.dispose())
+  return { router, history }
+}
+
+it('G13 pairs a rejected history write with one failure and allows retry', async () => {
+  const { router, history } = createDeliveryRouter()
+  const error = new Error('history unavailable')
+  const before: NavigationLifecycleDetail[] = []
+  const after: NavigationLifecycleDetail[] = []
+  listen('rue:before-navigation', event => before.push(event.detail))
+  listen('rue:after-navigation', event => after.push(event.detail))
+  const observer = vi.fn()
+  router.afterEach(observer)
+  vi.spyOn(history, 'push').mockImplementationOnce(() => {
+    throw error
+  })
+  await expect(router.push('/a')).rejects.toBe(error)
+  expect(before).toHaveLength(1)
+  expect(after).toHaveLength(1)
+  expect(after[0]).toMatchObject(before[0])
+  expect(after[0].failure).toBe(error)
+  expect(observer).toHaveBeenCalledOnce()
+  expect(observer.mock.calls[0][2]).toBe(error)
+  expect([history.location(), router.currentPath.get()]).toEqual(['/', '/'])
+  await router.push('/a')
+  router.back()
+  await router.isReady()
+  expect(after.map(event => event.failure)).toEqual([error, undefined, undefined])
+  expect([history.location(), router.currentPath.get()]).toEqual(['/', '/'])
+})
+
+it('G14 delivers pop once even when the first observer throws', async () => {
+  const { router, history } = createDeliveryRouter()
+  await router.push('/a')
+  const error = new Error('listener')
+  const report = vi.fn()
+  vi.stubGlobal('reportError', report)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const calls: string[] = []
+  const first = vi.fn().mockImplementationOnce(() => {
+    calls.push('first')
+    throw error
+  })
+  router.afterEach(first)
+  router.afterEach(() => calls.push('last'))
+  listen('rue:after-navigation', event => calls.push(event.detail.failure ? 'failed' : 'after'))
+  router.back()
+  await router.isReady()
+  expect(first).toHaveBeenCalledOnce()
+  expect(calls).toEqual(['first', 'last', 'after'])
+  expect(report).toHaveBeenCalledExactlyOnceWith(error)
+  expect([history.location(), router.currentPath.get()]).toEqual(['/', '/'])
+})
+
+it('G15 keeps success and page-load events when a push observer throws', async () => {
+  const { router, history } = createDeliveryRouter()
+  const error = new Error('listener')
+  const events: string[] = []
+  listen('rue:after-navigation', event => events.push(event.detail.failure ? 'failed' : 'after'))
+  listen('rue:page-load', () => events.push('load'))
+  router.afterEach(() => {
+    throw error
+  })
+  await expect(router.push('/a')).rejects.toBe(error)
+  await flushPageLoad()
+  expect(events).toEqual(['after', 'load'])
+  expect([history.location(), router.currentPath.get()]).toEqual(['/a', '/a'])
+})
+
+it('G20 runs the remaining push observer snapshot before rejecting', async () => {
+  const { router } = createDeliveryRouter()
+  const error = new Error('listener')
+  const last = vi.fn()
+  router.afterEach(() => {
+    removeLast()
+    throw error
+  })
+  const removeLast = router.afterEach(last)
+  await expect(router.push('/a')).rejects.toBe(error)
+  expect(last).toHaveBeenCalledOnce()
+  expect(last.mock.calls[0][2]).toBeUndefined()
+})
+
+it('keeps a synchronous history confirmation when a later listener throws', async () => {
+  const { router, history } = createDeliveryRouter()
+  const error = new Error('later history listener')
+  const observer = vi.fn()
+  router.afterEach(observer)
+  const stop = history.listen(() => {
+    throw error
+  })
+  if (stop) onTestFinished(stop)
+  await expect(router.push('/a')).rejects.toBe(error)
+  expect(observer).toHaveBeenCalledOnce()
+  expect(observer.mock.calls[0][2]).toBeUndefined()
+  expect([history.location(), router.currentPath.get()]).toEqual(['/a', '/a'])
+})
+
+it('reports all observer errors after delivering a replace', async () => {
+  const { router, history } = createDeliveryRouter()
+  const errors = [new Error('one'), new Error('two')]
+  for (const error of errors)
+    router.afterEach(() => {
+      throw error
+    })
+  const after = vi.fn()
+  listen('rue:after-navigation', after)
+  await expect(router.replace('/a')).rejects.toMatchObject({ errors })
+  expect(after).toHaveBeenCalledOnce()
+  expect([history.location(), router.currentPath.get()]).toEqual(['/a', '/a'])
+})
+
+it('restores the committed position when a failed write supersedes a pop', async () => {
+  const { router, history } = createDeliveryRouter()
+  await router.push('/a')
+  const error = new Error('replace unavailable')
+  vi.spyOn(history, 'replace').mockImplementationOnce(() => {
+    throw error
+  })
+  router.back()
+  await expect(router.replace('/missing')).rejects.toBe(error)
+  expect([history.location(), router.currentPath.get()]).toEqual(['/a', '/a'])
+  router.back()
+  await router.isReady()
+  expect([history.location(), router.currentPath.get()]).toEqual(['/', '/'])
+})

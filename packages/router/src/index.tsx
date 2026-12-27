@@ -1279,23 +1279,48 @@ export const createRouter = (options: RouterOptions): Router => {
     from: Route,
   ): NavigationFailure => ({ type, to, from })
 
-  const runAfterGuards = (to: Route, from: Route, failure?: AfterEachFailure) => {
-    // Router callbacks are imperative boundaries. Keep reactive reads performed by user
-    // callbacks from leaking into the effect that happened to initiate navigation.
-    const guards = afterGuards.slice()
-    for (let i = 0; i < guards.length; i++) {
-      untrack(() => guards[i](to, from, failure))
-    }
+  const reportNavigationError = (error: unknown) => {
+    if (typeof globalThis.reportError === 'function') globalThis.reportError(error)
+    else console.error(error)
   }
 
-  const finishNavigation = (
-    to: Route,
-    from: Route,
-    navigationType: NavigationLifecycleType,
-    failure?: AfterEachFailure,
-  ) => {
-    runAfterGuards(to, from, failure)
-    dispatchAfterNavigation({ to, from, type: navigationType, failure })
+  const createCompletion = (from: Route, type: NavigationLifecycleType, programmatic: boolean) => {
+    let finished = false
+    const finish = (to: Route, failure?: AfterEachFailure) => {
+      if (finished) return
+      finished = true
+      const errors: unknown[] = []
+      // 观察者可以增删钩子或发起新导航，当前快照仍应收到同一个结果。
+      for (const guard of afterGuards.slice()) {
+        try {
+          untrack(() => guard(to, from, failure))
+        } catch (error) {
+          errors.push(error)
+        }
+      }
+      dispatchAfterNavigation({ to, from, type, failure })
+      if (!errors.length) return
+      // 编程式导航保留原始导航错误，历史通知没有可供调用方接收的 Promise。
+      if (!programmatic || failure instanceof Error) {
+        errors.forEach(reportNavigationError)
+        return
+      }
+      throw errors.length === 1 ? errors[0] : new AggregateError(errors, 'afterEach failed')
+    }
+    const cancel = (to: Route) => {
+      const failure = createNavigationFailure(NavigationFailureType.cancelled, to, from)
+      finish(to, failure)
+      return failure
+    }
+    return {
+      from,
+      type,
+      finish,
+      cancel,
+      get finished() {
+        return finished
+      },
+    }
   }
 
   const isStaleNavigation = (requestId: number) => disposed || requestId !== navigationRequestId
@@ -1317,12 +1342,6 @@ export const createRouter = (options: RouterOptions): Router => {
         },
       )
     })
-
-  const cancelNavigation = (to: Route, from: Route, type: NavigationLifecycleType) => {
-    const failure = createNavigationFailure(NavigationFailureType.cancelled, to, from)
-    finishNavigation(to, from, type, failure)
-    return failure
-  }
 
   const resolveGuardDecision = (result: NavigationGuardResult, to: Route): GuardDecision => {
     // 守卫返回值在这里收敛成四类控制流：放行、取消、重定向或错误。
@@ -1499,18 +1518,18 @@ export const createRouter = (options: RouterOptions): Router => {
       record => isLazyRouteComponent(record.component) && !record.component.__rue_route_resolved,
     )
 
-  const commitNavigation = (
+  const commitNavigation = async (
     path: string,
     href: string,
     nextRoute: Route,
-    from: Route,
-    navigationType: NavigationLifecycleType,
+    completion: ReturnType<typeof createCompletion>,
     manageFocus: boolean,
     requestId: number,
   ): Promise<NavigationFailure | undefined> => {
+    const { from, type: navigationType, finish, cancel } = completion
     const update = () => {
       if (isStaleNavigation(requestId)) {
-        return cancelNavigation(nextRoute, from, navigationType)
+        return cancel(nextRoute)
       }
       // 状态提交集中在这里，保证 currentPath/route 和 afterEach 的顺序稳定。
       const savedPosition = scrollManager.commit()
@@ -1522,25 +1541,28 @@ export const createRouter = (options: RouterOptions): Router => {
         currentPath.set(path)
         route.set(nextRoute)
       })
-      if (isStaleNavigation(requestId)) return cancelNavigation(nextRoute, from, navigationType)
-      finishNavigation(nextRoute, from, navigationType)
-      scheduleNavigationPageLoad(
-        { to: nextRoute, from, type: navigationType },
-        manageFocus,
-        isCurrent,
-        () =>
-          scrollManager.scroll({
-            to: nextRoute,
-            from,
-            type: navigationType,
-            href,
-            savedPosition,
-            isCurrent,
-          }),
-      )
+      if (isStaleNavigation(requestId)) return cancel(nextRoute)
+      try {
+        finish(nextRoute)
+      } finally {
+        scheduleNavigationPageLoad(
+          { to: nextRoute, from, type: navigationType },
+          manageFocus,
+          isCurrent,
+          () =>
+            scrollManager.scroll({
+              to: nextRoute,
+              from,
+              type: navigationType,
+              href,
+              savedPosition,
+              isCurrent,
+            }),
+        )
+      }
       return undefined
     }
-    if (!options.viewTransitions) return Promise.resolve(update())
+    if (!options.viewTransitions) return update()
 
     // Disposal also settles a transition whose browser callback is still queued.
     return new Promise((resolve, reject) => {
@@ -1579,6 +1601,19 @@ export const createRouter = (options: RouterOptions): Router => {
     pendingNavigation = pending
     try {
       options.history[method](href)
+    } catch (error) {
+      // 同步确认后仍可能有其他 history 监听器抛错，等待已启动的提交结束。
+      if (result) {
+        return result.then(
+          () => {
+            throw error
+          },
+          commitError => {
+            throw new AggregateError([commitError, error], 'Navigation and history listener failed')
+          },
+        )
+      }
+      throw error
     } finally {
       if (pendingNavigation === pending) pendingNavigation = null
     }
@@ -1617,6 +1652,7 @@ export const createRouter = (options: RouterOptions): Router => {
     // 编程式导航先解析和跑守卫，只有 allow 后才委托给 history 修改地址。
     const from = route.get()
     if (disposed) return createNavigationFailure(NavigationFailureType.cancelled, null, from)
+    const completion = createCompletion(from, method, true)
     const requestId = ++navigationRequestId
     const manageFocus = shouldManageNavigationFocus()
     const target = resolveNavigation(rawPath, from, requestId, to => {
@@ -1624,17 +1660,17 @@ export const createRouter = (options: RouterOptions): Router => {
     })
     const resolution = target instanceof Promise ? await target : target
     if (resolution.kind === 'cancelled' || isStaleNavigation(requestId)) {
-      return cancelNavigation(resolution.route, from, method)
+      return completion.cancel(resolution.route)
     }
 
     if (resolution.kind === 'error') {
-      finishNavigation(resolution.route, from, method, resolution.error)
+      completion.finish(resolution.route, resolution.error)
       throw resolution.error
     }
 
     if (resolution.kind === 'abort') {
       const failure = createNavigationFailure(NavigationFailureType.aborted, resolution.route, from)
-      finishNavigation(resolution.route, from, method, failure)
+      completion.finish(resolution.route, failure)
       return failure
     }
 
@@ -1648,7 +1684,7 @@ export const createRouter = (options: RouterOptions): Router => {
         resolution.route,
         from,
       )
-      finishNavigation(resolution.route, from, method, failure)
+      completion.finish(resolution.route, failure)
       return failure
     }
 
@@ -1656,25 +1692,38 @@ export const createRouter = (options: RouterOptions): Router => {
       try {
         await untilDisposed(loadRouteComponents(resolution.route))
       } catch (error) {
-        if (isStaleNavigation(requestId)) return cancelNavigation(resolution.route, from, method)
+        if (isStaleNavigation(requestId)) return completion.cancel(resolution.route)
         const navError = toNavigationError(error)
-        finishNavigation(resolution.route, from, method, navError)
+        completion.finish(resolution.route, navError)
         throw navError
       }
-      if (isStaleNavigation(requestId)) return cancelNavigation(resolution.route, from, method)
+      if (isStaleNavigation(requestId)) return completion.cancel(resolution.route)
     }
 
-    return writeHistory(resolution.href, method, () =>
-      commitNavigation(
-        resolution.path,
-        resolution.href,
-        resolution.route,
-        from,
-        method,
-        manageFocus,
-        requestId,
-      ),
-    )
+    try {
+      return await writeHistory(resolution.href, method, () =>
+        commitNavigation(
+          resolution.path,
+          resolution.href,
+          resolution.route,
+          completion,
+          manageFocus,
+          requestId,
+        ),
+      )
+    } catch (error) {
+      if (completion.finished) throw error
+      const navError = toNavigationError(error)
+      if (committedRequestId !== requestId) {
+        try {
+          rollbackHistory(committedHistoryHref, requestId, scrollManager.deltaFromCommit())
+        } catch (rollbackError) {
+          reportNavigationError(rollbackError)
+        }
+      }
+      completion.finish(resolution.route, navError)
+      throw navError
+    }
   }
 
   const navigate = (
@@ -1754,6 +1803,7 @@ export const createRouter = (options: RouterOptions): Router => {
     const requestId = ++navigationRequestId
     const popTask = (async () => {
       const from = route.get()
+      const completion = createCompletion(from, navigationType, false)
       const delta = meta?.delta === undefined ? undefined : scrollManager.deltaFromCommit()
       const manageFocus = shouldManageNavigationFocus()
       let lifecycleTarget: Route = null
@@ -1763,12 +1813,12 @@ export const createRouter = (options: RouterOptions): Router => {
           dispatchBeforeNavigation({ to, from, type: navigationType })
         })
         if (resolution.kind === 'cancelled' || isStaleNavigation(requestId)) {
-          cancelNavigation(resolution.route, from, navigationType)
+          completion.cancel(resolution.route)
           return
         }
 
         if (resolution.kind === 'error') {
-          finishNavigation(resolution.route, from, navigationType, resolution.error)
+          completion.finish(resolution.route, resolution.error)
 
           rollbackHistory(committedHistoryHref, requestId, delta)
           return
@@ -1780,7 +1830,7 @@ export const createRouter = (options: RouterOptions): Router => {
             resolution.route,
             from,
           )
-          finishNavigation(resolution.route, from, navigationType, failure)
+          completion.finish(resolution.route, failure)
 
           rollbackHistory(committedHistoryHref, requestId, delta)
           return
@@ -1788,7 +1838,7 @@ export const createRouter = (options: RouterOptions): Router => {
 
         await untilDisposed(loadRouteComponents(resolution.route))
         if (isStaleNavigation(requestId)) {
-          cancelNavigation(resolution.route, from, navigationType)
+          completion.cancel(resolution.route)
           return
         }
         const commit = () =>
@@ -1796,8 +1846,7 @@ export const createRouter = (options: RouterOptions): Router => {
             resolution.path,
             resolution.href,
             resolution.route,
-            from,
-            navigationType,
+            completion,
             manageFocus,
             requestId,
           )
@@ -1807,12 +1856,13 @@ export const createRouter = (options: RouterOptions): Router => {
           await commit()
         }
       } catch (error) {
+        if (completion.finished) return reportNavigationError(error)
         if (isStaleNavigation(requestId)) {
-          cancelNavigation(lifecycleTarget, from, navigationType)
+          completion.cancel(lifecycleTarget)
           return
         }
         const navError = toNavigationError(error)
-        finishNavigation(lifecycleTarget, from, navigationType, navError)
+        completion.finish(lifecycleTarget, navError)
         rollbackHistory(committedHistoryHref, requestId, delta)
       }
     })()
