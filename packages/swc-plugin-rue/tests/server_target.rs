@@ -100,8 +100,28 @@ fn writer_and_claim_lower_rest_props_to_the_shared_props_controller() {
 }
 
 #[test]
+fn round7_record_children_use_text_in_both_targets() {
+    for source in [
+        "export const View = p => <b>{p.record.children}</b>;",
+        "export function View(p) { return <b>{p.record['children']}</b> }",
+        "export const View = p => { const render = () => { const p = {children: 5}; return <b>{p.children}</b> }; return <main/> };",
+        "export const View = p => <ul>{p.rows.map(p => <li>{p.children}</li>)}</ul>;",
+    ] {
+        let (program, cm) = utils::parse(source, "record.tsx");
+        for (output, slot, text) in [
+            (utils::emit(apply_server(program.clone()), cm.clone()), "_$writeSlot", "_$writeText"),
+            (utils::emit(swc_plugin_rue::apply_hydrate(program), cm), "_$claimSlot", "_$claimText"),
+        ] {
+            utils::parse(&output, "record-output.tsx");
+            assert!(output.contains(text) && !output.contains(slot), "{output}");
+        }
+    }
+}
+
+#[test]
 fn destructured_and_computed_children_use_slot_instructions() {
     for source in [
+        "export function Layout(input) { return <body>{input.children}</body> }",
         "export const Layout = ({children}) => <body>{children}</body>;",
         "export const Layout = ({children: content}) => <body>{content}</body>;",
         "export const Layout = props => <body>{props['children']}</body>;",
@@ -111,6 +131,7 @@ fn destructured_and_computed_children_use_slot_instructions() {
             (utils::emit(apply_server(program.clone()), cm.clone()), "_$writeSlot"),
             (utils::emit(swc_plugin_rue::apply_hydrate(program), cm), "_$claimSlot"),
         ] {
+            utils::parse(&output, "slot-output.tsx");
             assert!(output.contains(operation), "{output}");
             assert!(!output.contains("_$writeText"), "{output}");
             assert!(!output.contains("_$claimText"), "{output}");
@@ -126,6 +147,7 @@ fn named_layout_slots_use_the_declared_plan_type() {
         (utils::emit(apply_server(program.clone()), cm.clone()), "_$writeSlot", "_$writeText"),
         (utils::emit(swc_plugin_rue::apply_hydrate(program), cm), "_$claimSlot", "_$claimText"),
     ] {
+        utils::parse(&output, "named-output.tsx");
         assert!(output.contains(slot), "{output}");
         assert!(output.contains(text), "{output}");
     }

@@ -15,6 +15,33 @@ pub(crate) struct ServerTransform {
 }
 
 impl ServerTransform {
+    fn register_slot_props(&mut self, pattern: &mut Pat) -> PlanPropReads {
+        let names = named_slot_props(pattern);
+        let reads = plan_prop_reads(pattern);
+        // Destructured and renamed props now read from the generated parameter.
+        if let Pat::Ident(binding) = pattern {
+            let id = binding.id.to_id();
+            self.slot_props.insert((id.clone(), "children".into()));
+            self.slot_props.extend(names.into_iter().map(|name| (id.clone(), name)));
+        }
+        reads
+    }
+
+    fn hide_slot_bindings(&mut self, pattern: &Pat) {
+        // Native callers may pass an AST without SWC resolver contexts.
+        struct Shadow<'a>(&'a mut ServerTransform);
+        impl Visit for Shadow<'_> {
+            fn visit_binding_ident(&mut self, binding: &BindingIdent) {
+                let id = binding.id.to_id();
+                self.0.slot_props.retain(|(source, _)| *source != id);
+            }
+            fn visit_expr(&mut self, _: &Expr) {}
+        }
+        if !self.slot_props.is_empty() {
+            pattern.visit_with(&mut Shadow(self));
+        }
+    }
+
     fn is_slot_read(&self, member: &MemberExpr) -> bool {
         let name = match &member.prop {
             MemberProp::Ident(i) => i.sym.to_string(),
@@ -24,8 +51,7 @@ impl ServerTransform {
             },
             _ => return false,
         };
-        name == "children"
-            || matches!(member.obj.as_ref(), Expr::Ident(i) if self.slot_props.contains(&(i.to_id(), name)))
+        matches!(crate::utils::unwrap_expr(&member.obj), Expr::Ident(i) if self.slot_props.contains(&(i.to_id(), name)))
     }
 
     fn jsx_object_to_expr(object: &JSXObject) -> Expr {
@@ -773,6 +799,19 @@ fn named_slot_props(pattern: &Pat) -> Vec<String> {
 }
 
 impl VisitMut for ServerTransform {
+    fn visit_mut_block_stmt(&mut self, block: &mut BlockStmt) {
+        let previous_slots = self.slot_props.clone();
+        for stmt in &block.stmts {
+            if let Stmt::Decl(Decl::Var(decl)) = stmt {
+                for var in &decl.decls {
+                    self.hide_slot_bindings(&var.name);
+                }
+            }
+        }
+        block.visit_mut_children_with(self);
+        self.slot_props = previous_slots;
+    }
+
     fn visit_mut_arrow_expr(&mut self, arrow: &mut ArrowExpr) {
         let component = self.component_spans.contains(&arrow.span)
             || match arrow.body.as_ref() {
@@ -782,16 +821,14 @@ impl VisitMut for ServerTransform {
                 }
             };
         let previous_slots = self.slot_props.clone();
+        for param in &arrow.params {
+            self.hide_slot_bindings(param);
+        }
         let mut prop_reads = PlanPropReads(std::collections::HashMap::new());
         if component {
             if let Some(pattern) = arrow.params.first_mut() {
-                let names = named_slot_props(pattern);
-                prop_reads = plan_prop_reads(pattern);
+                prop_reads = self.register_slot_props(pattern);
                 arrow.body.visit_mut_with(&mut prop_reads);
-                if let Pat::Ident(binding) = pattern {
-                    self.slot_props
-                        .extend(names.into_iter().map(|name| (binding.id.to_id(), name)));
-                }
             }
             if let BlockStmtOrExpr::BlockStmt(body) = arrow.body.as_mut() {
                 body.visit_mut_with(&mut EmptyPlanReturns(self.plan(vec![])));
@@ -803,19 +840,17 @@ impl VisitMut for ServerTransform {
     }
     fn visit_mut_function(&mut self, function: &mut Function) {
         let previous_slots = self.slot_props.clone();
+        for param in function.params.iter().map(|p| &p.pat) {
+            self.hide_slot_bindings(param);
+        }
         let mut prop_reads = PlanPropReads(std::collections::HashMap::new());
         if let Some(body) = &mut function.body
             && (self.component_spans.contains(&function.span)
                 || crate::pre::has_component_render_return_in_block(body))
         {
             if let Some(parameter) = function.params.first_mut() {
-                let names = named_slot_props(&parameter.pat);
-                prop_reads = plan_prop_reads(&mut parameter.pat);
+                prop_reads = self.register_slot_props(&mut parameter.pat);
                 body.visit_mut_with(&mut prop_reads);
-                if let Pat::Ident(binding) = &parameter.pat {
-                    self.slot_props
-                        .extend(names.into_iter().map(|name| (binding.id.to_id(), name)));
-                }
             }
             body.visit_mut_with(&mut EmptyPlanReturns(self.plan(vec![])));
         }
