@@ -264,17 +264,82 @@ pub(crate) fn member_write_target(
     reference(expr, resolve, ReferenceUse::Write).map(reference_value)
 }
 
-pub(crate) fn array_mutator_name(prop: &MemberProp) -> Option<&str> {
-    let name = match prop {
-        MemberProp::Ident(key) => key.sym.as_ref(),
-        MemberProp::Computed(key) => {
-            let Expr::Lit(Lit::Str(key)) = crate::utils::unwrap_expr(&key.expr) else {
-                return None;
-            };
-            key.value.as_str()?
+// Native parser inputs may have empty syntax contexts. In that case an Id
+// alone cannot distinguish a captured binding from a local of the same name.
+#[derive(Default, Clone)]
+pub(crate) struct MethodKeys(HashMap<Id, String>);
+
+impl MethodKeys {
+    pub(crate) fn entering(&self, stmt: &Stmt) -> Self {
+        // Function declarations can run before their textual declaration.
+        if self.0.is_empty() || matches!(stmt, Stmt::Decl(Decl::Fn(_))) {
+            return Self::default();
         }
-        _ => return None,
-    };
+        // Conservatively drop ambiguous captures for this statement only,
+        // including parameters, destructuring, TDZ bindings and hoisted vars.
+        struct Shadows<'a>(&'a mut HashMap<Id, String>);
+        impl Visit for Shadows<'_> {
+            fn visit_binding_ident(&mut self, binding: &BindingIdent) {
+                self.0.remove(&binding.id.to_id());
+            }
+            fn visit_fn_decl(&mut self, decl: &FnDecl) {
+                self.0.remove(&decl.ident.to_id());
+                decl.visit_children_with(self);
+            }
+            fn visit_fn_expr(&mut self, expr: &FnExpr) {
+                if let Some(id) = &expr.ident {
+                    self.0.remove(&id.to_id());
+                }
+                expr.visit_children_with(self);
+            }
+            fn visit_class_decl(&mut self, decl: &ClassDecl) {
+                self.0.remove(&decl.ident.to_id());
+                decl.visit_children_with(self);
+            }
+            fn visit_class_expr(&mut self, expr: &ClassExpr) {
+                if let Some(id) = &expr.ident {
+                    self.0.remove(&id.to_id());
+                }
+                expr.visit_children_with(self);
+            }
+        }
+        let mut visible = self.clone();
+        stmt.visit_with(&mut Shadows(&mut visible.0));
+        visible
+    }
+
+    pub(crate) fn initialized(&mut self, stmt: &Stmt) {
+        if let Stmt::Decl(Decl::Var(var)) = stmt
+            && var.kind == VarDeclKind::Const
+        {
+            for decl in &var.decls {
+                if let Pat::Ident(binding) = &decl.name
+                    && let Some(Expr::Lit(Lit::Str(key))) =
+                        decl.init.as_deref().map(crate::utils::unwrap_expr)
+                    && let Some(name) = key.value.as_str()
+                    && is_array_mutator(name)
+                {
+                    self.0.insert(binding.id.to_id(), name.to_owned());
+                }
+            }
+        }
+    }
+
+    pub(crate) fn array_mutator_name<'a>(&'a self, prop: &'a MemberProp) -> Option<&'a str> {
+        let name = match prop {
+            MemberProp::Ident(key) => key.sym.as_ref(),
+            MemberProp::Computed(key) => match crate::utils::unwrap_expr(&key.expr) {
+                Expr::Lit(Lit::Str(key)) => key.value.as_str()?,
+                Expr::Ident(id) => return self.0.get(&id.to_id()).map(String::as_str),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        is_array_mutator(name).then_some(name)
+    }
+}
+
+fn is_array_mutator(name: &str) -> bool {
     matches!(
         name,
         "push"
@@ -287,16 +352,16 @@ pub(crate) fn array_mutator_name(prop: &MemberProp) -> Option<&str> {
             | "fill"
             | "copyWithin"
     )
-    .then_some(name)
 }
 
 fn capture_mutator(
+    keys: &MethodKeys,
     callee: &Expr,
     optional_method: bool,
     resolve: &impl Fn(&str) -> Option<Ident>,
 ) -> Option<Box<Expr>> {
     let (member, optional_receiver) = member_access(callee)?;
-    let method = array_mutator_name(&member.prop)?;
+    let method = keys.array_mutator_name(&member.prop)?;
     let target = reference(&member.obj, resolve, ReferenceUse::Receiver)?;
     let mut args = vec![target, crate::emit::string_expr(method)];
     // false continues an earlier chain; undefined starts a fresh member access.
@@ -311,7 +376,11 @@ fn capture_mutator(
     Some(Box::new(crate::emit::call_ident("_$compiledStateMutator", args)))
 }
 
-pub(crate) fn lower_write(expr: &Expr, resolve: impl Fn(&str) -> Option<Ident>) -> Option<Expr> {
+pub(crate) fn lower_write(
+    expr: &Expr,
+    keys: &MethodKeys,
+    resolve: impl Fn(&str) -> Option<Ident>,
+) -> Option<Expr> {
     match expr {
         Expr::Assign(assign) => {
             let left: Box<Expr> = assign.left.as_simple()?.clone().into();
@@ -333,14 +402,14 @@ pub(crate) fn lower_write(expr: &Expr, resolve: impl Fn(&str) -> Option<Ident>) 
             let Callee::Expr(callee) = &call.callee else { return None };
             // Parentheses can end a chain. Keep this call unconditional so
             // its arguments still run before a missing callee throws.
-            let captured = capture_mutator(callee, false, &resolve)?;
+            let captured = capture_mutator(keys, callee, false, &resolve)?;
             let mut call = call.clone();
             call.callee = Callee::Expr(captured);
             Some(Expr::Call(call))
         }
         Expr::OptChain(chain) => {
             let OptChainBase::Call(call) = chain.base.as_ref() else { return None };
-            let captured = capture_mutator(&call.callee, chain.optional, &resolve)?;
+            let captured = capture_mutator(keys, &call.callee, chain.optional, &resolve)?;
             let mut call = call.clone();
             call.callee = captured;
             Some(Expr::OptChain(OptChainExpr {

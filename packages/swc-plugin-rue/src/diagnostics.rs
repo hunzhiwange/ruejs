@@ -200,6 +200,7 @@ fn collect_hooks(program: &Program) -> HashSet<String> {
 // Source-level escape checking runs before useState is erased by component lowering.
 #[derive(Default)]
 struct StateEscapes {
+    method_keys: crate::state_path::MethodKeys,
     states: std::collections::HashMap<String, bool>,
     hooks: HashSet<String>,
     diagnostics: Vec<CompileDiagnostic>,
@@ -263,6 +264,17 @@ impl StateEscapes {
     }
 }
 impl Visit for StateEscapes {
+    fn visit_stmts(&mut self, stmts: &[Stmt]) {
+        let outer = std::mem::take(&mut self.method_keys);
+        let mut keys = outer.clone();
+        for stmt in stmts {
+            self.method_keys = keys.entering(stmt);
+            stmt.visit_with(self);
+            keys.initialized(stmt);
+        }
+        self.method_keys = outer;
+    }
+
     fn visit_import_decl(&mut self, import: &ImportDecl) {
         if !import.src.value.to_string_lossy().starts_with("@rue-js/") {
             return;
@@ -375,7 +387,7 @@ impl Visit for StateEscapes {
         if let Some((member, _)) = crate::state_path::member_access(&call.callee)
             && self.tracked(&member.obj)
         {
-            if crate::state_path::array_mutator_name(&member.prop).is_some() {
+            if self.method_keys.array_mutator_name(&member.prop).is_some() {
                 self.alias_write(&member.obj);
             } else if !matches!(&member.prop, MemberProp::Ident(id) if matches!(id.sym.as_ref(), "toString" | "valueOf" | "toLocaleString"))
             {
@@ -394,7 +406,7 @@ impl Visit for StateEscapes {
                 dangerous_object = matches!(member.obj.as_ref(), Expr::Ident(id)
                     if id.sym == "Reflect" || (id.sym == "Object" && !keys_read));
                 if self.tracked(&member.obj) {
-                    let mutator = crate::state_path::array_mutator_name(&member.prop).is_some();
+                    let mutator = self.method_keys.array_mutator_name(&member.prop).is_some();
                     if !mutator && matches!(member.prop, MemberProp::Computed(_)) {
                         self.reject(call.span, "dynamic state method call");
                     } else if !mutator

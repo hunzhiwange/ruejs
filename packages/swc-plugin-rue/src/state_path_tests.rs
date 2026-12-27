@@ -444,3 +444,69 @@ export function View() {
         }
     }
 }
+
+#[test]
+fn captured_const_mutator_names_respect_scope_and_initialization() {
+    // Round 6 K06, K25. The native parser also exercises unresolved (empty context) IDs.
+    let src = r#"
+import {useState} from '@rue-js/rue';
+export function View() {
+ const [s] = useState({items:[]});
+ const method = 'push';
+ const change = () => s.items[method](first());
+ const inner = () => { const method = 'splice'; return s.items[method](0, 1); };
+ const optional = () => { return s.items?.[method]?.(second()); };
+ const other = (obj) => obj[method](third());
+ return <p onClick={change}>{s.items.length}{optional}{other}{inner}</p>;
+}"#;
+    for transform in [crate::apply_compiled, crate::apply_server, crate::apply_hydrate] {
+        let output = transform_with(src, transform);
+        assert_reparses(&output);
+        assert_eq!(output.matches("_$compiledStateMutator(").count(), 3, "{output}");
+        assert!(!output.contains("state-escape"), "{output}");
+        for fragment in [
+            r#"("items"), "push")(first())"#,
+            r#"("items"), "splice")(0, 1)"#,
+            r#"("items"), "push", true, true)?.(second())"#,
+            "obj[method](third())",
+        ] {
+            assert_eq!(output.matches(fragment).count(), 1, "{output}");
+        }
+    }
+}
+
+#[test]
+fn dynamic_and_shadowed_method_keys_keep_js_evaluation() {
+    let output = transform_module(
+        r#"
+import {useState} from '@rue-js/rue';
+export function View() {
+ const [s] = useState({items:[]});
+ const method = 'push';
+ const early = () => s.items[later](earlyArg());
+ const later = 'push';
+ const change = (method) => s.items[method](paramArg());
+ const nested = () => {
+   s.items[method](beforeArg());
+   const method = 'slice';
+   s.items[method](afterArg());
+ };
+ let mutable = 'push';
+ const dynamic = () => s.items[mutable](mutableArg());
+ const computed = () => s.items?.[key()]?.(next());
+ return <p onClick={change}>{s.items.length}{nested}{dynamic}{computed}{early}</p>;
+}"#,
+    );
+    assert_reparses(&output);
+    assert!(!output.contains("_$compiledStateMutator("), "{output}");
+    for fragment in [
+        "[later](earlyArg())",
+        "[method](paramArg())",
+        "[method](beforeArg())",
+        "[method](afterArg())",
+        "[mutable](mutableArg())",
+        "?.[key()]?.(next())",
+    ] {
+        assert_eq!(output.matches(fragment).count(), 1, "{output}");
+    }
+}

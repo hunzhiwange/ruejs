@@ -2338,6 +2338,7 @@ impl VisitMut for ReactStateBindingCollector<'_> {
 }
 
 struct ReactStateUsageRewriter<'a> {
+    method_keys: crate::state_path::MethodKeys,
     literal_keys: HashMap<Id, (usize, Expr)>,
     suspend_path: bool,
     bindings: &'a HashMap<String, Ident>,
@@ -2396,12 +2397,15 @@ impl ReactStateUsageRewriter<'_> {
 }
 
 impl VisitMut for ReactStateUsageRewriter<'_> {
-    // Only propagate initialized primitive constants in the current statement
-    // list. Nested functions, branches and loop scopes may run at another time.
+    // Keep read keys local to the statement list. Only method keys can be captured.
     fn visit_mut_stmts(&mut self, stmts: &mut Vec<Stmt>) {
         let outer = std::mem::take(&mut self.literal_keys);
+        let outer_methods = std::mem::take(&mut self.method_keys);
+        let mut keys = outer_methods.clone();
         for stmt in stmts {
+            self.method_keys = keys.entering(stmt);
             stmt.visit_mut_with(self);
+            keys.initialized(stmt);
             if let Stmt::Decl(Decl::Var(var)) = stmt
                 && var.kind == VarDeclKind::Const
             {
@@ -2415,6 +2419,7 @@ impl VisitMut for ReactStateUsageRewriter<'_> {
                 }
             }
         }
+        self.method_keys = outer_methods;
         self.literal_keys = outer;
     }
 
@@ -2485,7 +2490,9 @@ impl VisitMut for ReactStateUsageRewriter<'_> {
         self.suspend_path = saved;
     }
     fn visit_mut_expr(&mut self, expr: &mut Expr) {
-        if let Some(write) = crate::state_path::lower_write(expr, |name| self.resolve_state(name)) {
+        if let Some(write) =
+            crate::state_path::lower_write(expr, &self.method_keys, |name| self.resolve_state(name))
+        {
             *expr = write;
             expr.visit_mut_children_with(self);
             return;
@@ -2925,6 +2932,7 @@ fn rewrite_block(
     if !state_collector.bindings.is_empty() {
         block.visit_mut_children_with(&mut ReactStateUsageRewriter {
             bindings: &state_collector.bindings,
+            method_keys: Default::default(),
             literal_keys: HashMap::new(),
             suspend_path: false,
             scope_stack: Vec::new(),
@@ -3473,6 +3481,7 @@ pub(crate) fn lower_custom_hooks(module: &mut Module) {
         }
         body.visit_mut_children_with(&mut ReactStateUsageRewriter {
             bindings: &collector.bindings,
+            method_keys: Default::default(),
             literal_keys: HashMap::new(),
             suspend_path: false,
             scope_stack: Vec::new(),
@@ -3696,6 +3705,7 @@ pub(crate) fn lower_unspecialized_hooks(
         body.visit_mut_children_with(&mut collector);
         body.visit_mut_children_with(&mut ReactStateUsageRewriter {
             bindings: &collector.bindings,
+            method_keys: Default::default(),
             literal_keys: HashMap::new(),
             suspend_path: false,
             scope_stack: Vec::new(),
